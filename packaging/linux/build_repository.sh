@@ -55,12 +55,12 @@ private_key="$(realpath "${private_key}")"
 version="${tag#v}"
 
 declare -A deb_arches=(
-    [amd64]="ltbox_${version}_amd64.deb"
-    [arm64]="ltbox_${version}_arm64.deb"
+    [amd64]="cambox_${version}_amd64.deb"
+    [arm64]="cambox_${version}_arm64.deb"
 )
 declare -A rpm_arches=(
-    [x86_64]="ltbox-${version}-1.x86_64.rpm"
-    [aarch64]="ltbox-${version}-1.aarch64.rpm"
+    [x86_64]="cambox-${version}-1.x86_64.rpm"
+    [aarch64]="cambox-${version}-1.aarch64.rpm"
 )
 
 for package in "${deb_arches[@]}" "${rpm_arches[@]}"; do
@@ -77,7 +77,7 @@ done
 
 rm -rf "${output_dir}"
 mkdir -p \
-    "${output_dir}/pool/main/l/ltbox" \
+    "${output_dir}/pool/main/c/cambox" \
     "${output_dir}/dists/stable/main/binary-amd64" \
     "${output_dir}/dists/stable/main/binary-arm64" \
     "${output_dir}/yum/x86_64" \
@@ -86,7 +86,7 @@ mkdir -p \
 for package in "${deb_arches[@]}"; do
     install -m 0644 \
         "${packages_dir}/${package}" \
-        "${output_dir}/pool/main/l/ltbox/${package}"
+        "${output_dir}/pool/main/c/cambox/${package}"
 done
 for arch in "${!rpm_arches[@]}"; do
     package="${rpm_arches[${arch}]}"
@@ -99,7 +99,7 @@ for arch in amd64 arm64; do
     packages_file="dists/stable/main/binary-${arch}/Packages"
     (
         cd "${output_dir}"
-        apt-ftparchive --arch "${arch}" packages pool/main/l/ltbox \
+        apt-ftparchive --arch "${arch}" packages pool/main/c/cambox \
             > "${packages_file}"
         gzip -9n -c "${packages_file}" > "${packages_file}.gz"
     )
@@ -108,14 +108,14 @@ done
 (
     cd "${output_dir}"
     apt-ftparchive \
-        -o APT::FTPArchive::Release::Origin="LTBox" \
-        -o APT::FTPArchive::Release::Label="LTBox" \
+        -o APT::FTPArchive::Release::Origin="Cam Box" \
+        -o APT::FTPArchive::Release::Label="Cam Box" \
         -o APT::FTPArchive::Release::Suite="stable" \
         -o APT::FTPArchive::Release::Codename="stable" \
         -o APT::FTPArchive::Release::Version="${version}" \
         -o APT::FTPArchive::Release::Architectures="amd64 arm64" \
         -o APT::FTPArchive::Release::Components="main" \
-        -o APT::FTPArchive::Release::Description="LTBox current release" \
+        -o APT::FTPArchive::Release::Description="Cam Box current release" \
         release dists/stable > dists/stable/Release
 )
 
@@ -151,7 +151,7 @@ if [[ -z "${signing_fingerprint}" ]]; then
 fi
 
 gpg --batch --armor --export "${signing_fingerprint}" \
-    > "${output_dir}/ltbox-repo.asc"
+    > "${output_dir}/cambox-repo.asc"
 
 gpg_sign() {
     gpg --batch --yes --quiet \
@@ -180,37 +180,37 @@ cat > "${output_dir}/index.html" <<HTML
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LTBox Linux repositories</title>
+  <title>Cam Box Linux repositories</title>
 </head>
 <body>
   <main>
-    <h1>LTBox Linux repositories</h1>
-    <p>This site contains only the current LTBox release, <strong>${tag}</strong>. Older packages remain available on the <a href="https://github.com/miner7222/LTBox/releases">GitHub Releases page</a>.</p>
-    <p>The LTBox repository key signs APT release metadata, YUM repository metadata, and the RPM packages. The same public key is available at the stable <a href="ltbox-repo.asc">ltbox-repo.asc</a> URL. Its OpenPGP fingerprint is <code>${signing_fingerprint}</code>.</p>
+    <h1>Cam Box Linux repositories</h1>
+    <p>This site contains only the current Cam Box release, <strong>${tag}</strong>. Older packages remain available on the <a href="https://github.com/peo1108/cam-box/releases">GitHub Releases page</a>.</p>
+    <p>The Cam Box repository key signs APT release metadata, YUM repository metadata, and the RPM packages. The same public key is available at the stable <a href="cambox-repo.asc">cambox-repo.asc</a> URL. Its OpenPGP fingerprint is <code>${signing_fingerprint}</code>.</p>
 
     <h2>Debian and Ubuntu (APT)</h2>
     <pre><code>sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://miner7222.github.io/ltbox-repo/ltbox-repo.asc | sudo tee /etc/apt/keyrings/ltbox-repo.asc &gt;/dev/null
-echo "deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/ltbox-repo.asc] https://miner7222.github.io/ltbox-repo stable main" | sudo tee /etc/apt/sources.list.d/ltbox.list &gt;/dev/null
+curl -fsSL https://peo1108.github.io/cam-box-repo/cambox-repo.asc | sudo tee /etc/apt/keyrings/cambox-repo.asc &gt;/dev/null
+echo "deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/cambox-repo.asc] https://peo1108.github.io/cam-box-repo stable main" | sudo tee /etc/apt/sources.list.d/cambox.list &gt;/dev/null
 sudo apt update
-sudo apt install ltbox</code></pre>
+sudo apt install cambox</code></pre>
 
     <h2>Fedora (DNF)</h2>
-    <pre><code>sudo rpm --import https://miner7222.github.io/ltbox-repo/ltbox-repo.asc
-cat &lt;&lt;'EOF' | sudo tee /etc/yum.repos.d/ltbox.repo &gt;/dev/null
-[ltbox]
-name=LTBox
-baseurl=https://miner7222.github.io/ltbox-repo/yum/\$basearch
+    <pre><code>sudo rpm --import https://peo1108.github.io/cam-box-repo/cambox-repo.asc
+cat &lt;&lt;'EOF' | sudo tee /etc/yum.repos.d/cambox.repo &gt;/dev/null
+[cambox]
+name=Cam Box
+baseurl=https://peo1108.github.io/cam-box-repo/yum/\$basearch
 enabled=1
 gpgcheck=1
 repo_gpgcheck=1
-gpgkey=https://miner7222.github.io/ltbox-repo/ltbox-repo.asc
+gpgkey=https://peo1108.github.io/cam-box-repo/cambox-repo.asc
 EOF
-sudo dnf install ltbox</code></pre>
+sudo dnf install cambox</code></pre>
   </main>
 </body>
 </html>
 HTML
 
 touch "${output_dir}/.nojekyll"
-echo "Built signed LTBox APT and YUM repositories for ${tag} in ${output_dir}."
+echo "Built signed Cam Box APT and YUM repositories for ${tag} in ${output_dir}."

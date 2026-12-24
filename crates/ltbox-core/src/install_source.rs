@@ -15,10 +15,10 @@
 use std::path::{Path, PathBuf};
 
 /// Filename installed next to the executable by LTBox-owned packages.
-pub const INSTALL_SOURCE_MARKER_FILE: &str = "ltbox.install-source";
+pub const INSTALL_SOURCE_MARKER_FILE: &str = "cambox.install-source";
 
 /// Marker location for Unix packages whose executable is under `/usr`.
-pub const SYSTEM_INSTALL_SOURCE_MARKER_PATH: &str = "/usr/share/ltbox/ltbox.install-source";
+pub const SYSTEM_INSTALL_SOURCE_MARKER_PATH: &str = "/usr/share/cambox/cambox.install-source";
 
 /// Environment override understood by [`install_source`].
 pub const INSTALL_SOURCE_ENV: &str = "LTBOX_INSTALL_SOURCE";
@@ -151,7 +151,7 @@ fn is_package_managed_path(executable_path: &Path) -> bool {
         .to_ascii_lowercase();
 
     // Scoop can be relocated, so match its directory shape, not a home prefix.
-    if path.contains("/apps/ltbox/") {
+    if path.contains("/apps/cambox/") {
         return true;
     }
 
@@ -186,19 +186,19 @@ mod tests {
     #[test]
     fn recognised_package_paths_are_managed_without_markers() {
         for path in [
-            r"C:\Users\user\scoop\apps\ltbox\1.2.3\ltbox.exe",
-            r"D:\PortableScoop\apps\ltbox\current\ltbox.exe",
-            r"C:\Users\user\AppData\Local\Microsoft\WinGet\Packages\LTBox\ltbox.exe",
-            r"C:\Program Files\LTBox\ltbox.exe",
-            r"C:\Program Files (x86)\LTBox\ltbox.exe",
-            "/Applications/LTBox.app/Contents/MacOS/ltbox",
-            "/opt/homebrew/Caskroom/ltbox/1.2.3/LTBox.app/Contents/MacOS/ltbox",
-            "/usr/local/Caskroom/ltbox/1.2.3/LTBox.app/Contents/MacOS/ltbox",
-            "/usr/bin/ltbox",
-            "/usr/local/bin/ltbox",
-            "/opt/ltbox/ltbox",
-            "/snap/ltbox/current/ltbox",
-            "/nix/store/hash-ltbox/bin/ltbox",
+            r"C:\Users\user\scoop\apps\cambox\1.2.3\cambox.exe",
+            r"D:\PortableScoop\apps\cambox\current\cambox.exe",
+            r"C:\Users\user\AppData\Local\Microsoft\WinGet\Packages\CamBox\cambox.exe",
+            r"C:\Program Files\CamBox\cambox.exe",
+            r"C:\Program Files (x86)\CamBox\cambox.exe",
+            "/Applications/CamBox.app/Contents/MacOS/cambox",
+            "/opt/homebrew/Caskroom/cambox/1.2.3/CamBox.app/Contents/MacOS/cambox",
+            "/usr/local/Caskroom/cambox/1.2.3/CamBox.app/Contents/MacOS/cambox",
+            "/usr/bin/cambox",
+            "/usr/local/bin/cambox",
+            "/opt/cambox/cambox",
+            "/snap/cambox/current/cambox",
+            "/nix/store/hash-cambox/bin/cambox",
         ] {
             let source = classify_install_source(Path::new(path), None, None, None);
             assert_eq!(
@@ -221,7 +221,7 @@ mod tests {
             ("other", InstallSource::OtherPackageManager),
         ] {
             assert_eq!(
-                classify_install_source(Path::new("/usr/bin/ltbox"), Some(marker), None, None),
+                classify_install_source(Path::new("/usr/bin/cambox"), Some(marker), None, None),
                 expected
             );
         }
@@ -231,7 +231,7 @@ mod tests {
     fn marker_in_non_system_path_still_identifies_package() {
         assert_eq!(
             classify_install_source(
-                Path::new("/home/user/tools/ltbox"),
+                Path::new("/home/user/tools/cambox"),
                 Some("homebrew"),
                 None,
                 None,
@@ -240,7 +240,7 @@ mod tests {
         );
         assert_eq!(
             classify_install_source(
-                Path::new("/home/user/Downloads/ltbox"),
+                Path::new("/home/user/Downloads/cambox"),
                 Some("direct"),
                 None,
                 None,
@@ -253,7 +253,7 @@ mod tests {
     fn unrecognised_marker_is_ignored() {
         assert_eq!(
             classify_install_source(
-                Path::new("/home/user/Downloads/ltbox"),
+                Path::new("/home/user/Downloads/cambox"),
                 Some("future-manager"),
                 None,
                 None,
@@ -262,7 +262,7 @@ mod tests {
         );
         assert_eq!(
             classify_install_source(
-                Path::new("/usr/bin/ltbox"),
+                Path::new("/usr/bin/cambox"),
                 Some("future-manager"),
                 None,
                 None,
@@ -275,7 +275,7 @@ mod tests {
     fn environment_override_can_force_channel_or_direct() {
         assert_eq!(
             classify_install_source(
-                Path::new("/home/user/Downloads/ltbox"),
+                Path::new("/home/user/Downloads/cambox"),
                 None,
                 None,
                 Some(" RPM "),
@@ -284,7 +284,7 @@ mod tests {
         );
         assert_eq!(
             classify_install_source(
-                Path::new("/usr/bin/ltbox"),
+                Path::new("/usr/bin/cambox"),
                 Some("deb"),
                 None,
                 Some("direct"),
@@ -296,7 +296,7 @@ mod tests {
     #[test]
     fn direct_marker_cannot_make_system_path_self_updatable() {
         assert_eq!(
-            classify_install_source(Path::new("/usr/bin/ltbox"), Some("direct"), None, None,),
+            classify_install_source(Path::new("/usr/bin/cambox"), Some("direct"), None, None,),
             InstallSource::OtherPackageManager
         );
     }
@@ -304,12 +304,12 @@ mod tests {
     #[test]
     fn ordinary_user_path_is_direct() {
         assert_eq!(
-            classify_install_source(Path::new("/home/user/Downloads/ltbox"), None, None, None),
+            classify_install_source(Path::new("/home/user/Downloads/cambox"), None, None, None),
             InstallSource::Direct
         );
         assert_eq!(
             classify_install_source(
-                Path::new(r"C:\Users\user\Downloads\ltbox.exe"),
+                Path::new(r"C:\Users\user\Downloads\cambox.exe"),
                 None,
                 None,
                 None,
@@ -321,11 +321,11 @@ mod tests {
     #[test]
     fn system_marker_names_linux_package_channel() {
         assert_eq!(
-            classify_install_source(Path::new("/usr/bin/ltbox"), None, Some("deb\n"), None),
+            classify_install_source(Path::new("/usr/bin/cambox"), None, Some("deb\n"), None),
             InstallSource::Deb
         );
         assert_eq!(
-            classify_install_source(Path::new("/usr/bin/ltbox"), None, Some(" RPM "), None),
+            classify_install_source(Path::new("/usr/bin/cambox"), None, Some(" RPM "), None),
             InstallSource::Rpm
         );
     }
@@ -334,7 +334,7 @@ mod tests {
     fn adjacent_marker_precedes_system_marker() {
         assert_eq!(
             classify_install_source(
-                Path::new("/usr/bin/ltbox"),
+                Path::new("/usr/bin/cambox"),
                 Some("homebrew"),
                 Some("deb"),
                 None,
@@ -347,7 +347,7 @@ mod tests {
     fn system_marker_cannot_classify_an_unmanaged_path() {
         assert_eq!(
             classify_install_source(
-                Path::new("/home/user/Downloads/ltbox"),
+                Path::new("/home/user/Downloads/cambox"),
                 None,
                 Some("deb"),
                 None,
@@ -359,7 +359,7 @@ mod tests {
     #[test]
     fn direct_system_marker_cannot_downgrade_a_system_path() {
         assert_eq!(
-            classify_install_source(Path::new("/usr/bin/ltbox"), None, Some("direct"), None,),
+            classify_install_source(Path::new("/usr/bin/cambox"), None, Some("direct"), None,),
             InstallSource::OtherPackageManager
         );
     }
@@ -367,12 +367,12 @@ mod tests {
     #[test]
     fn marker_path_is_next_to_executable() {
         assert_eq!(
-            marker_path_for(Path::new("/usr/bin/ltbox")),
-            PathBuf::from("/usr/bin/ltbox.install-source")
+            marker_path_for(Path::new("/usr/bin/cambox")),
+            PathBuf::from("/usr/bin/cambox.install-source")
         );
         assert_eq!(
             SYSTEM_INSTALL_SOURCE_MARKER_PATH,
-            "/usr/share/ltbox/ltbox.install-source"
+            "/usr/share/cambox/cambox.install-source"
         );
     }
 
@@ -381,12 +381,12 @@ mod tests {
         // `codesign` rejects a data file under `Contents/MacOS`, so the macOS
         // marker is a bundle resource.
         assert_eq!(
-            bundle_marker_path_for(Path::new("/Applications/LTBox.app/Contents/MacOS/ltbox")),
+            bundle_marker_path_for(Path::new("/Applications/CamBox.app/Contents/MacOS/cambox")),
             Some(PathBuf::from(
-                "/Applications/LTBox.app/Contents/Resources/ltbox.install-source"
+                "/Applications/CamBox.app/Contents/Resources/cambox.install-source"
             ))
         );
-        assert_eq!(bundle_marker_path_for(Path::new("/usr/bin/ltbox")), None);
-        assert_eq!(bundle_marker_path_for(Path::new("ltbox")), None);
+        assert_eq!(bundle_marker_path_for(Path::new("/usr/bin/cambox")), None);
+        assert_eq!(bundle_marker_path_for(Path::new("cambox")), None);
     }
 }

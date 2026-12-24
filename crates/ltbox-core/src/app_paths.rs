@@ -1,4 +1,4 @@
-//! Cross-platform helper for LTBox-owned writable directories.
+//! Cross-platform helper for Cam Box-owned writable directories.
 //!
 //! Outputs, dumps and backups never go next to the executable: an AppImage
 //! mounts read-only, distro binaries sit under root-owned `/usr/bin`, and
@@ -8,9 +8,9 @@
 //!
 //! | OS      | Auto-output / backup root             |
 //! |---------|---------------------------------------|
-//! | Windows | `%LOCALAPPDATA%\ltbox`                |
-//! | Linux   | `$XDG_DATA_HOME/ltbox` (≈ `~/.local/share/ltbox`) |
-//! | macOS   | `~/Library/Application Support/ltbox` |
+//! | Windows | `%LOCALAPPDATA%\cambox`                |
+//! | Linux   | `$XDG_DATA_HOME/cambox` (≈ `~/.local/share/cambox`) |
+//! | macOS   | `~/Library/Application Support/cambox` |
 //!
 //! User-selected output folders (Partition Dump destination, Physical
 //! Storage dump path, etc.) are not routed through here.
@@ -19,10 +19,12 @@
 use std::path::Path;
 use std::path::PathBuf;
 
-/// Resolve the LTBox data root from a platform data directory; separate so
+/// Resolve the Cam Box data root from a platform data directory; separate so
 /// every OS path shape is testable without touching the environment.
 fn data_root_from(data_dir: Option<PathBuf>) -> PathBuf {
-    data_dir.unwrap_or_else(|| PathBuf::from(".")).join("ltbox")
+    data_dir
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("cambox")
 }
 
 /// Root of auto-generated dumps, backups and per-action output. Caller
@@ -71,7 +73,7 @@ pub fn clean_work_dirs() {
 
 /// `true` only if `path` is a real directory — a symlink (even one pointing at
 /// a directory) reports `false`. Uses `symlink_metadata` so the temp scan and
-/// sweep never follow a symlinked root out of the LTBox tree.
+/// sweep never follow a symlinked root out of the Cam Box tree.
 fn is_real_dir(path: &std::path::Path) -> bool {
     std::fs::symlink_metadata(path)
         .map(|m| m.file_type().is_dir())
@@ -101,7 +103,7 @@ pub fn temp_files_size() -> u64 {
 /// Remove the `work/` scratch and `outputs/` auto-output dirs and report
 /// `(removed_roots, freed_bytes)`. The `adb/` key dir and all `backup/` and
 /// legacy `backups/` dumps are kept. Symlinked roots are skipped so the sweep
-/// can't escape the LTBox tree. Best-effort: a failed delete is not counted.
+/// can't escape the Cam Box tree. Best-effort: a failed delete is not counted.
 pub fn clean_temp_files_reporting() -> (usize, u64) {
     let mut removed = 0usize;
     let mut freed = 0u64;
@@ -144,7 +146,7 @@ fn dir_size(path: &std::path::Path) -> u64 {
     total
 }
 
-/// Path to LTBox's own ADB RSA private key, under [`auto_output_root`].
+/// Path to Cam Box's own ADB RSA private key, under [`auto_output_root`].
 /// Persisting it means "Allow USB debugging?" is tapped once per device;
 /// without a key file `adb_client` mints a fresh in-memory key each run.
 pub fn adb_key_path() -> PathBuf {
@@ -376,13 +378,13 @@ mod tests {
         assert_ne!(a, b);
     }
 
-    /// Windows uses `%LOCALAPPDATA%\ltbox` with the same layout as Linux/macOS.
+    /// Windows uses `%LOCALAPPDATA%\cambox` with the same layout as Linux/macOS.
     #[cfg(windows)]
     #[test]
     fn windows_uses_local_app_data_layout() {
         let expected = dirs::data_local_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("ltbox");
+            .join("cambox");
         assert_eq!(auto_output_root(), expected);
         assert_eq!(work_dir_for("root"), expected.join("work").join("root"));
         assert_eq!(
@@ -402,16 +404,16 @@ mod tests {
             PathBuf::from("/home/user/.local/share"),
             PathBuf::from("/Users/user/Library/Application Support"),
         ] {
-            let expected = platform_dir.join("ltbox");
+            let expected = platform_dir.join("cambox");
             assert_eq!(data_root_from(Some(platform_dir)), expected);
         }
-        assert_eq!(data_root_from(None), PathBuf::from(".").join("ltbox"));
+        assert_eq!(data_root_from(None), PathBuf::from(".").join("cambox"));
     }
 
     #[test]
     fn legacy_paths_map_to_category_layout() {
         let legacy = Path::new("legacy");
-        let root = Path::new("data").join("ltbox");
+        let root = Path::new("data").join("cambox");
         assert_eq!(
             legacy_destination(&legacy.join("work_root"), &root),
             Some(root.join("work").join("root"))
@@ -504,7 +506,7 @@ mod tests {
     fn migration_moves_once_and_never_clobbers_existing_data() {
         let temp = tempfile::tempdir().expect("tempdir");
         let legacy = temp.path().join("legacy");
-        let data = temp.path().join("local-app-data").join("ltbox");
+        let data = temp.path().join("local-app-data").join("cambox");
         std::fs::create_dir_all(legacy.join("adb")).expect("legacy adb dir");
         std::fs::create_dir_all(legacy.join("work_root")).expect("legacy work dir");
         std::fs::create_dir_all(legacy.join("output_patch_arb")).expect("legacy output dir");

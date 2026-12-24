@@ -20,9 +20,9 @@ use super::{
 
 /// Administrator-managed location written by `ltbox --install-udev`; kept in
 /// sync with the GUI's `UDEV_RULES_PATH`.
-const UDEV_ADMIN_RULES_PATH: &str = "/etc/udev/rules.d/51-ltbox-qcom.rules";
+const UDEV_ADMIN_RULES_PATH: &str = "/etc/udev/rules.d/51-cambox-qcom.rules";
 /// Vendor-package location used by LTBox's `.deb` and `.rpm` packages.
-const UDEV_PACKAGE_RULES_PATH: &str = "/usr/lib/udev/rules.d/51-ltbox-qcom.rules";
+const UDEV_PACKAGE_RULES_PATH: &str = "/usr/lib/udev/rules.d/51-cambox-qcom.rules";
 /// Shared with the Windows kernel spec; Linux releases carry an `lnx` tag.
 const KERNEL_DRIVER_REPO: &str = "qualcomm/qcom-usb-kernel-drivers";
 const LINUX_TAG_NEEDLE: &str = "lnx";
@@ -147,13 +147,13 @@ fn install_udev_rules() -> Result<()> {
     let exe = std::env::current_exe().map_err(|e| {
         DriverError::Io(std::io::Error::new(
             e.kind(),
-            format!("cannot resolve the LTBox executable path: {e}"),
+            format!("cannot resolve the Cam Box executable path: {e}"),
         ))
     })?;
     if !exe.is_file() {
         return Err(DriverError::Io(std::io::Error::new(
             std::io::ErrorKind::NotFound,
-            format!("LTBox executable not found at {}", exe.display()),
+            format!("Cam Box executable not found at {}", exe.display()),
         )));
     }
 
@@ -161,7 +161,7 @@ fn install_udev_rules() -> Result<()> {
     let pkexec = resolve_trusted_executable("pkexec").map_err(|e| {
         map_not_found(
             e,
-            "pkexec not found — install polkit, or run `sudo ltbox --install-udev` in a terminal",
+            "pkexec not found — install polkit, or run `sudo cambox --install-udev` in a terminal",
         )
     })?;
 

@@ -47,7 +47,7 @@ fn main() {
 
 /// Emit `LTBOX_GIT_HASH` (short commit) for the About panel. The crate sits two
 /// levels below the repo root; rerun when `HEAD` or the refs move so the
-/// embedded hash stays current. Empty when this is not the LTBox checkout
+/// embedded hash stays current. Empty when this is not the Cam Box checkout
 /// (e.g. a source tarball, possibly unpacked inside an unrelated repo), which
 /// the About panel renders as the bare version.
 fn emit_git_hash() {
@@ -68,7 +68,7 @@ fn emit_git_hash() {
             println!("cargo:rustc-env=LTBOX_GIT_HASH={hash}");
         }
         None => {
-            // Not the LTBox checkout (tarball / no git). Watch the conventional
+            // Not the Cam Box checkout (tarball / no git). Watch the conventional
             // path so a later `git init` retriggers, and emit no hash.
             println!("cargo:rerun-if-changed=../../.git/HEAD");
             println!("cargo:rustc-env=LTBOX_GIT_HASH=");
@@ -76,7 +76,7 @@ fn emit_git_hash() {
     }
 }
 
-/// Short `HEAD` commit, but only when git's toplevel is exactly this LTBox
+/// Short `HEAD` commit, but only when git's toplevel is exactly this Cam Box
 /// checkout. A tarball nested under another Git repo would otherwise report the
 /// parent repo's commit (`git rev-parse` walks upward), embedding an unrelated
 /// build identifier.
@@ -126,10 +126,10 @@ fn embed_windows_resources() {
     if host_is_windows {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/icon.ico");
-        res.set("ProductName", "LTBox");
-        res.set("FileDescription", "LTBox");
-        res.set("InternalName", "LTBox");
-        res.set("OriginalFilename", "ltbox.exe");
+        res.set("ProductName", "Cam Box");
+        res.set("FileDescription", "Cam Box");
+        res.set("InternalName", "Cam Box");
+        res.set("OriginalFilename", "cambox.exe");
         res.compile().expect("Failed to compile Windows resources");
         return;
     }
@@ -137,8 +137,8 @@ fn embed_windows_resources() {
     // Linux host → write a minimal .rc, run llvm-rc, link the .res.
     use std::io::Write;
     let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR set by cargo"));
-    let rc_path = out_dir.join("ltbox.rc");
-    let res_path = out_dir.join("ltbox.res");
+    let rc_path = out_dir.join("cambox.rc");
+    let res_path = out_dir.join("cambox.res");
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
     let icon_abs = std::path::Path::new(&manifest_dir)
         .join("assets")
@@ -171,10 +171,10 @@ FILETYPE 0x1
   {{
     BLOCK "040904b0"
     {{
-      VALUE "ProductName", "LTBox\0"
-      VALUE "FileDescription", "LTBox\0"
-      VALUE "InternalName", "LTBox\0"
-      VALUE "OriginalFilename", "ltbox.exe\0"
+      VALUE "ProductName", "Cam Box\0"
+      VALUE "FileDescription", "Cam Box\0"
+      VALUE "InternalName", "Cam Box\0"
+      VALUE "OriginalFilename", "cambox.exe\0"
       VALUE "FileVersion", "{pkg_version}\0"
       VALUE "ProductVersion", "{pkg_version}\0"
     }}
@@ -186,8 +186,8 @@ FILETYPE 0x1
 }}
 "#,
     );
-    let mut f = std::fs::File::create(&rc_path).expect("create ltbox.rc");
-    f.write_all(rc_src.as_bytes()).expect("write ltbox.rc");
+    let mut f = std::fs::File::create(&rc_path).expect("create cambox.rc");
+    f.write_all(rc_src.as_bytes()).expect("write cambox.rc");
     drop(f);
 
     // `llvm-rc` is installed by the CI workflow's `apt-get install
@@ -206,5 +206,5 @@ FILETYPE 0x1
         rc_path.display()
     );
 
-    println!("cargo:rustc-link-arg-bin=ltbox={}", res_path.display());
+    println!("cargo:rustc-link-arg-bin=cambox={}", res_path.display());
 }

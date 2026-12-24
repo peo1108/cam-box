@@ -303,7 +303,7 @@ pub use self::unsupported::{check_driver_update, check_required_drivers, downloa
 /// Canonical LTBox udev rules (the same file `--install-udev` writes), so the
 /// probe can tell a current install from a missing or stale one.
 #[cfg(any(target_os = "linux", test))]
-pub(crate) const UDEV_RULES: &str = include_str!("../../../../misc/udev/51-ltbox-qcom.rules");
+pub(crate) const UDEV_RULES: &str = include_str!("../../../../misc/udev/51-cambox-qcom.rules");
 
 /// Classify installed udev rules against [`UDEV_RULES`]. `installed` is the
 /// file's content (`None` = file absent). Pure, so it is unit-tested on any

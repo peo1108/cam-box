@@ -128,7 +128,7 @@ static TITLE_BAR_ICON_HANDLE: std::sync::LazyLock<iced::widget::image::Handle> =
 /// Reverse-DNS app id: Wayland `app_id` / X11 `WM_CLASS` via iced
 /// `Settings::id`; matches the shipped `.desktop`'s `StartupWMClass=` so the
 /// window binds to the launcher entry.
-const APP_ID: &str = "io.github.miner7222.LTBox";
+const APP_ID: &str = "io.github.peo1108.CamBox";
 
 /// Initial window size on first run (logical pixels), used by `main`'s
 /// `window::Settings::size` fallback and by `App::default`; keep them equal.
@@ -151,21 +151,15 @@ pub(crate) const SYSTEM_WINDOW_CHROME: bool = cfg!(target_os = "macos");
 /// Cursor-drag resize emits `Event::Window(Resized)` continuously.
 const WINDOW_SIZE_SAVE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(250);
 
-/// Upstream repo for the status-bar update affordance.
-const UPDATE_REPO: &str = "miner7222/LTBox";
-
-/// Off in this build: an upstream release would replace it and drop Cam Kernel SU.
-const UPSTREAM_SELF_UPDATE: bool = false;
+/// Cam Box releases, for the status-bar update affordance.
+const UPDATE_REPO: &str = "peo1108/cam-box";
 
 /// Background probe for the status-bar update affordance: the latest
 /// non-draft, non-prerelease release (via `/releases?per_page=100`) whose
 /// semver beats `CARGO_PKG_VERSION`. `None` on network/parse failure or when
-/// already current, and always while [`UPSTREAM_SELF_UPDATE`] is off. Blocking;
-/// runs on a `spawn_blocking` worker and lands as `Message::UpdateCheckDone`.
+/// already current. Blocking; runs on a `spawn_blocking` worker and lands as
+/// `Message::UpdateCheckDone`.
 fn check_for_update() -> Option<ltbox_core::github::StableRelease> {
-    if !UPSTREAM_SELF_UPDATE {
-        return None;
-    }
     let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).ok()?;
     let client = ltbox_core::github::GitHubClient::new(UPDATE_REPO).ok()?;
     let stable = client.latest_stable_release().ok().flatten()?;
@@ -191,11 +185,11 @@ const fn package_upgrade_command(
     use ltbox_core::install_source::InstallSource;
 
     let command = match source {
-        InstallSource::Scoop => "scoop update ltbox",
-        InstallSource::WinGet => "winget upgrade miner7222.LTBox",
-        InstallSource::Homebrew => "brew upgrade --cask ltbox",
-        InstallSource::Deb => "sudo apt update && sudo apt upgrade ltbox",
-        InstallSource::Rpm => "sudo dnf upgrade ltbox",
+        InstallSource::Scoop => "scoop update cambox",
+        InstallSource::WinGet => "winget upgrade peo1108.CamBox",
+        InstallSource::Homebrew => "brew upgrade --cask cambox",
+        InstallSource::Deb => "sudo apt update && sudo apt upgrade cambox",
+        InstallSource::Rpm => "sudo dnf upgrade cambox",
         InstallSource::OtherPackageManager | InstallSource::Direct => "",
         _ => "",
     };
@@ -297,12 +291,12 @@ fn main() -> iced::Result {
         Ok(None) => return Ok(()),
         Err(error) => {
             let description = format!(
-                "Cannot acquire the LTBox instance lock at {}: {error}",
+                "Cannot acquire the Cam Box instance lock at {}: {error}",
                 lock_path.display()
             );
             eprintln!("{description}");
             rfd::MessageDialog::new()
-                .set_title("LTBox")
+                .set_title("Cam Box")
                 .set_description(description)
                 .set_level(rfd::MessageLevel::Error)
                 .show();
@@ -333,7 +327,7 @@ fn main() -> iced::Result {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-        let id: Vec<u16> = "LTBox.App\0".encode_utf16().collect();
+        let id: Vec<u16> = "CamBox.App\0".encode_utf16().collect();
         unsafe {
             SetCurrentProcessExplicitAppUserModelID(id.as_ptr());
         }
@@ -415,7 +409,7 @@ fn main() -> iced::Result {
     // Noto subsets are bundled at compile time so cosmic-text can fall back for
     // Hangul / Hanzi glyphs; the same family covers Latin + Cyrillic.
     let mut app = iced::application(App::new, App::update, App::view)
-        .title("LTBox")
+        .title("Cam Box")
         // Application id propagates to winit (Wayland `app_id`, X11 `WM_CLASS`) and
         // matches `StartupWMClass=` in the shipped `.desktop` file so GNOME / KDE bind
         // the window to the launcher entry instead of falling back to the binary name.
@@ -458,9 +452,9 @@ fn main() -> iced::Result {
 /// is unknown or not UTF-8. Holds `ltbox.log` and the `sessions/` transcripts.
 pub(crate) fn log_dir() -> std::path::PathBuf {
     dirs::config_dir()
-        .map(|d| d.join("ltbox").join("logs"))
+        .map(|d| d.join("cambox").join("logs"))
         .filter(|d| d.to_str().is_some())
-        .unwrap_or_else(|| std::env::temp_dir().join("ltbox-logs"))
+        .unwrap_or_else(|| std::env::temp_dir().join("cambox-logs"))
 }
 
 fn format_panic_report(message: &str, location: &str, backtrace: &str) -> String {
@@ -569,12 +563,12 @@ fn init_tracing() -> Option<tracing_appender::non_blocking::WorkerGuard> {
     // `log_dir()` already falls back to the temp dir; this relative `ltbox-logs`
     // applies only if that path is not UTF-8 either.
     let log_dir: Utf8PathBuf =
-        Utf8PathBuf::from_path_buf(log_dir()).unwrap_or_else(|_| Utf8PathBuf::from("ltbox-logs"));
+        Utf8PathBuf::from_path_buf(log_dir()).unwrap_or_else(|_| Utf8PathBuf::from("cambox-logs"));
     if std::fs::create_dir_all(&log_dir).is_err() {
         return None;
     }
 
-    let file_appender = tracing_appender::rolling::daily(log_dir.as_std_path(), "ltbox.log");
+    let file_appender = tracing_appender::rolling::daily(log_dir.as_std_path(), "cambox.log");
     let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
 
     let filter =

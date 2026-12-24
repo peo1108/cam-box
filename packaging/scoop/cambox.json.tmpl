@@ -1,0 +1,42 @@
+{
+    "version": "@@VERSION@@",
+    "description": "Lenovo tablet firmware, root, and EDL toolkit",
+    "homepage": "https://github.com/peo1108/cam-box",
+    "license": "GPL-3.0-or-later",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/peo1108/cam-box/releases/download/v@@VERSION@@/CamBox-win_x86_64-v@@VERSION@@.zip",
+            "hash": "@@WIN_X86_64_SHA256@@",
+            "extract_dir": "CamBox-win_x86_64-v@@VERSION@@"
+        },
+        "arm64": {
+            "url": "https://github.com/peo1108/cam-box/releases/download/v@@VERSION@@/CamBox-win_arm64-v@@VERSION@@.zip",
+            "hash": "@@WIN_ARM64_SHA256@@",
+            "extract_dir": "CamBox-win_arm64-v@@VERSION@@"
+        }
+    },
+    "pre_install": "Set-Content -LiteralPath \"$dir\\cambox.install-source\" -Value 'scoop' -NoNewline",
+    "bin": "cambox.exe",
+    "shortcuts": [
+        [
+            "cambox.exe",
+            "Cam Box"
+        ]
+    ],
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/peo1108/cam-box/releases/download/v$version/CamBox-win_x86_64-v$version.zip",
+                "extract_dir": "CamBox-win_x86_64-v$version"
+            },
+            "arm64": {
+                "url": "https://github.com/peo1108/cam-box/releases/download/v$version/CamBox-win_arm64-v$version.zip",
+                "extract_dir": "CamBox-win_arm64-v$version"
+            }
+        },
+        "hash": {
+            "url": "$url.sha256"
+        }
+    }
+}

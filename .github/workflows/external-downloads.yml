@@ -27,7 +27,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
       RUSTFLAGS: -D warnings
       SCCACHE_GHA_ENABLED: 'true'
-      SCCACHE_GHA_VERSION: ltbox-v1
+      SCCACHE_GHA_VERSION: cambox-v1
     steps:
       - uses: actions/checkout@v7
       - run: rustup show
@@ -80,7 +80,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
       RUSTFLAGS: -D warnings
       SCCACHE_GHA_ENABLED: 'true'
-      SCCACHE_GHA_VERSION: ltbox-v1
+      SCCACHE_GHA_VERSION: cambox-v1
     name: Drivers and application assets / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

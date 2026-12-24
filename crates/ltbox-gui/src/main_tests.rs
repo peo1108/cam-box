@@ -14,17 +14,14 @@ fn package_upgrade_commands_cover_every_install_source() {
     use ltbox_core::install_source::InstallSource;
 
     for (source, expected) in [
-        (InstallSource::Scoop, Some("scoop update ltbox")),
-        (
-            InstallSource::WinGet,
-            Some("winget upgrade miner7222.LTBox"),
-        ),
-        (InstallSource::Homebrew, Some("brew upgrade --cask ltbox")),
+        (InstallSource::Scoop, Some("scoop update cambox")),
+        (InstallSource::WinGet, Some("winget upgrade peo1108.CamBox")),
+        (InstallSource::Homebrew, Some("brew upgrade --cask cambox")),
         (
             InstallSource::Deb,
-            Some("sudo apt update && sudo apt upgrade ltbox"),
+            Some("sudo apt update && sudo apt upgrade cambox"),
         ),
-        (InstallSource::Rpm, Some("sudo dnf upgrade ltbox")),
+        (InstallSource::Rpm, Some("sudo dnf upgrade cambox")),
         (InstallSource::OtherPackageManager, None),
         (InstallSource::Direct, None),
     ] {
@@ -3076,6 +3073,7 @@ fn partition_direct_start_refuses_an_unticked_complete_erase_plan() {
 }
 
 #[test]
-fn upstream_releases_are_not_offered_as_updates() {
-    assert!(check_for_update().is_none());
+fn updates_come_from_the_cam_box_repository() {
+    // An LTBox release would replace this build and drop Cam Kernel SU.
+    assert_eq!(UPDATE_REPO, "peo1108/cam-box");
 }

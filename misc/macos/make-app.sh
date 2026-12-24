@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Assemble a universal (Apple Silicon + Intel) LTBox.app and package it as a
+# Assemble a universal (Apple Silicon + Intel) CamBox.app and package it as a
 # .tar.gz for GitHub Releases (no App Store, no .dmg).
 #
 #   misc/macos/make-app.sh [OUTPUT_DIR]   # default: dist/macos
@@ -12,7 +12,7 @@
 #                          Ad-hoc is enough for non-App-Store distribution: it
 #                          lets the binary launch, and a downloader just clears
 #                          the Gatekeeper quarantine once (right-click → Open,
-#                          or `xattr -dr com.apple.quarantine LTBox.app`).
+#                          or `xattr -dr com.apple.quarantine CamBox.app`).
 #                          Developer-ID notarization only removes that one-time
 #                          prompt and is optional.
 set -euo pipefail
@@ -23,8 +23,8 @@ cd "$REPO"
 
 # Universal = both Mac architectures lipo'd into one binary.
 TARGETS=(aarch64-apple-darwin x86_64-apple-darwin)
-BIN_NAME="ltbox"
-APP_NAME="LTBox"
+BIN_NAME="cambox"
+APP_NAME="CamBox"
 OUT_DIR="${1:-$REPO/dist/macos}"
 APP="$OUT_DIR/$APP_NAME.app"
 TARBALL="$OUT_DIR/$APP_NAME-macos-universal.tar.gz"
@@ -61,7 +61,7 @@ sed "s/__SHORT_VERSION__/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.pl
 # 4. App icon (macOS-only Liquid Glass). Two independent parts:
 #    A) Legacy AppIcon.icns (CFBundleIconFile) — used by macOS < 26 and anywhere
 #       an .icns is consumed. Source: the committed full-res glass
-#       misc/macos/AppIcon.icns (regenerate with render-icon.sh); else rasterise
+#       misc/macos/AppIcon.icns; else rasterise
 #       the cross-platform app SVG with built-in tools (qlmanage → sips →
 #       iconutil, no Homebrew) — the pre-Liquid-Glass path, so Windows/Linux art
 #       (icon_source.svg) is never affected.
@@ -150,7 +150,7 @@ fi
 
 # 6. Sign. Developer ID + hardened runtime when an identity is provided,
 #    else ad-hoc — arm64 requires at least an ad-hoc signature to run.
-ENTITLEMENTS="$HERE/LTBox.entitlements"
+ENTITLEMENTS="$HERE/CamBox.entitlements"
 if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
     codesign --force --timestamp --options runtime \
         --entitlements "$ENTITLEMENTS" --sign "$MACOS_SIGN_IDENTITY" "$APP"

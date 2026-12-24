@@ -5,15 +5,15 @@ use crate::APP_ID;
 
 /// Embedded udev rules — installable from binary without source tree.
 #[cfg(target_os = "linux")]
-const UDEV_RULES_CONTENT: &str = include_str!("../../../misc/udev/51-ltbox-qcom.rules");
+const UDEV_RULES_CONTENT: &str = include_str!("../../../misc/udev/51-cambox-qcom.rules");
 
 #[cfg(target_os = "linux")]
-const UDEV_RULES_PATH: &str = "/etc/udev/rules.d/51-ltbox-qcom.rules";
+const UDEV_RULES_PATH: &str = "/etc/udev/rules.d/51-cambox-qcom.rules";
 
 /// Embedded `.desktop` template — installable via `--install-desktop`.
 #[cfg(target_os = "linux")]
 const DESKTOP_FILE_TEMPLATE: &str =
-    include_str!("../../../misc/desktop/io.github.miner7222.LTBox.desktop");
+    include_str!("../../../misc/desktop/io.github.peo1108.CamBox.desktop");
 
 #[cfg(target_os = "linux")]
 const APP_ICON_SVG: &str = include_str!("../assets/icon_source.svg");
@@ -23,15 +23,15 @@ const APP_ICON_SVG: &str = include_str!("../assets/icon_source.svg");
 /// `pkexec`. Windows / macOS print a one-line refusal.
 #[cfg(target_os = "linux")]
 pub(super) fn install_udev_rules() -> ! {
-    eprintln!("[ltbox] Installing udev rules → {UDEV_RULES_PATH}");
+    eprintln!("[cambox] Installing udev rules → {UDEV_RULES_PATH}");
     if let Err(e) = std::fs::write(UDEV_RULES_PATH, UDEV_RULES_CONTENT) {
-        eprintln!("[ltbox] write {UDEV_RULES_PATH}: {e}");
+        eprintln!("[cambox] write {UDEV_RULES_PATH}: {e}");
         if e.kind() == std::io::ErrorKind::PermissionDenied {
             let exe = std::env::current_exe()
                 .map(|p| p.display().to_string())
-                .unwrap_or_else(|_| "ltbox".into());
+                .unwrap_or_else(|_| "cambox".into());
             eprintln!();
-            eprintln!("[ltbox] Permission denied — needs root. Re-run as:");
+            eprintln!("[cambox] Permission denied — needs root. Re-run as:");
             eprintln!("  sudo {exe} --install-udev");
             eprintln!("  pkexec {exe} --install-udev");
         }
@@ -44,7 +44,7 @@ pub(super) fn install_udev_rules() -> ! {
     if let Err(e) =
         std::fs::set_permissions(UDEV_RULES_PATH, std::fs::Permissions::from_mode(0o644))
     {
-        eprintln!("[ltbox] WARNING: chmod 0644 {UDEV_RULES_PATH}: {e}");
+        eprintln!("[cambox] WARNING: chmod 0644 {UDEV_RULES_PATH}: {e}");
     }
     let reload_ok = std::process::Command::new("udevadm")
         .args(["control", "--reload"])
@@ -53,7 +53,7 @@ pub(super) fn install_udev_rules() -> ! {
         .unwrap_or(false);
     if !reload_ok {
         eprintln!(
-            "[ltbox] WARNING: `udevadm control --reload` failed (rules still on disk; reboot will pick them up)"
+            "[cambox] WARNING: `udevadm control --reload` failed (rules still on disk; reboot will pick them up)"
         );
     }
     let trigger_ok = std::process::Command::new("udevadm")
@@ -63,19 +63,19 @@ pub(super) fn install_udev_rules() -> ! {
         .unwrap_or(false);
     if !trigger_ok {
         eprintln!(
-            "[ltbox] WARNING: `udevadm trigger` failed (replug device manually to apply rules)"
+            "[cambox] WARNING: `udevadm trigger` failed (replug device manually to apply rules)"
         );
     }
     eprintln!();
     eprintln!(
-        "[ltbox] Done. Replug a connected Qualcomm 9008 / Lenovo USB device for the new ACL grants to take effect."
+        "[cambox] Done. Replug a connected Qualcomm 9008 / Lenovo USB device for the new ACL grants to take effect."
     );
     std::process::exit(0);
 }
 
 #[cfg(not(target_os = "linux"))]
 pub(super) fn install_udev_rules() -> ! {
-    eprintln!("[ltbox] --install-udev is Linux-only — udev does not exist on this host.");
+    eprintln!("[cambox] --install-udev is Linux-only — udev does not exist on this host.");
     std::process::exit(1);
 }
 
@@ -118,7 +118,7 @@ pub(super) fn install_desktop_file() -> ! {
             std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/share"))
         });
     let Some(data_home) = data_home else {
-        eprintln!("[ltbox] $HOME and $XDG_DATA_HOME both unset; cannot resolve install dir.");
+        eprintln!("[cambox] $HOME and $XDG_DATA_HOME both unset; cannot resolve install dir.");
         std::process::exit(1);
     };
 
@@ -128,32 +128,35 @@ pub(super) fn install_desktop_file() -> ! {
     let icon_path = icons_dir.join(format!("{APP_ID}.svg"));
 
     if let Err(e) = fs::create_dir_all(&apps_dir) {
-        eprintln!("[ltbox] mkdir {}: {e}", apps_dir.display());
+        eprintln!("[cambox] mkdir {}: {e}", apps_dir.display());
         std::process::exit(1);
     }
     if let Err(e) = fs::create_dir_all(&icons_dir) {
-        eprintln!("[ltbox] mkdir {}: {e}", icons_dir.display());
+        eprintln!("[cambox] mkdir {}: {e}", icons_dir.display());
         std::process::exit(1);
     }
 
     let exe = std::env::current_exe()
         .map(|p| p.display().to_string())
-        .unwrap_or_else(|_| "ltbox".into());
+        .unwrap_or_else(|_| "cambox".into());
     let Some(quoted) = desktop_exec(&exe) else {
-        eprintln!("[ltbox] Executable path cannot be represented in a desktop entry.");
+        eprintln!("[cambox] Executable path cannot be represented in a desktop entry.");
         std::process::exit(1);
     };
     let desktop = DESKTOP_FILE_TEMPLATE.replace("__LTBOX_EXEC__", &quoted);
 
-    eprintln!("[ltbox] Writing desktop entry → {}", desktop_path.display());
+    eprintln!(
+        "[cambox] Writing desktop entry → {}",
+        desktop_path.display()
+    );
     if let Err(e) = fs::write(&desktop_path, desktop) {
-        eprintln!("[ltbox] write {}: {e}", desktop_path.display());
+        eprintln!("[cambox] write {}: {e}", desktop_path.display());
         std::process::exit(1);
     }
 
-    eprintln!("[ltbox] Writing icon            → {}", icon_path.display());
+    eprintln!("[cambox] Writing icon            → {}", icon_path.display());
     if let Err(e) = fs::write(&icon_path, APP_ICON_SVG) {
-        eprintln!("[ltbox] write {}: {e}", icon_path.display());
+        eprintln!("[cambox] write {}: {e}", icon_path.display());
         std::process::exit(1);
     }
 
@@ -178,7 +181,7 @@ pub(super) fn install_desktop_file() -> ! {
 #[cfg(not(target_os = "linux"))]
 pub(super) fn install_desktop_file() -> ! {
     eprintln!(
-        "[ltbox] --install-desktop is Linux-only — desktop entries follow the freedesktop.org spec."
+        "[cambox] --install-desktop is Linux-only — desktop entries follow the freedesktop.org spec."
     );
     std::process::exit(1);
 }
@@ -189,12 +192,12 @@ mod desktop_tests {
     #[test]
     fn exec_quotes_spaces_and_escapes_field_codes_and_metacharacters() {
         assert_eq!(
-            desktop_exec("/home/a b/ltbox"),
-            Some("\"/home/a b/ltbox\"".into())
+            desktop_exec("/home/a b/cambox"),
+            Some("\"/home/a b/cambox\"".into())
         );
         assert_eq!(
-            desktop_exec("/tmp/100%/ltbox"),
-            Some("\"/tmp/100%%/ltbox\"".into())
+            desktop_exec("/tmp/100%/cambox"),
+            Some("\"/tmp/100%%/cambox\"".into())
         );
         assert!(desktop_exec("/tmp/bad\nExec=other").is_none());
         for character in ['$', '`', '"'] {

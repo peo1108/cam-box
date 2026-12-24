@@ -295,7 +295,7 @@ impl App {
                     iced::widget::image(TITLE_BAR_ICON_HANDLE.clone())
                         .width(16)
                         .height(16),
-                    text("LTBox").size(12).style(muted_style),
+                    text("Cam Box").size(12).style(muted_style),
                 ]
                 .spacing(6)
                 .align_y(iced::Alignment::Center),

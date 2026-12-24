@@ -83,27 +83,27 @@ enum PayloadKind {
 fn release_asset_for_target(tag: &str, os: &str, arch: &str) -> Option<ReleaseAsset> {
     let (name, archive_kind, payload_kind) = match (os, arch) {
         ("windows", "x86_64") => (
-            format!("LTBox-win_x86_64-{tag}.zip"),
+            format!("CamBox-win_x86_64-{tag}.zip"),
             ArchiveKind::Zip,
-            PayloadKind::File("ltbox.exe"),
+            PayloadKind::File("cambox.exe"),
         ),
         ("windows", "aarch64") => (
-            format!("LTBox-win_arm64-{tag}.zip"),
+            format!("CamBox-win_arm64-{tag}.zip"),
             ArchiveKind::Zip,
-            PayloadKind::File("ltbox.exe"),
+            PayloadKind::File("cambox.exe"),
         ),
         ("linux", "x86_64") => (
-            format!("LTBox-linux_x86_64-{tag}.tar.gz"),
+            format!("CamBox-linux_x86_64-{tag}.tar.gz"),
             ArchiveKind::TarGz,
-            PayloadKind::File("ltbox"),
+            PayloadKind::File("cambox"),
         ),
         ("linux", "aarch64") => (
-            format!("LTBox-linux_arm64-{tag}.tar.gz"),
+            format!("CamBox-linux_arm64-{tag}.tar.gz"),
             ArchiveKind::TarGz,
-            PayloadKind::File("ltbox"),
+            PayloadKind::File("cambox"),
         ),
         ("macos", "x86_64" | "aarch64") => (
-            format!("LTBox-macos_universal-{tag}.tar.gz"),
+            format!("CamBox-macos_universal-{tag}.tar.gz"),
             ArchiveKind::TarGz,
             PayloadKind::MacBundle,
         ),
@@ -234,29 +234,29 @@ fn resolve_archive_payload(entries: &[PathBuf], kind: PayloadKind) -> Result<Pat
                 if components.len() == 2
                     && components[0]
                         .to_str()
-                        .is_some_and(|name| name.starts_with("LTBox-"))
+                        .is_some_and(|name| name.starts_with("CamBox-"))
                     && components[1] == OsStr::new(file_name) =>
             {
                 matches.insert(path.clone());
             }
             PayloadKind::MacBundle => {
                 let direct = components.len() == 4
-                    && components[0] == OsStr::new("LTBox.app")
+                    && components[0] == OsStr::new("CamBox.app")
                     && components[1] == OsStr::new("Contents")
                     && components[2] == OsStr::new("MacOS")
-                    && components[3] == OsStr::new("ltbox");
+                    && components[3] == OsStr::new("cambox");
                 let nested = components.len() == 5
                     && components[0]
                         .to_str()
-                        .is_some_and(|name| name.starts_with("LTBox-"))
-                    && components[1] == OsStr::new("LTBox.app")
+                        .is_some_and(|name| name.starts_with("CamBox-"))
+                    && components[1] == OsStr::new("CamBox.app")
                     && components[2] == OsStr::new("Contents")
                     && components[3] == OsStr::new("MacOS")
-                    && components[4] == OsStr::new("ltbox");
+                    && components[4] == OsStr::new("cambox");
                 if direct {
-                    matches.insert(PathBuf::from("LTBox.app"));
+                    matches.insert(PathBuf::from("CamBox.app"));
                 } else if nested {
-                    matches.insert(PathBuf::from(components[0]).join("LTBox.app"));
+                    matches.insert(PathBuf::from(components[0]).join("CamBox.app"));
                 }
             }
             _ => {}
@@ -277,7 +277,7 @@ impl WorkDir {
     /// drop.
     fn create() -> io::Result<Self> {
         let mut builder = tempfile::Builder::new();
-        builder.prefix("ltbox-update-");
+        builder.prefix("cambox-update-");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -369,9 +369,9 @@ impl InstallTarget {
 
 fn ensure_install_dir_writable(install_dir: &Path) -> io::Result<()> {
     let mut probe = tempfile::Builder::new()
-        .prefix(".ltbox-write-test-")
+        .prefix(".cambox-write-test-")
         .tempfile_in(install_dir)?;
-    probe.write_all(b"LTBox update write test")?;
+    probe.write_all(b"Cam Box update write test")?;
     probe.as_file().sync_all()?;
     // `close` reports a failed removal, which proves delete permission too.
     probe.close()
@@ -601,9 +601,9 @@ fn prepare_candidate_and_backup(
     payload: &Path,
     target: &InstallTarget,
 ) -> io::Result<(PathBuf, PathBuf, PathBuf)> {
-    let candidate = sibling_artifact_path(&target.current, "ltbox-new")?;
-    let backup = sibling_artifact_path(&target.current, "ltbox-old")?;
-    let failed_replacement = sibling_artifact_path(&target.current, "ltbox-failed")?;
+    let candidate = sibling_artifact_path(&target.current, "cambox-new")?;
+    let backup = sibling_artifact_path(&target.current, "cambox-old")?;
+    let failed_replacement = sibling_artifact_path(&target.current, "cambox-failed")?;
     copy_unit_new(payload, &candidate)?;
     if target.swap_kind == SwapKind::AtomicFile
         && let Err(error) = copy_unit_new(&target.current, &backup)
@@ -726,7 +726,7 @@ pub(crate) fn install_release_and_restart(tag: String) -> Result<(), SelfUpdateF
     let payload_valid = match asset.payload_kind {
         PayloadKind::File(_) => payload.is_file(),
         PayloadKind::MacBundle => {
-            payload.is_dir() && payload.join("Contents/MacOS/ltbox").is_file()
+            payload.is_dir() && payload.join("Contents/MacOS/cambox").is_file()
         }
     };
     if !payload_valid {
@@ -793,7 +793,7 @@ pub(crate) fn cleanup_stale_update_backups() {
     let Some(name) = target.current.file_name().and_then(OsStr::to_str) else {
         return;
     };
-    let prefix = format!(".{name}.ltbox-old-");
+    let prefix = format!(".{name}.cambox-old-");
     let Ok(entries) = fs::read_dir(&target.install_dir) else {
         return;
     };
@@ -835,7 +835,7 @@ mod tests {
         let release = match client.latest_stable_release() {
             Ok(Some(release)) => release,
             Ok(None) => {
-                failures.push("no stable LTBox release is published".to_string());
+                failures.push("no stable Cam Box release is published".to_string());
                 assert!(
                     failures.is_empty(),
                     "weekly self-update fetch failures:\n{}",
@@ -919,12 +919,12 @@ mod tests {
     #[test]
     fn asset_selection_covers_every_published_target() {
         for (os, arch, expected) in [
-            ("windows", "x86_64", "LTBox-win_x86_64-v3.2.8.zip"),
-            ("windows", "aarch64", "LTBox-win_arm64-v3.2.8.zip"),
-            ("linux", "x86_64", "LTBox-linux_x86_64-v3.2.8.tar.gz"),
-            ("linux", "aarch64", "LTBox-linux_arm64-v3.2.8.tar.gz"),
-            ("macos", "x86_64", "LTBox-macos_universal-v3.2.8.tar.gz"),
-            ("macos", "aarch64", "LTBox-macos_universal-v3.2.8.tar.gz"),
+            ("windows", "x86_64", "CamBox-win_x86_64-v3.2.8.zip"),
+            ("windows", "aarch64", "CamBox-win_arm64-v3.2.8.zip"),
+            ("linux", "x86_64", "CamBox-linux_x86_64-v3.2.8.tar.gz"),
+            ("linux", "aarch64", "CamBox-linux_arm64-v3.2.8.tar.gz"),
+            ("macos", "x86_64", "CamBox-macos_universal-v3.2.8.tar.gz"),
+            ("macos", "aarch64", "CamBox-macos_universal-v3.2.8.tar.gz"),
         ] {
             let asset = release_asset_for_target("v3.2.8", os, arch).unwrap();
             assert_eq!(asset.archive_name, expected);
@@ -938,7 +938,7 @@ mod tests {
     fn sha256_sidecar_accepts_published_format_and_normalizes_case() {
         let upper = "A".repeat(64);
         assert_eq!(
-            parse_sha256_sidecar(&format!("{upper}  LTBox.zip\n")).unwrap(),
+            parse_sha256_sidecar(&format!("{upper}  CamBox.zip\n")).unwrap(),
             "a".repeat(64)
         );
         assert_eq!(
@@ -950,7 +950,7 @@ mod tests {
     #[test]
     fn sha256_sidecar_rejects_empty_short_and_non_hex_values() {
         let non_hex = format!("{}z file", "0".repeat(63));
-        for invalid in ["", "abcd LTBox.zip", non_hex.as_str()] {
+        for invalid in ["", "abcd CamBox.zip", non_hex.as_str()] {
             assert!(parse_sha256_sidecar(invalid).is_err(), "{invalid:?}");
         }
     }
@@ -958,40 +958,40 @@ mod tests {
     #[test]
     fn archive_layout_resolves_file_payloads_only_at_published_depth() {
         let entries = vec![
-            PathBuf::from("LTBox-win_x86_64-v3.2.8/README.md"),
-            PathBuf::from("LTBox-win_x86_64-v3.2.8/ltbox.exe"),
+            PathBuf::from("CamBox-win_x86_64-v3.2.8/README.md"),
+            PathBuf::from("CamBox-win_x86_64-v3.2.8/cambox.exe"),
         ];
         assert_eq!(
-            resolve_archive_payload(&entries, PayloadKind::File("ltbox.exe")),
-            Ok(PathBuf::from("LTBox-win_x86_64-v3.2.8/ltbox.exe"))
+            resolve_archive_payload(&entries, PayloadKind::File("cambox.exe")),
+            Ok(PathBuf::from("CamBox-win_x86_64-v3.2.8/cambox.exe"))
         );
-        let nested = vec![PathBuf::from("unexpected/bin/ltbox.exe")];
-        assert!(resolve_archive_payload(&nested, PayloadKind::File("ltbox.exe")).is_err());
+        let nested = vec![PathBuf::from("unexpected/bin/cambox.exe")];
+        assert!(resolve_archive_payload(&nested, PayloadKind::File("cambox.exe")).is_err());
     }
 
     #[test]
     fn archive_layout_resolves_direct_and_wrapped_mac_bundles() {
-        let direct = vec![PathBuf::from("LTBox.app/Contents/MacOS/ltbox")];
+        let direct = vec![PathBuf::from("CamBox.app/Contents/MacOS/cambox")];
         assert_eq!(
             resolve_archive_payload(&direct, PayloadKind::MacBundle),
-            Ok(PathBuf::from("LTBox.app"))
+            Ok(PathBuf::from("CamBox.app"))
         );
         let wrapped = vec![PathBuf::from(
-            "LTBox-macos_universal-v3.2.8/LTBox.app/Contents/MacOS/ltbox",
+            "CamBox-macos_universal-v3.2.8/CamBox.app/Contents/MacOS/cambox",
         )];
         assert_eq!(
             resolve_archive_payload(&wrapped, PayloadKind::MacBundle),
-            Ok(PathBuf::from("LTBox-macos_universal-v3.2.8/LTBox.app"))
+            Ok(PathBuf::from("CamBox-macos_universal-v3.2.8/CamBox.app"))
         );
     }
 
     #[test]
     fn archive_layout_rejects_ambiguous_payloads() {
         let entries = vec![
-            PathBuf::from("LTBox-one/ltbox"),
-            PathBuf::from("LTBox-two/ltbox"),
+            PathBuf::from("CamBox-one/cambox"),
+            PathBuf::from("CamBox-two/cambox"),
         ];
-        assert!(resolve_archive_payload(&entries, PayloadKind::File("ltbox")).is_err());
+        assert!(resolve_archive_payload(&entries, PayloadKind::File("cambox")).is_err());
     }
 
     #[test]
@@ -1003,9 +1003,11 @@ mod tests {
             flate2::Compression::default(),
         );
         let mut archive = tar::Builder::new(encoder);
-        let payload = b"verified LTBox test payload";
+        let payload = b"verified Cam Box test payload";
         let mut header = tar::Header::new_gnu();
-        header.set_path("LTBox-linux_x86_64-v3.2.8/ltbox").unwrap();
+        header
+            .set_path("CamBox-linux_x86_64-v3.2.8/cambox")
+            .unwrap();
         header.set_size(payload.len() as u64);
         header.set_mode(0o755);
         header.set_cksum();
@@ -1015,7 +1017,7 @@ mod tests {
         let extracted = temp.path().join("extracted");
         fs::create_dir(&extracted).unwrap();
         let entries = extract_tar_gz(&archive_path, &extracted).unwrap();
-        let relative = resolve_archive_payload(&entries, PayloadKind::File("ltbox")).unwrap();
+        let relative = resolve_archive_payload(&entries, PayloadKind::File("cambox")).unwrap();
         assert_eq!(
             fs::read(extracted.join(relative)).unwrap(),
             payload.as_slice()
@@ -1030,18 +1032,18 @@ mod tests {
         let options = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
         archive
-            .start_file("LTBox-win_x86_64-v3.2.8/ltbox.exe", options)
+            .start_file("CamBox-win_x86_64-v3.2.8/cambox.exe", options)
             .unwrap();
-        archive.write_all(b"verified LTBox test payload").unwrap();
+        archive.write_all(b"verified Cam Box test payload").unwrap();
         archive.finish().unwrap();
 
         let extracted = temp.path().join("extracted");
         fs::create_dir(&extracted).unwrap();
         let entries = extract_zip(&archive_path, &extracted).unwrap();
-        let relative = resolve_archive_payload(&entries, PayloadKind::File("ltbox.exe")).unwrap();
+        let relative = resolve_archive_payload(&entries, PayloadKind::File("cambox.exe")).unwrap();
         assert_eq!(
             fs::read(extracted.join(relative)).unwrap(),
-            b"verified LTBox test payload"
+            b"verified Cam Box test payload"
         );
     }
 

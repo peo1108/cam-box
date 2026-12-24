@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  LTBox.app Info.plist template. `make-app.sh` substitutes __SHORT_VERSION__
+  CamBox.app Info.plist template. `make-app.sh` substitutes __SHORT_VERSION__
   with the workspace version from Cargo.toml at bundle time.
 -->
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>LTBox</string>
+    <string>Cam Box</string>
     <key>CFBundleDisplayName</key>
-    <string>LTBox</string>
+    <string>Cam Box</string>
     <key>CFBundleIdentifier</key>
-    <string>io.github.miner7222.LTBox</string>
+    <string>io.github.peo1108.CamBox</string>
     <key>CFBundleExecutable</key>
-    <string>ltbox</string>
+    <string>cambox</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundlePackageType</key>

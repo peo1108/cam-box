@@ -61,9 +61,9 @@ def main() -> None:
     version = args.tag[1:]
 
     names = {
-        "win_x86_64": f"LTBox-win_x86_64-{args.tag}.zip",
-        "win_arm64": f"LTBox-win_arm64-{args.tag}.zip",
-        "macos_universal": f"LTBox-macos_universal-{args.tag}.tar.gz",
+        "win_x86_64": f"CamBox-win_x86_64-{args.tag}.zip",
+        "win_arm64": f"CamBox-win_arm64-{args.tag}.zip",
+        "macos_universal": f"CamBox-macos_universal-{args.tag}.tar.gz",
     }
     replacements = {
         "VERSION": version,
@@ -79,14 +79,14 @@ def main() -> None:
     }
 
     root = Path(__file__).resolve().parent
-    scoop_output = args.output_dir / "scoop" / "ltbox.json"
-    render(root / "scoop" / "ltbox.json.tmpl", scoop_output, replacements)
+    scoop_output = args.output_dir / "scoop" / "cambox.json"
+    render(root / "scoop" / "cambox.json.tmpl", scoop_output, replacements)
     # Parse the rendered JSON here so malformed Scoop sources never reach a bucket.
     json.loads(scoop_output.read_text(encoding="utf-8"))
 
     render(
-        root / "homebrew" / "Casks" / "ltbox.rb.tmpl",
-        args.output_dir / "homebrew" / "Casks" / "ltbox.rb",
+        root / "homebrew" / "Casks" / "cambox.rb.tmpl",
+        args.output_dir / "homebrew" / "Casks" / "cambox.rb",
         replacements,
     )
 

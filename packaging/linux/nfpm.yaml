@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://nfpm.goreleaser.com/schema.json
-name: ltbox
+name: cambox
 arch: ${NFPM_ARCH}
 platform: linux
 version: ${NFPM_VERSION}
@@ -7,52 +7,52 @@ version_schema: semver
 release: 1
 section: utils
 priority: optional
-maintainer: miner7222 <16506343+miner7222@users.noreply.github.com>
+maintainer: peo1108 <206242361+peo1108@users.noreply.github.com>
 description: |-
   Lenovo tablet firmware, root, and EDL toolkit.
-  LTBox provides guided region conversion, rooting, and Qualcomm EDL flashing.
-vendor: miner7222
-homepage: https://github.com/miner7222/LTBox
+  Cam Box provides guided region conversion, rooting, and Qualcomm EDL flashing.
+vendor: peo1108
+homepage: https://github.com/peo1108/cam-box
 license: GPL-3.0-or-later
 
 contents:
-  - src: packaging-stage/ltbox
-    dst: /usr/bin/ltbox
+  - src: packaging-stage/cambox
+    dst: /usr/bin/cambox
     file_info:
       mode: 0755
-  - src: misc/udev/51-ltbox-qcom.rules
-    dst: /usr/lib/udev/rules.d/51-ltbox-qcom.rules
+  - src: misc/udev/51-cambox-qcom.rules
+    dst: /usr/lib/udev/rules.d/51-cambox-qcom.rules
     file_info:
       mode: 0644
-  - src: packaging-stage/io.github.miner7222.LTBox.desktop
-    dst: /usr/share/applications/io.github.miner7222.LTBox.desktop
+  - src: packaging-stage/io.github.peo1108.CamBox.desktop
+    dst: /usr/share/applications/io.github.peo1108.CamBox.desktop
     file_info:
       mode: 0644
   - src: crates/ltbox-gui/assets/icon_source.svg
-    dst: /usr/share/icons/hicolor/scalable/apps/io.github.miner7222.LTBox.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.peo1108.CamBox.svg
     file_info:
       mode: 0644
-  - src: packaging-stage/ltbox.install-source
-    dst: /usr/share/ltbox/ltbox.install-source
+  - src: packaging-stage/cambox.install-source
+    dst: /usr/share/cambox/cambox.install-source
     file_info:
       mode: 0644
   - src: README.md
-    dst: /usr/share/doc/ltbox/README.md
+    dst: /usr/share/doc/cambox/README.md
     packager: deb
     file_info:
       mode: 0644
   - src: LICENSE
-    dst: /usr/share/doc/ltbox/copyright
+    dst: /usr/share/doc/cambox/copyright
     packager: deb
     file_info:
       mode: 0644
   - src: README.md
-    dst: /usr/share/doc/ltbox/README.md
+    dst: /usr/share/doc/cambox/README.md
     packager: rpm
     file_info:
       mode: 0644
   - src: LICENSE
-    dst: /usr/share/licenses/ltbox/LICENSE
+    dst: /usr/share/licenses/cambox/LICENSE
     packager: rpm
     file_info:
       mode: 0644

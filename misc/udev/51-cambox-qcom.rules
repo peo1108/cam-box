@@ -1,10 +1,10 @@
-# LTBox udev rules — grant the logged-in desktop user access to the
-# USB devices LTBox needs without requiring root or a sudo helper.
+# Cam Box udev rules — grant the logged-in desktop user access to the
+# USB devices Cam Box needs without requiring root or a sudo helper.
 #
-# Install manually, or let the GUI invoke `pkexec ltbox --install-udev`
+# Install manually, or let the GUI invoke `pkexec cambox --install-udev`
 # from its Linux driver flow:
 #
-#   sudo cp misc/udev/51-ltbox-qcom.rules /etc/udev/rules.d/
+#   sudo cp misc/udev/51-cambox-qcom.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload
 #   sudo udevadm trigger
 #
@@ -17,7 +17,7 @@
 # rule with an existing group or a wider `MODE`.
 #
 # Filename starts with `51-` so it sorts after distro-shipped 50-*
-# rules (gives LTBox the last word on the matching device).
+# rules (gives Cam Box the last word on the matching device).
 #
 # VID/PID list: confirmed-needed entries only; expand once hardware
 # testing surfaces additional Lenovo Fastboot or recovery VIDs.

@@ -575,7 +575,7 @@ impl App {
         self.sync_runtime_theme();
         Theme::custom(
             format!(
-                "LTBox {} {}",
+                "Cam Box {} {}",
                 self.theme_seed.code(),
                 if self.dark_mode { "dark" } else { "light" }
             ),

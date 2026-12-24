@@ -8,7 +8,7 @@ if [[ $# -ne 1 ]]; then
 fi
 
 repository_dir="$(realpath "$1")"
-public_key="${repository_dir}/ltbox-repo.asc"
+public_key="${repository_dir}/cambox-repo.asc"
 temporary_dir="$(mktemp -d)"
 server_pid=""
 
@@ -37,9 +37,9 @@ done
 
 for arch in amd64 arm64; do
     packages_file="${repository_dir}/dists/stable/main/binary-${arch}/Packages"
-    [[ "$(grep -c '^Package: ltbox$' "${packages_file}")" -eq 1 ]]
+    [[ "$(grep -c '^Package: cambox$' "${packages_file}")" -eq 1 ]]
     grep -qx "Architecture: ${arch}" "${packages_file}"
-    grep -qx 'Filename: pool/main/l/ltbox/.*' "${packages_file}"
+    grep -qx 'Filename: pool/main/c/cambox/.*' "${packages_file}"
 done
 
 rpm_db="${temporary_dir}/rpmdb"
@@ -75,10 +75,10 @@ for arch in amd64 arm64; do
         sh -ceu '
             rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*
             install -d -m 0755 /etc/apt/keyrings
-            cp /repository/ltbox-repo.asc /etc/apt/keyrings/ltbox-repo.asc
-            echo "deb [arch=${APT_ARCH} signed-by=/etc/apt/keyrings/ltbox-repo.asc] http://127.0.0.1:18080 stable main" > /etc/apt/sources.list
+            cp /repository/cambox-repo.asc /etc/apt/keyrings/cambox-repo.asc
+            echo "deb [arch=${APT_ARCH} signed-by=/etc/apt/keyrings/cambox-repo.asc] http://127.0.0.1:18080 stable main" > /etc/apt/sources.list
             apt-get -o "APT::Architecture=${APT_ARCH}" update
-            apt-cache -o "APT::Architecture=${APT_ARCH}" show ltbox > /dev/null
+            apt-cache -o "APT::Architecture=${APT_ARCH}" show cambox > /dev/null
         '
 done
 
@@ -88,18 +88,18 @@ for arch in x86_64 aarch64; do
         -v "${repository_dir}:/repository:ro" \
         fedora:latest \
         sh -ceu '
-            cp /repository/ltbox-repo.asc /tmp/ltbox-repo.asc
-            cat > /etc/yum.repos.d/ltbox.repo <<EOF
-[ltbox]
-name=LTBox
+            cp /repository/cambox-repo.asc /tmp/cambox-repo.asc
+            cat > /etc/yum.repos.d/cambox.repo <<EOF
+[cambox]
+name=Cam Box
 baseurl=http://127.0.0.1:18080/yum/\$basearch
 enabled=1
 gpgcheck=1
 repo_gpgcheck=1
-gpgkey=file:///tmp/ltbox-repo.asc
+gpgkey=file:///tmp/cambox-repo.asc
 EOF
-            dnf -q -y --forcearch="${RPM_ARCH}" --disablerepo="*" --enablerepo=ltbox makecache
-            dnf -q --forcearch="${RPM_ARCH}" --disablerepo="*" --enablerepo=ltbox list --available ltbox
+            dnf -q -y --forcearch="${RPM_ARCH}" --disablerepo="*" --enablerepo=cambox makecache
+            dnf -q --forcearch="${RPM_ARCH}" --disablerepo="*" --enablerepo=cambox list --available cambox
         '
 done
 

@@ -26,8 +26,8 @@ class PackagingTests(unittest.TestCase):
     def test_all_destinations_reject_downgrades(self):
         with tempfile.TemporaryDirectory() as directory:
             for name, content in [
-                ("ltbox.json", '{"version":"3.10.0"}'),
-                ("ltbox.rb", '  version "3.10.0"\n'),
+                ("cambox.json", '{"version":"3.10.0"}'),
+                ("cambox.rb", '  version "3.10.0"\n'),
                 ("Release", "Version: 3.10.0\n"),
             ]:
                 path = Path(directory) / name
@@ -54,7 +54,7 @@ class PackagingTests(unittest.TestCase):
                     sidecar_sha256(sidecar, "expected.zip")
             replacements = {"VERSION": "3.2.8", "WIN_X86_64_SHA256": "a" * 64,
                             "WIN_ARM64_SHA256": "b" * 64, "MACOS_UNIVERSAL_SHA256": "c" * 64}
-            for source in ["scoop/ltbox.json.tmpl", "homebrew/Casks/ltbox.rb.tmpl"]:
+            for source in ["scoop/cambox.json.tmpl", "homebrew/Casks/cambox.rb.tmpl"]:
                 output = root / Path(source).stem
                 render(Path(__file__).parent / source, output, replacements)
                 if output.suffix == ".json":

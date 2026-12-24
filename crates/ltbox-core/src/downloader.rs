@@ -10,7 +10,7 @@ use crate::error::{LtboxError, Result};
 
 /// `ltbox/<version>` user agent for every outbound request, including the
 /// separate short-timeout agent in `probe_connectivity`.
-pub const USER_AGENT: &str = concat!("ltbox/", env!("CARGO_PKG_VERSION"));
+pub const USER_AGENT: &str = concat!("cambox/", env!("CARGO_PKG_VERSION"));
 
 /// Process-wide `ureq::Agent`, so every outbound request shares one TLS config
 /// and connection pool.
@@ -208,7 +208,7 @@ fn create_partial_file(out_path: &Path) -> std::io::Result<tempfile::NamedTempFi
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     tempfile::Builder::new()
-        .prefix(&format!(".{file_name}.ltbox-partial-"))
+        .prefix(&format!(".{file_name}.cambox-partial-"))
         .tempfile_in(parent)
 }
 
@@ -344,7 +344,7 @@ mod tests {
         let path = partial.path().to_path_buf();
         assert_eq!(path.parent(), out.parent());
         let name = path.file_name().unwrap().to_string_lossy();
-        assert!(name.starts_with(".firmware.zip.ltbox-partial-"));
+        assert!(name.starts_with(".firmware.zip.cambox-partial-"));
         assert_ne!(path, out);
         drop(partial);
         assert!(!path.exists());
@@ -365,7 +365,7 @@ mod tests {
             .unwrap()
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| n.contains("ltbox-partial"))
+            .filter(|n| n.contains("cambox-partial"))
             .collect();
         assert!(leftovers.is_empty(), "partials left behind: {leftovers:?}");
         assert!(
@@ -412,7 +412,7 @@ mod tests {
             .unwrap()
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| n.contains("ltbox-partial"))
+            .filter(|n| n.contains("cambox-partial"))
             .collect();
         assert!(leftovers.is_empty(), "partials left behind: {leftovers:?}");
     }

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 #[cfg(not(test))]
-const APP_DIR: &str = "ltbox";
+const APP_DIR: &str = "cambox";
 #[cfg(not(test))]
 const FILE_NAME: &str = "settings.json";
 

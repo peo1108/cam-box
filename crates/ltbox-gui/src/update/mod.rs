@@ -838,7 +838,7 @@ impl App {
                 let source = self.active_log_save_source();
                 self.pending_log_save_source = source;
                 let file_name = match source {
-                    LogSaveSource::Main => "ltbox.log",
+                    LogSaveSource::Main => "cambox.log",
                     LogSaveSource::ImageInfo => "image_info.txt",
                 };
                 let dialog = pickers::build_file_dialog(

@@ -6,14 +6,14 @@ use iced::widget::{self, column, container, row, text};
 use iced::{Element, Length, Theme};
 use theme::mix_color;
 
-const GITHUB_URL: &str = "https://github.com/miner7222/LTBox";
+const GITHUB_URL: &str = "https://github.com/peo1108/cam-box";
 const WIKI_URL: &str = "https://miner7222.github.io/ltbox";
-const ISSUES_URL: &str = "https://github.com/miner7222/LTBox/issues";
+const ISSUES_URL: &str = "https://github.com/peo1108/cam-box/issues";
 
 impl App {
     pub(crate) fn view_about(&self) -> Element<'_, Message> {
         let app_icon = about_app_icon(88.0);
-        let title = text("LTBox").size(theme::text_size::TITLE_LARGE);
+        let title = text("Cam Box").size(theme::text_size::TITLE_LARGE);
         // No width cap: a fixed max_width wrapped the text even on a wide window.
         let description = text(self.t("about_description").to_string())
             .size(12.0)

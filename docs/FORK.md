@@ -29,21 +29,13 @@ Cố ý giữ nguyên: tên crate `ltbox-*`, biến môi trường `LTBOX_*`, ch
 
 ## Kéo cập nhật từ LTBox
 
-    git fetch upstream --no-tags
-    git switch -c sync/ltbox main
-    git merge upstream/main
-
-1. `Cargo.toml` giữ phiên bản của Cam Box; `README.md` giữ bản của Cam Box; file đã xóa thì để xóa.
-2. Chuỗi mới trong `crates/ltbox-gui/lang/*.json` có chữ LTBox thì đổi thành Cam Box, trừ `about_description`.
-3. Tìm tên lọt qua: `git grep -n "LTBox" -- crates/ltbox-gui/lang .github packaging misc`.
-4. Chạy fmt, test, clippy như trong README rồi mới merge vào `main`. Dùng merge, không rebase.
-
-Không đẩy tag `v*` của LTBox lên `origin`: mỗi tag `v*` làm CI tạo bản phát hành.
+Xem [UPSTREAM.md](UPSTREAM.md).
 
 ## Phát hành
 
 1. Tăng `version` trong `Cargo.toml`, chạy `cargo update --workspace`, commit lên `main`.
 2. Đẩy tag `v<phiên bản>` trùng với `Cargo.toml`. CI build và tạo bản nháp.
+   - LTBox từng dùng các tag `v1.4` đến `v1.7.2`, và bản clone cũ có thể còn giữ chúng. Trước khi tạo tag, chạy `git tag -l v<phiên bản>`; nếu có thì đó là tag của LTBox, xóa ở máy bằng `git tag -d v<phiên bản>`.
 3. Kiểm tra rồi bấm Publish. Từ lúc đó app tự cập nhật mới thấy bản mới.
 
 Scoop, Homebrew, APT và YUM chưa bật: workflow tự bỏ qua khi chưa có secret (xem `packaging/README.md`).

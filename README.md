@@ -20,11 +20,11 @@ Cam Box là bản fork độc lập của [LTBox](https://github.com/miner7222/L
 
 ## Khác gì so với LTBox
 
-- **Cam Kernel SU** có sẵn trong nhóm KernelSU (chế độ LKM), đứng đầu và được khuyên dùng. Bản ổn định mới nhất luôn đứng đầu danh sách phiên bản.
+- **Cam Kernel SU** có sẵn trong nhóm KernelSU (chế độ LKM, thêm GKI cho TB323FU), đứng đầu và được khuyên dùng. Bản ổn định mới nhất luôn đứng đầu danh sách phiên bản.
 - Cài song song được với LTBox: tên file, thư mục dữ liệu và ID ứng dụng đều riêng.
 - Tự cập nhật từ repo này, không lấy bản của LTBox.
 
-Danh sách đầy đủ và cách kéo cập nhật từ bản gốc: [docs/FORK.md](docs/FORK.md).
+Danh sách đầy đủ: [docs/FORK.md](docs/FORK.md). Cách kéo cập nhật từ bản gốc: [docs/UPSTREAM.md](docs/UPSTREAM.md).
 
 ## Thiết bị hỗ trợ
 

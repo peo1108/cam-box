@@ -9,5 +9,6 @@ pub mod controller;
 pub mod driver;
 pub mod edl;
 pub mod fastboot;
+pub mod mirror;
 pub mod selection;
 pub mod software_fix;

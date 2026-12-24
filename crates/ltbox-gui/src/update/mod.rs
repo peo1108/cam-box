@@ -1092,6 +1092,7 @@ impl App {
             // Simple Firmware Flash: stock-equivalent, no checks.
             Message::SimpleFlash(m) => return self.update_simple_flash(m),
             Message::Apps(m) => return self.update_apps(m),
+            Message::FilesDropped(file) => return self.drop_apps_file(file),
             Message::Mirror(m) => return self.update_mirror(m),
             Message::Reboot(m) => {
                 match &m {

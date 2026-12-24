@@ -1,24 +1,40 @@
-//! Apps-page workers: scan and apply over ADB. Each runs on a blocking thread.
+//! Apps-page workers: install, scan and apply over ADB. Each runs on a blocking thread.
 
 use std::path::{Path, PathBuf};
 
 use ltbox_core::{i18n::tr, tr_args};
-use ltbox_device::adb::AdbManager;
+use ltbox_device::adb::{AdbError, AdbManager};
+use ltbox_device::tools::install::install_batch;
 use ltbox_device::tools::packages::{apply, scan};
 
-use crate::{ApplyReport, AppsApplied, PackageAction, PackageEntry, PackageOutcome, outcome_text};
+use crate::{
+    AppsApplied, AppsInstalled, InstallFlags, InstallItem, InstallOutcome, PackageAction,
+    PackageEntry, PackageOutcome, install_outcome_text, outcome_text,
+};
+
+/// The app kit: one subfolder per app.
+pub(crate) fn apps_dir() -> PathBuf {
+    ltbox_core::app_paths::auto_output_root().join("apps")
+}
 
 /// Connect to the tablet whose serial the caller showed the user, and to no
 /// other one.
 pub(crate) fn connect_expected(serial: &str) -> Result<AdbManager, String> {
     let mut adb = AdbManager::new();
-    if !adb.check_device().unwrap_or(false) {
-        return Err(tr("err_no_adb_device_replug"));
-    }
+    check_probe(adb.check_device())?;
     if adb.serial() != Some(serial) {
         return Err(tr("err_tools_other_device"));
     }
     Ok(adb)
+}
+
+/// `Err` from the probe means the target could not be chosen; its text says why.
+fn check_probe(probe: Result<bool, AdbError>) -> Result<(), String> {
+    match probe {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(tr("err_no_adb_device_replug")),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 fn scan_packages(adb: &mut AdbManager) -> Result<Vec<PackageEntry>, String> {
@@ -40,7 +56,11 @@ pub(crate) fn apps_apply_worker(
     packages: Vec<String>,
 ) -> Result<AppsApplied, String> {
     let mut adb = connect_expected(&serial)?;
+    let mut removed = matches!(action, PackageAction::Remove { .. }).then(RemovedList::new);
     let report = apply(&mut adb, &packages, action, &mut |package, outcome| {
+        if let Some(list) = &mut removed {
+            list.note(package, outcome);
+        }
         ltbox_core::live!(
             "[Apps] {}",
             tr_args!(
@@ -50,8 +70,11 @@ pub(crate) fn apps_apply_worker(
             )
         );
     });
-    if matches!(action, PackageAction::Remove { .. }) {
-        record_removed(&report);
+    if let Some(path) = removed.and_then(|list| list.saved) {
+        ltbox_core::live!(
+            "[Apps] {}",
+            tr_args!("log_apps_list_saved", path = path.display())
+        );
     }
     let rescan = (!report.connection_lost).then(|| scan_packages(&mut adb));
     Ok(AppsApplied {
@@ -61,31 +84,80 @@ pub(crate) fn apps_apply_worker(
     })
 }
 
-/// Keep the names a removal took away, including the ones it could only
-/// disable, so they can be restored later. Outside `outputs`, which the
-/// temp-file cleanup deletes.
-fn record_removed(report: &ApplyReport) {
-    let names: Vec<&str> = report
-        .items
-        .iter()
-        .filter(|(_, o)| matches!(o, PackageOutcome::Removed | PackageOutcome::Disabled))
-        .map(|(name, _)| name.as_str())
-        .collect();
-    if names.is_empty() {
-        return;
+pub(crate) fn apps_install_worker(
+    serial: &str,
+    items: Vec<InstallItem>,
+    flags: InstallFlags,
+) -> Result<AppsInstalled, String> {
+    let mut adb = connect_expected(serial)?;
+    let total = items.len();
+    let scratch = ltbox_core::app_paths::work_dir_for("apps");
+    let results = install_batch(
+        &mut adb,
+        &items,
+        flags,
+        &scratch,
+        &mut |n, name, outcome| match outcome {
+            None => ltbox_core::live!(
+                "[Apps] {}",
+                tr_args!("log_apps_installing", n = n + 1, total = total, name = name)
+            ),
+            Some(outcome) => ltbox_core::live!(
+                "[Apps] {}",
+                tr_args!(
+                    "log_apps_item",
+                    package = name,
+                    result = install_outcome_text(outcome)
+                )
+            ),
+        },
+    );
+    let connection_lost = connection_lost(&results, || adb.shell("true").is_ok());
+    Ok(AppsInstalled {
+        items,
+        results,
+        connection_lost,
+    })
+}
+
+fn connection_lost(results: &[(String, InstallOutcome)], alive: impl FnOnce() -> bool) -> bool {
+    let any = |wanted: fn(&InstallOutcome) -> bool| results.iter().any(|(_, o)| wanted(o));
+    any(|o| *o == InstallOutcome::NotRun)
+        || (any(|o| matches!(o, InstallOutcome::Failed(_))) && !alive())
+}
+
+/// The names a removal took away, including the ones it could only disable, so
+/// they can be restored later. Each is written as it happens, so a crash keeps
+/// it. Outside `outputs`, which the temp-file cleanup deletes.
+struct RemovedList {
+    dir: PathBuf,
+    stamp: String,
+    saved: Option<PathBuf>,
+}
+
+impl RemovedList {
+    fn new() -> Self {
+        Self {
+            dir: ltbox_core::app_paths::auto_output_root().join("debloat"),
+            stamp: chrono::Local::now().format("%Y%m%d_%H%M%S").to_string(),
+            saved: None,
+        }
     }
-    let dir = ltbox_core::app_paths::auto_output_root().join("debloat");
-    let stamp = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
-    match append_names(&dir, &stamp, &names) {
-        Ok(path) => ltbox_core::live!(
-            "[Apps] {}",
-            tr_args!("log_apps_list_saved", path = path.display())
-        ),
-        Err(e) => ltbox_core::live!("[Apps] {}", tr_args!("log_apps_list_failed", error = e)),
+
+    fn note(&mut self, name: &str, outcome: &PackageOutcome) {
+        if !matches!(outcome, PackageOutcome::Removed | PackageOutcome::Disabled) {
+            return;
+        }
+        match append_name(&self.dir, &self.stamp, name) {
+            Ok(path) => self.saved = Some(path),
+            Err(e) => {
+                ltbox_core::live!("[Apps] {}", tr_args!("log_apps_list_failed", error = e))
+            }
+        }
     }
 }
 
-fn append_names(dir: &Path, stamp: &str, names: &[&str]) -> std::io::Result<PathBuf> {
+fn append_name(dir: &Path, stamp: &str, name: &str) -> std::io::Result<PathBuf> {
     use std::io::Write;
 
     std::fs::create_dir_all(dir)?;
@@ -94,9 +166,7 @@ fn append_names(dir: &Path, stamp: &str, names: &[&str]) -> std::io::Result<Path
         .create(true)
         .append(true)
         .open(&path)?;
-    for name in names {
-        writeln!(file, "{name}")?;
-    }
+    writeln!(file, "{name}")?;
     Ok(path)
 }
 
@@ -105,15 +175,57 @@ mod tests {
     use super::*;
 
     #[test]
-    fn removed_names_are_appended_one_per_line() {
+    fn each_removed_name_is_on_disk_as_soon_as_it_is_noted() {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path().join("debloat");
-        append_names(&dir, "s", &["com.a", "com.b"]).unwrap();
-        let path = append_names(&dir, "s", &["com.c"]).unwrap();
-        assert_eq!(path, dir.join("s.txt"));
-        assert_eq!(
-            std::fs::read_to_string(path).unwrap(),
-            "com.a\ncom.b\ncom.c\n"
-        );
+        let mut list = RemovedList {
+            dir: dir.clone(),
+            stamp: "s".into(),
+            saved: None,
+        };
+        let path = dir.join("s.txt");
+        list.note("com.failed", &PackageOutcome::Failed("no".into()));
+        list.note("com.skipped", &PackageOutcome::NotRun);
+        assert!(!path.exists());
+        list.note("com.a", &PackageOutcome::Removed);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "com.a\n");
+        list.note("com.b", &PackageOutcome::Disabled);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "com.a\ncom.b\n");
+        assert_eq!(list.saved, Some(path));
+    }
+
+    #[test]
+    fn a_selection_error_is_not_reported_as_no_device() {
+        let _app = crate::App::default(); // installs the translator
+        assert_eq!(check_probe(Ok(true)), Ok(()));
+        assert_eq!(check_probe(Ok(false)), Err(tr("err_no_adb_device_replug")));
+        for error in [
+            AdbError::MultipleDevices,
+            AdbError::AmbiguousTarget,
+            AdbError::TargetMismatch {
+                expected: "A".into(),
+                found: "B".into(),
+            },
+        ] {
+            let text = error.to_string();
+            assert_eq!(check_probe(Err(error)), Err(text));
+        }
+    }
+
+    #[test]
+    fn a_connection_counts_as_lost_only_when_the_run_or_the_probe_says_so() {
+        use InstallOutcome::*;
+        let results = |outcomes: &[InstallOutcome]| -> Vec<(String, InstallOutcome)> {
+            outcomes.iter().map(|o| ("a".into(), o.clone())).collect()
+        };
+        let unprobed = || -> bool { panic!("no probe needed") };
+        assert!(!connection_lost(&results(&[Done]), unprobed));
+        assert!(connection_lost(
+            &results(&[Failed("x".into()), NotRun]),
+            unprobed
+        ));
+        // The last item gives no NotRun behind it, so ask the tablet.
+        assert!(connection_lost(&results(&[Failed("x".into())]), || false));
+        assert!(!connection_lost(&results(&[Failed("x".into())]), || true));
     }
 }

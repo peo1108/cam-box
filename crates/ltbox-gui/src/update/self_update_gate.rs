@@ -363,7 +363,12 @@ impl Message {
                 | DeviceChoiceMsg::Confirm
                 | DeviceChoiceMsg::Cancel,
             ) => UpdatePolicy::Allow,
-            Self::Apps(AppsMsg::Scanned(..) | AppsMsg::Applied(..)) => UpdatePolicy::Completion,
+            Self::Apps(
+                AppsMsg::Scanned(..)
+                | AppsMsg::Applied(..)
+                | AppsMsg::KitLoaded(..)
+                | AppsMsg::Installed(..),
+            ) => UpdatePolicy::Completion,
             Self::Apps(
                 AppsMsg::Tab(..)
                 | AppsMsg::Scan
@@ -374,8 +379,22 @@ impl Message {
                 | AppsMsg::KeepData(..)
                 | AppsMsg::Request(..)
                 | AppsMsg::Dismiss
-                | AppsMsg::Confirm,
-            ) => UpdatePolicy::Block,
+                | AppsMsg::Confirm
+                | AppsMsg::RefreshKit
+                | AppsMsg::OpenKitFolder
+                | AppsMsg::ToggleKit(..)
+                | AppsMsg::PickFiles
+                | AppsMsg::FilesPicked(..)
+                | AppsMsg::RemoveFile(..)
+                | AppsMsg::ClearFiles
+                | AppsMsg::Replace(..)
+                | AppsMsg::Downgrade(..)
+                | AppsMsg::Grant(..)
+                | AppsMsg::TestOnly(..)
+                | AppsMsg::InstallKit
+                | AppsMsg::InstallFiles,
+            )
+            | Self::FilesDropped(..) => UpdatePolicy::Block,
             Self::Mirror(MirrorMsg::State(..) | MirrorMsg::Finished(..)) => {
                 UpdatePolicy::Completion
             }

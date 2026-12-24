@@ -35,10 +35,11 @@ impl DeviceShell for AdbManager {
 
 /// Whether `s` is safe to place in a shell command as a package name.
 pub fn is_package_name(s: &str) -> bool {
-    s == "android"
-        || (s.contains('.')
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.'))
+    let is_segment = |part: &str| {
+        part.starts_with(|c: char| c.is_ascii_alphabetic())
+            && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    };
+    s == "android" || (s.contains('.') && s.split('.').all(is_segment))
 }
 
 #[cfg(test)]
@@ -116,6 +117,13 @@ mod tests {
             "",
             "foo",
             "Android",
+            ".",
+            "..",
+            "com.",
+            ".foo",
+            "com..foo",
+            "com.1foo",
+            "com._foo",
             "com.foo bar",
             "com.foo;reboot",
             "com.foo-b",

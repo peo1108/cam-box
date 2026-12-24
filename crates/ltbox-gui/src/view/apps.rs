@@ -6,6 +6,7 @@ use crate::*;
 use iced::widget::{self, Space, column, container, row, scrollable, text};
 use iced::{Element, Length, Theme};
 
+const APPS_KIT_HEIGHT: f32 = 120.0;
 const APPS_RESULTS_HEIGHT: f32 = 112.0;
 const APPS_CONFIRM_LIST_HEIGHT: f32 = 280.0;
 
@@ -33,6 +34,13 @@ fn apps_note<'a>(copy: String) -> Element<'a, Message> {
         .into()
 }
 
+fn apps_heading<'a>(copy: &'a str) -> Element<'a, Message> {
+    text(copy)
+        .size(theme::text_size::BODY_MEDIUM)
+        .font(theme::emphasis::medium())
+        .into()
+}
+
 impl App {
     pub(crate) fn view_apps(&self) -> Element<'_, Message> {
         let state = &self.apps;
@@ -40,30 +48,57 @@ impl App {
         let ready = block.is_none();
 
         let tabs = settings_segmented_control(
-            vec![(
-                self.t("apps_remove").to_string(),
-                state.tab == AppsTab::Remove,
-                Message::Apps(AppsMsg::Tab(AppsTab::Remove)),
-            )],
+            [
+                (AppsTab::Install, "apps_install"),
+                (AppsTab::Remove, "apps_remove"),
+            ]
+            .map(|(tab, key)| {
+                (
+                    self.t(key).to_string(),
+                    state.tab == tab,
+                    Message::Apps(AppsMsg::Tab(tab)),
+                )
+            })
+            .into(),
             true,
         );
-        let scan = m3_filled_button(self.t("apps_scan").to_string())
-            .on_press_maybe(ready.then_some(Message::Apps(AppsMsg::Scan)));
-        let header = row![tabs, Space::new().width(Length::Fill), scan]
+        let header = row![tabs, Space::new().width(Length::Fill)]
             .spacing(12)
             .align_y(iced::Alignment::Center);
+        let header = match state.tab {
+            AppsTab::Install => header
+                .push(
+                    m3_text_button(self.t("apps_kit_open").to_string())
+                        .on_press(Message::Apps(AppsMsg::OpenKitFolder)),
+                )
+                .push(
+                    m3_outlined_button(self.t("apps_kit_refresh").to_string())
+                        .on_press(Message::Apps(AppsMsg::RefreshKit)),
+                ),
+            AppsTab::Remove => header.push(
+                m3_filled_button(self.t("apps_scan").to_string())
+                    .on_press_maybe(ready.then_some(Message::Apps(AppsMsg::Scan))),
+            ),
+        };
 
         let mut body = column![header]
             .spacing(10)
             .padding([16, 28])
             .width(Length::Fill)
             .height(Length::Fill);
-        if let Some(reason) = block {
+        // Installing needs no scan, so only the list cares which tablet it was.
+        let action_block = match state.tab {
+            AppsTab::Install => block,
+            AppsTab::Remove => self.apps_action_block_reason(),
+        };
+        let actions_ready = action_block.is_none();
+        if let Some(reason) = action_block {
             body = body.push(apps_note(reason));
         }
-        match state.tab {
-            AppsTab::Remove => body = self.apps_remove_tab(body, ready),
-        }
+        body = match state.tab {
+            AppsTab::Install => self.apps_install_tab(body, actions_ready),
+            AppsTab::Remove => self.apps_remove_tab(body, actions_ready),
+        };
 
         column![
             large_top_app_bar(self.t("nav_apps").to_string(), None),
@@ -114,10 +149,11 @@ impl App {
         ]
         .map(|key| (key, self.t(key)));
         let mut list = column![].spacing(2).width(Length::Fill);
-        let mut shown = 0_usize;
+        // Filtered once: the list, the counts and the buttons share it.
+        let visible: Vec<&PackageEntry> = state.visible().collect();
+        let shown = visible.len();
         let mut selected_shown = 0_usize;
-        for entry in state.visible() {
-            shown += 1;
+        for &entry in &visible {
             let selected = state.selected.contains(&entry.name);
             selected_shown += usize::from(selected);
             let label_key = entry_label_key(entry);
@@ -150,7 +186,11 @@ impl App {
 
         let mut body = body.push(filters).push(list);
         if !state.results.is_empty() {
-            body = body.push(self.apps_results());
+            let lines = state
+                .results
+                .iter()
+                .map(|(name, outcome)| format!("{name}: {}", outcome_text(outcome)));
+            body = body.push(self.apps_results(lines));
         }
 
         let options = row![
@@ -179,7 +219,7 @@ impl App {
             } else {
                 m3_outlined_button(label)
             };
-            let fits = ready && !state.targets(action).is_empty();
+            let fits = ready && state.has_target(&visible, action);
             actions = actions.push(
                 button.on_press_maybe(fits.then_some(Message::Apps(AppsMsg::Request(action)))),
             );
@@ -189,10 +229,140 @@ impl App {
             .push(actions)
     }
 
-    fn apps_results(&self) -> Element<'_, Message> {
+    fn apps_install_tab<'a>(
+        &'a self,
+        body: widget::Column<'a, Message>,
+        ready: bool,
+    ) -> widget::Column<'a, Message> {
+        let state = &self.apps;
+        let kit: Element<'a, Message> = if state.kit.is_empty() {
+            apps_note(tr_args!("apps_kit_empty", path = apps_dir().display()))
+        } else {
+            let apps = state.kit.iter().map(|app| {
+                let toggle = || Message::Apps(AppsMsg::ToggleKit(app.name.clone()));
+                focus_button::actionable(
+                    widget::checkbox(state.ticked.contains(&app.name))
+                        .label(app.name.as_str())
+                        .text_size(theme::text_size::BODY_SMALL)
+                        .style(m3_checkbox_style)
+                        .on_toggle(move |_| toggle()),
+                    Some(toggle()),
+                )
+            });
+            let grid = row(apps).spacing(16).width(Length::Fill).wrap();
+            container(
+                scrollable(grid)
+                    .style(m3_scrollable_style)
+                    .width(Length::Fill),
+            )
+            .max_height(APPS_KIT_HEIGHT)
+            .into()
+        };
+        let install_kit = m3_filled_button(self.t("apps_kit_install").to_string()).on_press_maybe(
+            (ready && !state.ticked.is_empty()).then_some(Message::Apps(AppsMsg::InstallKit)),
+        );
+
+        let files_header = row![
+            apps_heading(self.t("apps_files_title")),
+            Space::new().width(Length::Fill),
+            m3_text_button(self.t("apps_files_clear").to_string()).on_press_maybe(
+                (!state.queue.is_empty()).then_some(Message::Apps(AppsMsg::ClearFiles)),
+            ),
+            m3_outlined_button(self.t("apps_files_choose").to_string())
+                .on_press(Message::Apps(AppsMsg::PickFiles)),
+        ]
+        .spacing(10)
+        .align_y(iced::Alignment::Center);
+        let queue: Element<'a, Message> = if state.queue.is_empty() {
+            container(apps_note(self.t("apps_files_empty").to_string()))
+                .height(Length::Fill)
+                .into()
+        } else {
+            let mut list = column![].spacing(2).width(Length::Fill);
+            for file in &state.queue {
+                list = list.push(
+                    row![
+                        apps_note(file.display().to_string()),
+                        m3_text_button(self.t("apps_file_remove").to_string())
+                            .on_press(Message::Apps(AppsMsg::RemoveFile(file.clone()))),
+                    ]
+                    .spacing(12)
+                    .align_y(iced::Alignment::Center),
+                );
+            }
+            scrollable(list.padding(iced::Padding {
+                right: 14.0,
+                ..iced::Padding::ZERO
+            }))
+            .style(m3_scrollable_style)
+            .height(Length::Fill)
+            .width(Length::Fill)
+            .into()
+        };
+
+        let flags = state.flags;
+        let options = row![
+            apps_checkbox(
+                self.t("apps_opt_replace").to_string(),
+                flags.replace,
+                AppsMsg::Replace,
+            ),
+            apps_checkbox(
+                self.t("apps_opt_downgrade").to_string(),
+                flags.downgrade,
+                AppsMsg::Downgrade,
+            ),
+            apps_checkbox(
+                self.t("apps_opt_grant").to_string(),
+                flags.grant,
+                AppsMsg::Grant,
+            ),
+            apps_checkbox(
+                self.t("apps_opt_test").to_string(),
+                flags.test,
+                AppsMsg::TestOnly,
+            ),
+        ]
+        .spacing(16)
+        .width(Length::Fill)
+        .wrap();
+        let install_files = m3_filled_button(self.t("apps_files_install").to_string())
+            .on_press_maybe(
+                (ready && !state.queue.is_empty()).then_some(Message::Apps(AppsMsg::InstallFiles)),
+            );
+
+        // Buttons share their section's row: at the minimum height the queue
+        // needs the room.
+        let kit_header = row![
+            apps_heading(self.t("apps_kit_title")),
+            Space::new().width(Length::Fill),
+            install_kit,
+        ]
+        .align_y(iced::Alignment::Center);
+        let mut body = body
+            .push(kit_header)
+            .push(kit)
+            .push(widget::rule::horizontal(1).style(shell_rule_style))
+            .push(files_header)
+            .push(queue);
+        if !state.install_results.is_empty() {
+            let lines = state
+                .install_results
+                .iter()
+                .map(|(name, outcome)| format!("{name}: {}", install_outcome_text(outcome)));
+            body = body.push(self.apps_results(lines));
+        }
+        body.push(
+            row![options, install_files]
+                .spacing(16)
+                .align_y(iced::Alignment::Center),
+        )
+    }
+
+    fn apps_results(&self, lines: impl Iterator<Item = String>) -> Element<'_, Message> {
         let mut list = column![].spacing(2).width(Length::Fill);
-        for (name, outcome) in &self.apps.results {
-            list = list.push(apps_note(format!("{name}: {}", outcome_text(outcome))));
+        for line in lines {
+            list = list.push(apps_note(line));
         }
         column![
             text(self.t("apps_results_title").to_string())
@@ -252,7 +422,7 @@ impl App {
             .max_height(APPS_CONFIRM_LIST_HEIGHT),
         );
 
-        let ready = self.tools_block_reason().is_none() && self.device.serial == self.apps.serial;
+        let ready = self.apps_action_block_reason().is_none();
         let footer: Element<'_, Message> = row![
             Space::new().width(Length::Fill),
             m3_outlined_button(self.t("btn_cancel").to_string())

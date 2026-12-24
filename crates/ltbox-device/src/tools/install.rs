@@ -104,6 +104,16 @@ fn is_hostile(entry: &str) -> bool {
     entry.starts_with('/') || entry.contains(':') || entry.split('/').any(|part| part == "..")
 }
 
+/// Whether Windows treats `file` as a device, whatever its extension.
+fn is_reserved_name(file: &str) -> bool {
+    let stem = file.split('.').next().unwrap_or(file).to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || matches!(
+            stem.as_bytes(),
+            [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9']
+        )
+}
+
 /// The package an OBB entry belongs to (its parent folder), or `None` when the
 /// package or file name is not safe to use on the device.
 fn obb_package(entry: &str) -> Option<&str> {
@@ -113,7 +123,7 @@ fn obb_package(entry: &str) -> Option<&str> {
     let safe_file = file
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
-    (safe_file && is_package_name(package)).then_some(package)
+    (safe_file && !is_reserved_name(file) && is_package_name(package)).then_some(package)
 }
 
 /// The APKs and OBBs of `file`. A plain `.apk` is used as it is; a bundle is
@@ -312,6 +322,105 @@ fn push_obb(sh: &mut dyn DeviceShell, package: &str, obb: &Path) -> Result<(), I
     Ok(())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallItem {
+    Kit(KitApp),
+    File(PathBuf),
+}
+
+impl InstallItem {
+    pub fn name(&self) -> String {
+        match self {
+            Self::Kit(app) => app.name.clone(),
+            Self::File(file) => file
+                .file_name()
+                .unwrap_or(file.as_os_str())
+                .to_string_lossy()
+                .into_owned(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallOutcome {
+    Done,
+    /// The device's own words, or why the file could not be read.
+    Failed(String),
+    NotRun,
+}
+
+/// Install a kit app over any older copy, with all permissions. Chrome also
+/// becomes the default browser.
+pub fn install_kit_app(sh: &mut dyn DeviceShell, app: &KitApp) -> Result<(), InstallError> {
+    let set = ApkSet {
+        apks: app.apks.clone(),
+        obbs: Vec::new(),
+    };
+    let flags = InstallFlags {
+        replace: true,
+        grant: true,
+        ..InstallFlags::default()
+    };
+    install(sh, &set, flags)?;
+    if app.name.to_ascii_lowercase().contains("chrome") {
+        let output =
+            sh.shell("cmd role add-role-holder android.app.role.BROWSER com.android.chrome 0")?;
+        if !output.trim().is_empty() {
+            live_tr!(
+                "Install",
+                "log_install_browser_failed",
+                reason = output.trim()
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Install each item in turn; a lost connection leaves the rest as not run.
+/// Bundles are extracted under `scratch`, which this owns: it is deleted before
+/// the run and after every item. `on_item` gets each item's index and name,
+/// without an outcome when it starts and with one when it is decided.
+pub fn install_batch(
+    sh: &mut dyn DeviceShell,
+    items: &[InstallItem],
+    flags: InstallFlags,
+    scratch: &Path,
+    on_item: &mut dyn FnMut(usize, &str, Option<&InstallOutcome>),
+) -> Vec<(String, InstallOutcome)> {
+    let clear = || {
+        // Usually not there: only bundles extract anything.
+        let _ = fs::remove_dir_all(scratch);
+    };
+    clear();
+    let mut lost = false;
+    let mut results = Vec::with_capacity(items.len());
+    for (n, item) in items.iter().enumerate() {
+        let name = item.name();
+        let outcome = if lost {
+            InstallOutcome::NotRun
+        } else {
+            on_item(n, &name, None);
+            let result = match item {
+                InstallItem::Kit(app) => install_kit_app(sh, app),
+                InstallItem::File(file) => {
+                    open_package(file, scratch).and_then(|set| install(sh, &set, flags))
+                }
+            };
+            clear();
+            match result {
+                Ok(()) => InstallOutcome::Done,
+                Err(e) => {
+                    lost = matches!(e, InstallError::Connection(_));
+                    InstallOutcome::Failed(e.to_string())
+                }
+            }
+        };
+        on_item(n, &name, Some(&outcome));
+        results.push((name, outcome));
+    }
+    results
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Write;
@@ -471,6 +580,31 @@ mod tests {
             contents(obbs.iter().map(|(_, file)| file)),
             ["Android/obb/com.foo/patch-2_a.obb"]
         );
+    }
+
+    #[test]
+    fn reserved_windows_names_are_skipped() {
+        for name in [
+            "CON",
+            "prn.obb",
+            "Aux.1.obb",
+            "nul.obb",
+            "COM1.obb",
+            "lpt9.obb",
+        ] {
+            assert!(is_reserved_name(name), "{name}");
+        }
+        for name in [
+            "main.obb",
+            "console.obb",
+            "com.obb",
+            "com0.obb",
+            "lpt10.obb",
+        ] {
+            assert!(!is_reserved_name(name), "{name}");
+        }
+        let (_dir, set) = open(&["base.apk", "Android/obb/com.foo/Nul.obb"]);
+        assert!(set.unwrap().obbs.is_empty());
     }
 
     #[test]
@@ -702,5 +836,119 @@ mod tests {
         let got = install(&mut sh, &set, FLAGS);
         assert!(matches!(got, Err(InstallError::BadPackage(_))), "{got:?}");
         assert!(sh.log.is_empty());
+    }
+
+    const BROWSER: &str = "cmd role add-role-holder android.app.role.BROWSER com.android.chrome 0";
+
+    /// A kit app of one 3-byte APK.
+    fn kit(dir: &Path, name: &str) -> KitApp {
+        let apk = dir.join(format!("{name}.apk"));
+        fs::write(&apk, "abc").unwrap();
+        KitApp {
+            name: name.into(),
+            apks: vec![apk],
+        }
+    }
+
+    /// Script one accepted or refused single-APK install of 3 bytes.
+    fn script(sh: &mut FakeShell, options: &str, commit: &str) {
+        sh.reply(
+            &format!("pm install-create {options}--user 0 -S 3"),
+            CREATED,
+        );
+        sh.reply(&write(0, 3), "Success");
+        sh.reply(COMMIT, commit);
+        sh.reply(&remove(1), "");
+    }
+
+    #[test]
+    fn kit_installs_replace_and_grant_and_chrome_becomes_the_browser() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sh = FakeShell::default();
+        script(&mut sh, "-r -g ", "Success");
+        sh.reply(BROWSER, "");
+        install_kit_app(&mut sh, &kit(dir.path(), "Google Chrome")).unwrap();
+        assert_eq!(sh.log.last(), Some(&shell(BROWSER)));
+
+        let mut sh = FakeShell::default();
+        script(&mut sh, "-r -g ", "Success");
+        install_kit_app(&mut sh, &kit(dir.path(), "zalo")).unwrap();
+
+        // A refused Chrome is not made the browser.
+        let mut sh = FakeShell::default();
+        script(&mut sh, "-r -g ", "Failure [NOPE]");
+        assert!(install_kit_app(&mut sh, &kit(dir.path(), "chrome")).is_err());
+    }
+
+    fn batch(
+        sh: &mut FakeShell,
+        items: &[InstallItem],
+        scratch: &Path,
+    ) -> Vec<(String, InstallOutcome)> {
+        let flags = InstallFlags {
+            replace: true,
+            ..InstallFlags::default()
+        };
+        let mut seen = Vec::new();
+        let results = install_batch(sh, items, flags, scratch, &mut |n, name, outcome| {
+            if let Some(outcome) = outcome {
+                assert_eq!(n, seen.len());
+                seen.push((name.to_string(), outcome.clone()));
+            }
+        });
+        assert_eq!(seen, results);
+        results
+    }
+
+    #[test]
+    fn a_rejected_app_does_not_stop_the_next_and_scratch_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let scratch = dir.path().join("scratch");
+        // Left over from an interrupted run.
+        fs::create_dir_all(scratch.join("old")).unwrap();
+        let xapk = bundle(dir.path(), "a.xapk", &["base.apk"]);
+        let apk = dir.path().join("Ứng dụng.apk");
+        fs::write(&apk, "abc").unwrap();
+        let mut sh = FakeShell::default();
+        sh.reply("pm install-create -r --user 0 -S 8", CREATED);
+        sh.reply(&write(0, 8), "Success");
+        sh.reply(COMMIT, "Failure [INSTALL_FAILED_OLDER_SDK]");
+        sh.reply(&remove(1), "");
+        script(&mut sh, "-r ", "Success");
+        let got = batch(
+            &mut sh,
+            &[InstallItem::File(xapk), InstallItem::File(apk.clone())],
+            &scratch,
+        );
+        assert_eq!(
+            got,
+            [
+                (
+                    "a.xapk".into(),
+                    InstallOutcome::Failed("Failure [INSTALL_FAILED_OLDER_SDK]".into())
+                ),
+                ("Ứng dụng.apk".into(), InstallOutcome::Done),
+            ]
+        );
+        assert!(!scratch.exists());
+        assert!(apk.exists(), "the user's own file is not scratch");
+    }
+
+    #[test]
+    fn a_lost_connection_stops_the_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sh = FakeShell::default();
+        sh.fail("pm install-create -r -g --user 0 -S 3");
+        let got = batch(
+            &mut sh,
+            &[
+                InstallItem::Kit(kit(dir.path(), "one")),
+                InstallItem::Kit(kit(dir.path(), "two")),
+            ],
+            &dir.path().join("scratch"),
+        );
+        assert!(matches!(&got[0].1, InstallOutcome::Failed(_)), "{got:?}");
+        assert_eq!(got[1], ("two".into(), InstallOutcome::NotRun));
+        assert_eq!(sh.log.len(), 1);
     }
 }

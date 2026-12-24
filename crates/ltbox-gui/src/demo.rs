@@ -423,6 +423,7 @@ fn apply_apps_scene(app: &mut App) {
     use PackageState::{Disabled, Installed, Removed};
 
     app.current_view = View::Apps;
+    app.apps.tab = AppsTab::Remove;
     app.device.serial = "DEMO0001".to_string();
     let entries = [
         (
@@ -991,7 +992,9 @@ pub(crate) fn blocks_device_action(app: &App, message: &Message) -> bool {
                 | Message::FlashPhys(_)
                 | Message::SimpleFlash(_)
                 | Message::Reboot(_)
-                | Message::Apps(AppsMsg::Scan | AppsMsg::Confirm)
+                | Message::Apps(
+                    AppsMsg::Scan | AppsMsg::Confirm | AppsMsg::InstallKit | AppsMsg::InstallFiles
+                )
                 | Message::Mirror(MirrorMsg::Start)
                 | Message::ConfirmCloseSoftwareFix
                 | Message::KillAdbServer

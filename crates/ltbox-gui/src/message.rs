@@ -2,12 +2,12 @@
 //! sub-message enums it wraps, dispatched by `App::update`.
 
 use crate::{
-    AblAnalysisReport, AdvAction, AppsAction, AppsApplied, AppsTab, ConfirmField, ConnectionStatus,
-    DataMode, DevicePollResult, DeviceRegion, DumpPartsScanResult, Family, FirmwareIdentity,
-    FlashPartsScanResult, FlashRowKey, FlashTarget, GpuCellKey, Language, ManualRollbackEditor,
-    MirrorState, MirrorToggle, NightlySource, PackageEntry, PartsSortColumn, PickerTarget,
-    Provider, RebootTarget, RescueRegion, RollbackSetting, RootMode, SkrootFlavor, SysUpdateAction,
-    ThemeChoice, ThemeSeed, UnrootType, VerChoice, View,
+    AblAnalysisReport, AdvAction, AppsAction, AppsApplied, AppsInstalled, AppsTab, ConfirmField,
+    ConnectionStatus, DataMode, DevicePollResult, DeviceRegion, DumpPartsScanResult, Family,
+    FirmwareIdentity, FlashPartsScanResult, FlashRowKey, FlashTarget, GpuCellKey, KitApp, Language,
+    ManualRollbackEditor, MirrorState, MirrorToggle, NightlySource, PackageEntry, PartsSortColumn,
+    PickerTarget, Provider, RebootTarget, RescueRegion, RollbackSetting, RootMode, SkrootFlavor,
+    SysUpdateAction, ThemeChoice, ThemeSeed, UnrootType, VerChoice, View,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -233,6 +233,8 @@ pub(crate) enum Message {
     Reboot(RebootMsg),
     Apps(AppsMsg),
     Mirror(MirrorMsg),
+    /// A file dropped on the window; one message per file.
+    FilesDropped(std::path::PathBuf),
     DeviceChoice(DeviceChoiceMsg),
     Settings(SettingsMsg),
     /// Window resized — carries the new logical size from
@@ -567,6 +569,24 @@ pub(crate) enum AppsMsg {
     Dismiss,
     Confirm,
     Applied(AppsApplied),
+    /// Read the kit folder again.
+    RefreshKit,
+    KitLoaded(Vec<KitApp>),
+    OpenKitFolder,
+    ToggleKit(String),
+    PickFiles,
+    FilesPicked(Option<Vec<String>>),
+    RemoveFile(std::path::PathBuf),
+    ClearFiles,
+    Replace(bool),
+    Downgrade(bool),
+    Grant(bool),
+    TestOnly(bool),
+    /// Install the ticked kit apps.
+    InstallKit,
+    /// Install the queued files.
+    InstallFiles,
+    Installed(AppsInstalled),
 }
 
 #[derive(Debug, Clone)]

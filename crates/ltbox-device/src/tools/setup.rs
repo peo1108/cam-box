@@ -36,6 +36,9 @@ pub struct SetupPlan {
     pub locale: String,
     pub persist_locale: bool,
     pub laban_kit: Option<ApkSet>,
+    /// The junk apps listed when the run was confirmed; the junk step takes
+    /// no other. `None` when the list had not been read.
+    pub junk: Option<BTreeSet<String>>,
     /// Where downloaded APKs are kept.
     pub downloads: PathBuf,
 }
@@ -146,7 +149,7 @@ fn run_step(
     on_package: &mut dyn FnMut(&str, &PackageOutcome),
 ) -> StepResult {
     match step {
-        SetupStep::Debloat => debloat(sh, on_package),
+        SetupStep::Debloat => debloat(sh, plan.junk.as_ref(), on_package),
         SetupStep::Time => time(sh),
         SetupStep::Refresh => refresh(sh, plan.refresh_hz, plan.lock_refresh),
         SetupStep::Play => play(sh, &plan.downloads, fetch),
@@ -160,14 +163,19 @@ pub fn is_junk(package: &PackageEntry) -> bool {
     package.state == PackageState::Installed && package.bloat.is_some() && !package.protected
 }
 
+/// Takes only what is both in `listed`, which the user saw, and still junk.
 fn debloat(
     sh: &mut SameTablet<'_>,
+    listed: Option<&BTreeSet<String>>,
     on_package: &mut dyn FnMut(&str, &PackageOutcome),
 ) -> StepResult {
+    let Some(listed) = listed else {
+        return Ok(failed("setup_debloat_unread", ""));
+    };
     let packages = scan(sh).map_err(|e| Broken(reason("setup_debloat_scan", &e.to_string())))?;
     let targets: Vec<String> = packages
         .into_iter()
-        .filter(is_junk)
+        .filter(|p| is_junk(p) && listed.contains(&p.name))
         .map(|p| p.name)
         .collect();
     let report = apply_checked(

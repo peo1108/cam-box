@@ -147,6 +147,8 @@ impl App {
         }
         let serial = self.device.serial.clone();
         let flags = self.apps.flags;
+        // Setup's junk list is read again after anything that changes the apps.
+        self.setup.probed_serial.clear();
         self.begin_op(View::Apps);
         self.apps.install_results.clear();
         Task::perform(
@@ -222,6 +224,7 @@ impl App {
             return Task::none();
         }
         let serial = self.apps.serial.clone();
+        self.setup.probed_serial.clear();
         self.begin_op(View::Apps);
         self.apps.results.clear();
         Task::perform(
@@ -613,6 +616,38 @@ mod tests {
                 shown.then(|| note.clone()),
                 "{action:?} {packages:?}"
             );
+        }
+    }
+
+    #[test]
+    fn an_apps_install_or_apply_makes_the_setup_list_be_read_again() {
+        for install in [true, false] {
+            for failed in [false, true] {
+                let mut app = on_apps_page();
+                app.setup.probed_serial = "A".into();
+                if install {
+                    app.apps.queue = vec!["a.apk".into()];
+                    drop(app.update(Message::Apps(AppsMsg::InstallFiles)));
+                } else {
+                    select_all(&mut app);
+                    drop(app.update(Message::Apps(AppsMsg::Request(AppsAction::Disable))));
+                    drop(app.update(Message::Apps(AppsMsg::Confirm)));
+                }
+                assert!(app.operation.is_running(), "install: {install}");
+                if failed {
+                    drop(app.update(Message::OperationError("boom".into())));
+                } else if install {
+                    drop(app.update(Message::Apps(AppsMsg::Installed(installed(false)))));
+                } else {
+                    let done = applied(false, Some(Vec::new()));
+                    drop(app.update(Message::Apps(AppsMsg::Applied(done))));
+                }
+                assert!(!app.operation.is_running());
+                assert!(
+                    app.setup.probed_serial.is_empty(),
+                    "install: {install}, failed: {failed}"
+                );
+            }
         }
     }
 

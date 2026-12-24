@@ -448,10 +448,15 @@ fn apply_setup_scene(app: &mut App) {
     // Marked as probed, so the page never asks a device.
     app.setup.probed_serial.clone_from(&app.device.serial);
     app.setup.rates = vec![144, 120, 90, 60];
-    app.setup.bloat = Some(Ok(vec![
-        "ZUI Browser (com.zui.browser)".to_string(),
-        "ZUI Game Center (com.zui.game)".to_string(),
-    ]));
+    app.setup.bloat = Some(Ok([
+        ("ZUI Browser", "com.zui.browser"),
+        ("ZUI Game Center", "com.zui.game"),
+    ]
+    .map(|(label, package)| JunkApp {
+        package: package.to_string(),
+        shown: format!("{label} ({package})"),
+    })
+    .to_vec()));
 }
 
 fn apply_apps_scene(app: &mut App) {
@@ -532,6 +537,7 @@ fn apply_setup_confirm_scene(app: &mut App) {
     app.setup.confirm = Some(SetupConfirm {
         serial: app.device.serial.clone(),
         steps: SETUP_STEPS.into(),
+        junk: Some(["com.zui.browser", "com.zui.game"].map(String::from).into()),
     });
 }
 

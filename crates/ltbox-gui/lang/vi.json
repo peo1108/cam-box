@@ -1402,6 +1402,7 @@
   "setup_laban_timeout": "Sau 5 phút vẫn chưa cài xong Laban Key. Hãy cài xong rồi chạy lại bước này.",
   "setup_locale_custom": "Mã khác",
   "setup_locale_en": "Tiếng Anh",
+  "setup_debloat_unread": "Chưa gỡ gì: chưa đọc được danh sách app rác. Mở lại trang này, chờ danh sách hiện ra rồi chạy bước này.",
   "setup_locale_failed": "Không lưu được ngôn ngữ. Giá trị đọc lại:",
   "setup_locale_invalid": "Mã ngôn ngữ không hợp lệ:",
   "setup_locale_lenovo": "Tiếng Việt (Lenovo)",

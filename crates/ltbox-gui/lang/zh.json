@@ -1402,6 +1402,7 @@
   "setup_laban_timeout": "5 分钟内未完成 Laban Key 安装。请完成安装后重新运行此步骤。",
   "setup_locale_custom": "自定义",
   "setup_locale_en": "English",
+  "setup_debloat_unread": "未卸载任何应用：尚未读取无用应用列表。请重新打开此页面，等列表出现后再运行此步骤。",
   "setup_locale_failed": "语言未保存。读回的值：",
   "setup_locale_invalid": "语言代码无效：",
   "setup_locale_lenovo": "Vietnamese (Lenovo)",

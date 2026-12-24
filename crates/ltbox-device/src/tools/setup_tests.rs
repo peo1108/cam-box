@@ -32,9 +32,19 @@ fn plan(steps: &[SetupStep]) -> SetupPlan {
         locale: "vi-VN".into(),
         persist_locale: false,
         laban_kit: None,
+        junk: Some(SHOWN.map(String::from).into()),
         downloads: PathBuf::new(),
     }
 }
+
+/// The junk the tests' tablets have, as the page listed it.
+const SHOWN: [&str; 5] = [
+    "com.youku.phone",
+    "com.zui.browser",
+    "com.zui.game",
+    "com.zui.music",
+    "com.zui.video",
+];
 
 const SERIALNO: &str = "getprop ro.serialno";
 
@@ -216,6 +226,36 @@ fn debloat_removes_installed_bloat_only_and_keeps_data() {
             "pm uninstall -k --user 0 com.zui.video",
         ]
     );
+}
+
+#[test]
+fn debloat_takes_only_what_was_listed_and_is_still_junk() {
+    let mut sh = FakeShell::default();
+    // The browser turned up after the list was read; the video app was listed
+    // and has since been removed for the user.
+    scan_replies(
+        &mut sh,
+        "package:/a=com.zui.game\npackage:/a=com.zui.browser",
+        "",
+        "package:com.zui.video",
+    );
+    sh.reply("pm uninstall -k --user 0 com.zui.game", "Success");
+    let mut plan = plan(&[SetupStep::Debloat]);
+    plan.junk = Some(["com.zui.game", "com.zui.video"].map(String::from).into());
+    assert_eq!(one(&mut sh, &plan), done("1"));
+    assert_eq!(
+        commands(&sh)[4..],
+        ["pm uninstall -k --user 0 com.zui.game"]
+    );
+}
+
+#[test]
+fn debloat_without_a_read_list_removes_nothing() {
+    let mut sh = FakeShell::default();
+    let mut plan = plan(&[SetupStep::Debloat]);
+    plan.junk = None;
+    assert_failed_with(&one(&mut sh, &plan), "setup_debloat_unread");
+    assert!(commands(&sh).is_empty());
 }
 
 #[test]

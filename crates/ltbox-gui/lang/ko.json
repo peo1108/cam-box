@@ -1402,6 +1402,7 @@
   "setup_laban_timeout": "5분 안에 Laban Key가 설치되지 않았습니다. 설치를 완료한 후 이 단계를 다시 실행하세요.",
   "setup_locale_custom": "직접 입력",
   "setup_locale_en": "영어",
+  "setup_debloat_unread": "아무것도 제거하지 않았습니다. 불필요한 앱 목록을 아직 읽지 못했습니다. 이 페이지를 다시 열고 목록이 표시된 후 실행하세요.",
   "setup_locale_failed": "언어가 저장되지 않았습니다. 다시 읽은 값:",
   "setup_locale_invalid": "잘못된 언어 코드:",
   "setup_locale_lenovo": "Vietnamese (Lenovo)",

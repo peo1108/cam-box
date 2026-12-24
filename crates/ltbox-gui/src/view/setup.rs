@@ -204,11 +204,9 @@ impl App {
             .then(|| self.t("setup_restart_note").to_string())
     }
 
-    /// Whether the junk step may take an app that cannot be restored. A list
-    /// that could not be read may hold one.
+    /// Whether the junk step takes an app that cannot be restored.
     pub(crate) fn setup_no_restore_note(&self, confirm: &SetupConfirm) -> Option<String> {
-        let may_take = self.setup.user_bloat || !matches!(self.setup.bloat, Some(Ok(_)));
-        (confirm.steps.contains(&SetupStep::Debloat) && may_take)
+        (confirm.steps.contains(&SetupStep::Debloat) && self.setup.user_bloat)
             .then(|| self.t("apps_confirm_no_restore").to_string())
     }
 
@@ -225,9 +223,15 @@ impl App {
             Some(Ok(names)) => column![
                 apps_note(tr_args!("setup_bloat_count", count = names.len())),
                 container(
-                    scrollable(apps_note(names.join(", ")))
-                        .style(m3_scrollable_style)
-                        .width(Length::Fill),
+                    scrollable(apps_note(
+                        names
+                            .iter()
+                            .map(|app| app.shown.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ))
+                    .style(m3_scrollable_style)
+                    .width(Length::Fill),
                 )
                 .max_height(SETUP_BLOAT_HEIGHT),
             ]

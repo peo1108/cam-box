@@ -45,13 +45,21 @@ pub(crate) enum SetupLocale {
     Custom,
 }
 
+/// One app "remove junk apps" would take.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct JunkApp {
+    pub(crate) package: String,
+    /// Its line on the page.
+    pub(crate) shown: String,
+}
+
 /// What the page reads from a tablet when it is first shown for it.
 #[derive(Debug, Clone)]
 pub(crate) struct SetupDevice {
     /// Highest first.
     pub(crate) rates: Vec<u16>,
     /// The names "remove junk apps" would take, or why they cannot be read.
-    pub(crate) bloat: Result<Vec<String>, String>,
+    pub(crate) bloat: Result<Vec<JunkApp>, String>,
     /// One of them is not a system package, so it could not be restored.
     pub(crate) user_bloat: bool,
 }
@@ -75,6 +83,8 @@ pub(crate) struct SetupRun {
 pub(crate) struct SetupConfirm {
     pub(crate) serial: String,
     pub(crate) steps: BTreeSet<SetupStep>,
+    /// The packages the page listed; `None` when the list was not read.
+    pub(crate) junk: Option<BTreeSet<String>>,
 }
 
 pub(crate) struct SetupState {
@@ -93,7 +103,7 @@ pub(crate) struct SetupState {
     /// The running Setup operation is the probe, not a run.
     pub(crate) probing: bool,
     pub(crate) rates: Vec<u16>,
-    pub(crate) bloat: Option<Result<Vec<String>, String>>,
+    pub(crate) bloat: Option<Result<Vec<JunkApp>, String>>,
     pub(crate) user_bloat: bool,
     pub(crate) confirm: Option<SetupConfirm>,
     pub(crate) outcomes: BTreeMap<SetupStep, StepOutcome>,
@@ -185,7 +195,12 @@ impl SetupState {
     }
 
     /// The plan without the Laban kit, which the worker reads from disk.
-    pub(crate) fn plan(&self, steps: BTreeSet<SetupStep>, downloads: PathBuf) -> SetupPlan {
+    pub(crate) fn plan(
+        &self,
+        steps: BTreeSet<SetupStep>,
+        junk: Option<BTreeSet<String>>,
+        downloads: PathBuf,
+    ) -> SetupPlan {
         SetupPlan {
             steps,
             refresh_hz: self.effective_rate(),
@@ -193,6 +208,7 @@ impl SetupState {
             locale: self.locale_tag().to_string(),
             persist_locale: self.persist_locale,
             laban_kit: None,
+            junk,
             downloads,
         }
     }

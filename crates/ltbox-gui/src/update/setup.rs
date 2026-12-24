@@ -69,7 +69,11 @@ impl App {
         self.setup.probed_serial.clone_from(&serial);
         self.setup.probe_failed = false;
         self.setup.probing = true;
+        // A probe is not the user's doing: what the last operation reported
+        // stays up.
+        let error = self.error_msg.take();
         self.begin_silent_op(View::Setup);
+        self.error_msg = error;
         Task::perform(
             async move {
                 let worker_serial = serial.clone();
@@ -121,6 +125,10 @@ impl App {
             self.setup.confirm = Some(SetupConfirm {
                 serial: self.device.serial.clone(),
                 steps,
+                junk: match &self.setup.bloat {
+                    Some(Ok(apps)) => Some(apps.iter().map(|app| app.package.clone()).collect()),
+                    _ => None,
+                },
             });
         }
     }
@@ -129,7 +137,12 @@ impl App {
         if self.tools_block_reason().is_some() {
             return Task::none();
         }
-        let Some(SetupConfirm { serial, steps }) = self.setup.confirm.take() else {
+        let Some(SetupConfirm {
+            serial,
+            steps,
+            junk,
+        }) = self.setup.confirm.take()
+        else {
             return Task::none();
         };
         if self.device.serial != serial {
@@ -140,7 +153,9 @@ impl App {
             self.setup.outcomes.remove(step);
         }
         let downloads = ltbox_core::app_paths::auto_output_root().join("downloads");
-        let plan = self.setup.plan(steps, downloads);
+        let plan = self.setup.plan(steps, junk, downloads);
+        // The run changes what is installed: read the list again after it.
+        self.setup.probed_serial.clear();
         self.begin_op(View::Setup);
         Task::perform(
             async move {
@@ -210,12 +225,19 @@ mod tests {
             .unwrap_or_default()
     }
 
+    fn junk_app(package: &str) -> JunkApp {
+        JunkApp {
+            package: package.into(),
+            shown: format!("Junk ({package})"),
+        }
+    }
+
     fn probed(serial: &str) -> SetupMsg {
         SetupMsg::Probed(SetupProbe {
             serial: serial.into(),
             result: Ok(SetupDevice {
                 rates: vec![144, 120, 60],
-                bloat: Ok(vec!["ZUI Game (com.zui.game)".into()]),
+                bloat: Ok(vec![junk_app("com.zui.game")]),
                 user_bloat: false,
             }),
         })
@@ -223,7 +245,7 @@ mod tests {
 
     #[test]
     fn a_junk_step_that_takes_a_user_app_says_it_cannot_be_restored() {
-        let note = |step: SetupStep, bloat: Result<Vec<String>, String>, user_bloat: bool| {
+        let note = |step: SetupStep, bloat: Result<Vec<JunkApp>, String>, user_bloat: bool| {
             let mut app = connected();
             app.current_view = View::Setup;
             send(&mut app, SetupMsg::Probe);
@@ -248,12 +270,56 @@ mod tests {
             );
             shown.is_some()
         };
-        let junk = || Ok(vec!["Junk (com.junk)".into()]);
+        let junk = || Ok(vec![junk_app("com.junk")]);
         assert!(note(Debloat, junk(), true));
         assert!(!note(Debloat, junk(), false));
         assert!(!note(Time, junk(), true));
-        // An unread list may hold one.
-        assert!(note(Debloat, Err("boom".into()), false));
+        // An unread list removes nothing.
+        assert!(!note(Debloat, Err("boom".into()), false));
+    }
+
+    #[test]
+    fn the_confirmation_takes_the_listed_packages_with_it() {
+        let mut app = connected();
+        app.current_view = View::Setup;
+        send(&mut app, SetupMsg::Request(Some(Debloat)));
+        assert_eq!(app.setup.confirm.as_ref().unwrap().junk, None, "unread");
+        send(&mut app, SetupMsg::Dismiss);
+
+        send(&mut app, SetupMsg::Probe);
+        send(&mut app, probed("A"));
+        send(&mut app, SetupMsg::Request(Some(Debloat)));
+        let junk = app.setup.confirm.as_ref().unwrap().junk.clone();
+        assert_eq!(junk, Some(["com.zui.game".to_string()].into()));
+    }
+
+    #[test]
+    fn a_setup_run_makes_the_list_be_read_again() {
+        for failed in [false, true] {
+            let mut app = connected();
+            app.current_view = View::Setup;
+            send(&mut app, SetupMsg::Probe);
+            send(&mut app, probed("A"));
+            assert!(!app.setup_needs_probe());
+            send(&mut app, SetupMsg::Request(Some(Debloat)));
+            send(&mut app, SetupMsg::Confirm);
+            assert!(app.operation.is_running());
+            if failed {
+                drop(app.update(Message::OperationError("boom".into())));
+            } else {
+                send(
+                    &mut app,
+                    finished(&[(Debloat, StepOutcome::Done("1".into()))], false),
+                );
+            }
+            assert!(app.setup.probed_serial.is_empty(), "failed: {failed}");
+            assert!(app.setup_needs_probe());
+            // Reading it again keeps what the run reported.
+            let error = app.error_msg.clone();
+            assert_eq!(error.is_some(), failed);
+            send(&mut app, SetupMsg::Probe);
+            assert_eq!(app.error_msg, error);
+        }
     }
 
     #[test]
@@ -339,7 +405,9 @@ mod tests {
             name: name.into(),
             apks: vec![format!("{name}/base.apk").into()],
         };
-        let mut plan = app.setup.plan([Refresh].into(), PathBuf::from("downloads"));
+        let mut plan = app
+            .setup
+            .plan([Refresh].into(), None, PathBuf::from("downloads"));
         assert_eq!(plan.steps.iter().copied().collect::<Vec<_>>(), [Refresh]);
         // The saved 165 Hz is not listed, so the highest listed rate runs.
         assert_eq!((plan.refresh_hz, plan.lock_refresh), (144, true));

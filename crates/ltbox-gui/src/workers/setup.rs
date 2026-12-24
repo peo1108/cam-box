@@ -10,7 +10,7 @@ use ltbox_device::tools::setup::{
 };
 
 use crate::{
-    RemovedList, SetupDevice, SetupPlan, SetupRun, SetupStep, StepOutcome, TABLET_CHANGED,
+    JunkApp, RemovedList, SetupDevice, SetupPlan, SetupRun, SetupStep, StepOutcome, TABLET_CHANGED,
     apps_dir, connect_to, setup_outcome_text, setup_step_key,
 };
 
@@ -24,7 +24,12 @@ pub(crate) fn setup_probe_worker(serial: &str) -> Result<SetupDevice, String> {
                 .into_iter()
                 .filter(is_junk)
                 .inspect(|p| user_bloat |= !p.system)
-                .filter_map(|p| p.bloat.map(|label| format!("{label} ({})", p.name)))
+                .filter_map(|p| {
+                    p.bloat.map(|label| JunkApp {
+                        shown: format!("{label} ({})", p.name),
+                        package: p.name,
+                    })
+                })
                 .collect()
         })
         .map_err(|e| tr_args!("err_apps_scan_failed", error = e));
@@ -151,6 +156,7 @@ mod tests {
             locale: "vi-VN".into(),
             persist_locale: false,
             laban_kit: None,
+            junk: Some(["com.zui.game", "com.zui.video"].map(String::from).into()),
             downloads: PathBuf::new(),
         };
         let report = run_on(&mut tablet, "SER", &plan, &HttpApkFetcher, &mut removed);

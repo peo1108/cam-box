@@ -83,6 +83,10 @@ pub enum AdbError {
     Client(String),
     #[error("Command failed: {0}")]
     CommandFailed(String),
+    /// The tablet a run started with stopped answering. The text is already
+    /// localized.
+    #[error("{0}")]
+    Gone(String),
     #[error("Timeout waiting for device")]
     Timeout,
     /// More than one Android/EDL USB device is attached, so no single target
@@ -119,6 +123,14 @@ fn is_selection_error(err: &AdbError) -> bool {
             | AdbError::TargetMismatch { .. }
             | AdbError::Selection(_)
     )
+}
+
+/// Who a freshly opened device is: the serial it was opened by, else what it
+/// reported itself.
+fn connection_identity(wanted: Option<&str>, reported: &str) -> Option<String> {
+    wanted
+        .or((!reported.is_empty()).then_some(reported))
+        .map(str::to_string)
 }
 
 /// Why one connect attempt failed, split by what the failure says about the device.
@@ -656,6 +668,9 @@ pub struct AdbManager {
     /// The target serial `device` was opened for (`None`: opened by autodetect
     /// with no session target). A change of target drops the cached handle.
     opened_for: Option<String>,
+    /// Who `device` is; `None` without a handle, or when it could not say.
+    /// Unlike `serial`, never left over from an earlier connection.
+    connected_as: Option<String>,
 }
 
 impl AdbManager {
@@ -665,6 +680,7 @@ impl AdbManager {
             device: None,
             cached_bootmode: None,
             opened_for: None,
+            connected_as: None,
         }
     }
 
@@ -684,6 +700,11 @@ impl AdbManager {
     /// successful probe; never cleared by `AdbManager`.
     pub fn serial(&self) -> Option<&str> {
         self.serial.as_deref()
+    }
+
+    /// The serial of the device behind the current handle, if it has one.
+    pub fn connection_serial(&self) -> Option<&str> {
+        self.connected_as.as_deref()
     }
 
     /// Resolve LTBox's ADB private key, generating a fresh 2048-bit PKCS8 PEM
@@ -762,10 +783,9 @@ impl AdbManager {
                         }
                         // Opened by serial: the device is the target, so the stored
                         // serial is the target's even when ro.serialno was unreadable.
-                        if let Some(expected) = wanted.as_deref() {
-                            self.serial = Some(expected.to_string());
-                        } else if !serial.is_empty() {
-                            self.serial = Some(serial);
+                        self.connected_as = connection_identity(wanted.as_deref(), &serial);
+                        if let Some(identity) = &self.connected_as {
+                            self.serial = Some(identity.clone());
                         }
                         self.cached_bootmode = None;
                         self.opened_for = wanted;
@@ -805,6 +825,7 @@ impl AdbManager {
         self.device = None;
         self.cached_bootmode = None;
         self.opened_for = None;
+        self.connected_as = None;
     }
 
     /// Probe for a *fully-authorized* ADB device; updates stored serial.
@@ -1237,10 +1258,10 @@ impl Default for AdbManager {
 mod tests {
     use super::{
         AdbError, AdbRelease, AdbSeen, ReleaseStep, RusbNarrowing, claim_state,
-        connect_failure_state, ensure_key_at_path, is_adbd_dropped_after_reboot,
-        is_sideload_shell_refusal, map_selection_error, narrow_rusb_devices, pick_adb_device,
-        release_step, remove_corrupt_key, unidentified_state, validate_key_file, wait_released,
-        write_key_atomic,
+        connect_failure_state, connection_identity, ensure_key_at_path,
+        is_adbd_dropped_after_reboot, is_sideload_shell_refusal, map_selection_error,
+        narrow_rusb_devices, pick_adb_device, release_step, remove_corrupt_key, unidentified_state,
+        validate_key_file, wait_released, write_key_atomic,
     };
     use rsa::pkcs8::{EncodePrivateKey, LineEnding};
     use std::path::PathBuf;
@@ -1398,6 +1419,19 @@ mod tests {
         assert!(!is_usb_device_unavailable(
             &RustADBError::USBNoDescriptorFound
         ));
+    }
+
+    #[test]
+    fn a_connection_is_identified_by_the_serial_it_was_opened_by() {
+        for (wanted, reported, want) in [
+            (Some("USB"), "USB", Some("USB")),
+            // `ro.serialno` unreadable: the USB serial it was opened by.
+            (Some("USB"), "", Some("USB")),
+            (None, "PROP", Some("PROP")),
+            (None, "", None),
+        ] {
+            assert_eq!(connection_identity(wanted, reported).as_deref(), want);
+        }
     }
 
     #[test]

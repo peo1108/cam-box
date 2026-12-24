@@ -135,22 +135,26 @@ fn check_serial(found: Option<&str>, expected: &str, other_key: &str) -> Result<
 /// The names a removal took away, including the ones it could only disable, so
 /// they can be restored later. Each is written as it happens, so a crash keeps
 /// it. Outside `outputs`, which the temp-file cleanup deletes.
-struct RemovedList {
+pub(crate) struct RemovedList {
     dir: PathBuf,
     stamp: String,
-    saved: Option<PathBuf>,
+    pub(crate) saved: Option<PathBuf>,
 }
 
 impl RemovedList {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
+        Self::in_dir(ltbox_core::app_paths::auto_output_root().join("debloat"))
+    }
+
+    pub(crate) fn in_dir(dir: PathBuf) -> Self {
         Self {
-            dir: ltbox_core::app_paths::auto_output_root().join("debloat"),
+            dir,
             stamp: chrono::Local::now().format("%Y%m%d_%H%M%S").to_string(),
             saved: None,
         }
     }
 
-    fn note(&mut self, name: &str, outcome: &PackageOutcome) {
+    pub(crate) fn note(&mut self, name: &str, outcome: &PackageOutcome) {
         if !matches!(outcome, PackageOutcome::Removed | PackageOutcome::Disabled) {
             return;
         }

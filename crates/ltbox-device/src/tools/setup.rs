@@ -9,11 +9,11 @@ use ltbox_core::i18n::tr;
 use ltbox_core::live_tr;
 
 use crate::adb::AdbError;
-use crate::tools::DeviceShell;
 use crate::tools::install::{ApkSet, InstallError, InstallFlags, install};
 use crate::tools::packages::{PackageAction, PackageOutcome, PackageState, apply, scan};
 pub use crate::tools::play::{ApkFetcher, HttpApkFetcher};
 use crate::tools::play::{has_package, has_real_play, play};
+use crate::tools::{DeviceShell, SameTablet};
 
 /// Declaration order is run order; `Language` reboots, so it stays last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -46,16 +46,17 @@ pub enum StepOutcome {
     NotRun,
 }
 
-/// The connection died during a step, so no later step can run.
-pub(crate) struct Lost(String);
+/// A command or push of a step errored. The tablet may still be there; the
+/// runner asks it.
+pub(crate) struct Broken(String);
 
-impl From<AdbError> for Lost {
+impl From<AdbError> for Broken {
     fn from(e: AdbError) -> Self {
-        Lost(e.to_string())
+        Broken(e.to_string())
     }
 }
 
-pub(crate) type StepResult = Result<StepOutcome, Lost>;
+pub(crate) type StepResult = Result<StepOutcome, Broken>;
 
 /// A translated reason followed by what the device said, verbatim.
 pub(crate) fn reason(key: &str, detail: &str) -> String {
@@ -78,7 +79,7 @@ pub(crate) fn failed(key: &str, detail: &str) -> StepOutcome {
 pub(crate) fn install_replacing(
     sh: &mut dyn DeviceShell,
     set: &ApkSet,
-) -> Result<Result<(), String>, Lost> {
+) -> Result<Result<(), String>, Broken> {
     let flags = InstallFlags {
         replace: true,
         ..InstallFlags::default()
@@ -90,30 +91,48 @@ pub(crate) fn install_replacing(
     }
 }
 
-/// Run the planned steps in order. A failed step does not stop the next one; a
-/// lost connection leaves the rest `NotRun`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetupReport {
+    pub steps: Vec<(SetupStep, StepOutcome)>,
+    pub connection_lost: bool,
+}
+
+/// Run the planned steps in order on the tablet with `serial`. A failed step
+/// does not stop the next one. After each step that tablet must still answer;
+/// once it does not, nothing more is sent and the rest are `NotRun`.
+/// `on_package` sees each package of the debloat step as it is decided.
 pub fn run(
     sh: &mut dyn DeviceShell,
+    serial: &str,
     plan: &SetupPlan,
     fetch: &dyn ApkFetcher,
     on_step: &mut dyn FnMut(SetupStep, &StepOutcome),
-) -> Vec<(SetupStep, StepOutcome)> {
-    let mut lost = false;
-    plan.steps
-        .iter()
-        .map(|&step| {
-            let outcome = if lost {
-                StepOutcome::NotRun
-            } else {
-                run_step(sh, step, plan, fetch).unwrap_or_else(|Lost(why)| {
-                    lost = true;
-                    failed("setup_connection_lost", &why)
-                })
-            };
-            on_step(step, &outcome);
-            (step, outcome)
-        })
-        .collect()
+    on_package: &mut dyn FnMut(&str, &PackageOutcome),
+) -> SetupReport {
+    let mut sh = SameTablet::new(sh, serial);
+    let mut steps = Vec::with_capacity(plan.steps.len());
+    for &step in &plan.steps {
+        let outcome = if sh.lost() {
+            StepOutcome::NotRun
+        } else {
+            let result = run_step(&mut sh, step, plan, fetch, on_package);
+            // A finished Language step has restarted the tablet.
+            let restarting =
+                step == SetupStep::Language && matches!(result, Ok(StepOutcome::Done(_)));
+            let answers = restarting || sh.answers();
+            match result {
+                Ok(outcome) => outcome,
+                Err(Broken(why)) if answers => StepOutcome::Failed(why),
+                Err(Broken(why)) => failed("setup_connection_lost", &why),
+            }
+        };
+        on_step(step, &outcome);
+        steps.push((step, outcome));
+    }
+    SetupReport {
+        steps,
+        connection_lost: sh.lost(),
+    }
 }
 
 fn run_step(
@@ -121,9 +140,10 @@ fn run_step(
     step: SetupStep,
     plan: &SetupPlan,
     fetch: &dyn ApkFetcher,
+    on_package: &mut dyn FnMut(&str, &PackageOutcome),
 ) -> StepResult {
     match step {
-        SetupStep::Debloat => debloat(sh),
+        SetupStep::Debloat => debloat(sh, on_package),
         SetupStep::Time => time(sh),
         SetupStep::Refresh => refresh(sh, plan.refresh_hz, plan.lock_refresh),
         SetupStep::Play => play(sh, &plan.downloads, fetch),
@@ -132,16 +152,11 @@ fn run_step(
     }
 }
 
-fn debloat(sh: &mut dyn DeviceShell) -> StepResult {
-    let packages = match scan(sh) {
-        Ok(packages) => packages,
-        Err(e) => {
-            // `scan` also fails on an empty package list; only a shell that no
-            // longer answers is a lost connection.
-            sh.shell("true")?;
-            return Ok(failed("setup_debloat_scan", &e.to_string()));
-        }
-    };
+fn debloat(
+    sh: &mut dyn DeviceShell,
+    on_package: &mut dyn FnMut(&str, &PackageOutcome),
+) -> StepResult {
+    let packages = scan(sh).map_err(|e| Broken(reason("setup_debloat_scan", &e.to_string())))?;
     let targets: Vec<String> = packages
         .into_iter()
         .filter(|p| p.state == PackageState::Installed && p.bloat.is_some() && !p.protected)
@@ -151,7 +166,7 @@ fn debloat(sh: &mut dyn DeviceShell) -> StepResult {
         sh,
         &targets,
         PackageAction::Remove { keep_data: true },
-        &mut |_, _| {},
+        on_package,
     );
     let failures: Vec<String> = report
         .items
@@ -165,8 +180,8 @@ fn debloat(sh: &mut dyn DeviceShell) -> StepResult {
         })
         .collect();
     if report.connection_lost {
-        // The package that lost the connection is the last failure.
-        return Err(Lost(failures.last().cloned().unwrap_or_default()));
+        // The package whose command errored is the last failure.
+        return Err(Broken(failures.last().cloned().unwrap_or_default()));
     }
     Ok(if failures.is_empty() {
         StepOutcome::Done(targets.len().to_string())

@@ -9,7 +9,7 @@ use ltbox_core::{live, live_tr};
 
 use crate::adb::AdbError;
 use crate::tools::install::open_package;
-use crate::tools::setup::{Lost, StepOutcome, StepResult, failed, install_replacing, reason};
+use crate::tools::setup::{Broken, StepOutcome, StepResult, failed, install_replacing, reason};
 use crate::tools::{DeviceShell, is_package_name};
 
 pub trait ApkFetcher {
@@ -160,7 +160,7 @@ fn version(sh: &mut dyn DeviceShell, package: &str) -> Result<String, AdbError> 
 }
 
 /// The inner error is why `file` was not installed.
-fn install_file(sh: &mut dyn DeviceShell, file: &Path) -> Result<Result<(), String>, Lost> {
+fn install_file(sh: &mut dyn DeviceShell, file: &Path) -> Result<Result<(), String>, Broken> {
     let scratch = match tempfile::tempdir() {
         Ok(scratch) => scratch,
         Err(e) => return Ok(Err(e.to_string())),

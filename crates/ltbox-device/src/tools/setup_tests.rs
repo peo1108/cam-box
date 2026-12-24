@@ -36,8 +36,23 @@ fn plan(steps: &[SetupStep]) -> SetupPlan {
     }
 }
 
+const SERIALNO: &str = "getprop ro.serialno";
+
+/// Run on the tablet "SER". The replies a test queued for the serial are used
+/// first; after them the tablet keeps answering.
+fn report_with(sh: &mut FakeShell, plan: &SetupPlan, fetch: &dyn ApkFetcher) -> SetupReport {
+    for _ in 0..plan.steps.len() * 3 {
+        sh.reply(SERIALNO, "SER");
+    }
+    run(sh, "SER", plan, fetch, &mut |_, _| {}, &mut |_, _| {})
+}
+
+fn report(sh: &mut FakeShell, plan: &SetupPlan) -> SetupReport {
+    report_with(sh, plan, &FakeFetcher::default())
+}
+
 fn run_plan(sh: &mut FakeShell, plan: &SetupPlan) -> Vec<(SetupStep, StepOutcome)> {
-    run(sh, plan, &FakeFetcher::default(), &mut |_, _| {})
+    report(sh, plan).steps
 }
 
 fn one(sh: &mut FakeShell, plan: &SetupPlan) -> StepOutcome {
@@ -50,7 +65,8 @@ fn commands(sh: &FakeShell) -> Vec<&str> {
     sh.log
         .iter()
         .filter_map(|event| match event {
-            Event::Shell(cmd) => Some(cmd.as_str()),
+            // The check after each step is asserted through `log`.
+            Event::Shell(cmd) if cmd != SERIALNO => Some(cmd.as_str()),
             _ => None,
         })
         .collect()
@@ -112,13 +128,17 @@ fn steps_run_in_declaration_order_and_language_reboots_last() {
     let mut sh = FakeShell::default();
     time_replies(&mut sh, "Asia/Ho_Chi_Minh");
     language_replies(&mut sh);
+    sh.reply(SERIALNO, "SER");
     let mut seen = Vec::new();
     let results = run(
         &mut sh,
+        "SER",
         &plan(&[SetupStep::Language, SetupStep::Time]),
         &FakeFetcher::default(),
         &mut |step, outcome| seen.push((step, outcome.clone())),
-    );
+        &mut |_, _| {},
+    )
+    .steps;
     assert_eq!(
         results,
         [
@@ -148,18 +168,22 @@ fn a_failed_step_does_not_stop_the_next() {
 fn a_lost_connection_fails_that_step_and_skips_the_rest() {
     let mut sh = FakeShell::default();
     sh.fail(AUTO_OFF);
+    sh.fail(SERIALNO);
     let mut seen = Vec::new();
     let results = run(
         &mut sh,
+        "SER",
         &plan(&[SetupStep::Time, SetupStep::Refresh, SetupStep::Language]),
         &FakeFetcher::default(),
         &mut |step, outcome| seen.push((step, outcome.clone())),
-    );
+        &mut |_, _| {},
+    )
+    .steps;
     assert_failed_with(&results[0].1, "device gone");
     assert_eq!(results[1].1, StepOutcome::NotRun);
     assert_eq!(results[2].1, StepOutcome::NotRun);
     assert_eq!(seen, results);
-    assert_eq!(sh.log.len(), 1);
+    assert_eq!(sh.log.len(), 2);
 }
 
 // ----- debloat -----
@@ -219,6 +243,7 @@ fn a_connection_lost_while_debloating_stops_the_run() {
     let mut sh = FakeShell::default();
     scan_replies(&mut sh, "package:/a=com.zui.game", "", "");
     sh.fail("pm uninstall -k --user 0 com.zui.game");
+    sh.fail(SERIALNO);
     let results = run_plan(&mut sh, &plan(&[SetupStep::Debloat, SetupStep::Time]));
     assert_failed_with(&results[0].1, "device gone");
     assert_eq!(results[1].1, StepOutcome::NotRun);
@@ -228,7 +253,6 @@ fn a_connection_lost_while_debloating_stops_the_run() {
 fn an_empty_package_list_fails_debloat_and_the_run_goes_on() {
     let mut sh = FakeShell::default();
     scan_replies(&mut sh, "", "", "");
-    sh.reply("true", "");
     time_replies(&mut sh, "Asia/Ho_Chi_Minh");
     let results = run_plan(&mut sh, &plan(&[SetupStep::Debloat, SetupStep::Time]));
     assert_failed_with(&results[0].1, "setup_debloat_scan");
@@ -244,7 +268,7 @@ fn an_empty_package_list_fails_debloat_and_the_run_goes_on() {
 fn a_scan_that_fails_on_a_dead_shell_is_a_lost_connection() {
     let mut sh = FakeShell::default();
     sh.fail("pm list packages -f --user 0");
-    sh.fail("true");
+    sh.fail(SERIALNO);
     let results = run_plan(&mut sh, &plan(&[SetupStep::Debloat, SetupStep::Time]));
     assert_failed_with(&results[0].1, "setup_connection_lost");
     assert_eq!(results[1].1, StepOutcome::NotRun);
@@ -316,6 +340,7 @@ fn refresh_writes_both_rate_keys_and_locks_only_when_asked() {
             commands(&sh),
             [PUT_PEAK, PUT_ALL, minimum, GET_PEAK, WAKE, ACTIVE]
         );
+        assert_eq!(sh.log.pop(), Some(Event::Shell(SERIALNO.into())));
         assert_eq!(
             sh.log[sh.log.len() - 3..],
             [
@@ -390,7 +415,7 @@ fn a_bad_locale_sends_no_command() {
     let mut plan = plan(&[SetupStep::Language]);
     plan.locale = "vi;reboot".into();
     assert_failed_with(&one(&mut sh, &plan), "vi;reboot");
-    assert!(sh.log.is_empty());
+    assert!(commands(&sh).is_empty());
 }
 
 #[test]
@@ -509,7 +534,7 @@ fn a_real_play_is_not_downloaded_again() {
     sh.reply(PLAY_PATH, REAL);
     opened_replies(&mut sh);
     let fetcher = FakeFetcher::default();
-    let results = run(&mut sh, &plan(&[SetupStep::Play]), &fetcher, &mut |_, _| {});
+    let results = report_with(&mut sh, &plan(&[SetupStep::Play]), &fetcher).steps;
     assert_eq!(results[0].1, done("48.1"));
     assert_eq!(fetcher.calls.get(), 0);
     assert_eq!(commands(&sh).last(), Some(&APPS_SCREEN));
@@ -560,7 +585,7 @@ fn a_failed_download_is_reported() {
         error: Some("GET x: offline"),
         ..FakeFetcher::default()
     };
-    let results = run(&mut sh, &plan(&[SetupStep::Play]), &fetcher, &mut |_, _| {});
+    let results = report_with(&mut sh, &plan(&[SetupStep::Play]), &fetcher).steps;
     assert_failed_with(&results[0].1, "offline");
 }
 
@@ -705,6 +730,7 @@ fn a_lost_connection_ends_the_laban_wait() {
     sh.reply(PLAY_PATH, REAL);
     sh.reply(LABAN_PAGE, "");
     sh.fail(LABAN_PATH);
+    sh.fail(SERIALNO);
     let results = run_plan(&mut sh, &plan(&[SetupStep::Laban, SetupStep::Language]));
     assert_failed_with(&results[0].1, "device gone");
     assert_eq!(results[1].1, StepOutcome::NotRun);
@@ -718,4 +744,174 @@ fn laban_needs_the_real_play_when_there_is_no_kit() {
     let outcome = one(&mut sh, &plan(&[SetupStep::Laban]));
     assert!(matches!(outcome, StepOutcome::Failed(_)), "{outcome:?}");
     assert_eq!(commands(&sh), [LABAN_PATH, PLAY_PATH]);
+}
+
+// ----- staying on the same tablet -----
+
+fn laban_kit_plan(dir: &Path, steps: &[SetupStep]) -> SetupPlan {
+    let apk = dir.join("base.apk");
+    fs::write(&apk, "x").unwrap();
+    let mut plan = plan(steps);
+    plan.laban_kit = Some(ApkSet {
+        apks: vec![apk],
+        obbs: Vec::new(),
+    });
+    plan
+}
+
+fn apk_remote() -> String {
+    format!("/data/local/tmp/cambox-{}-0.apk", std::process::id())
+}
+
+#[test]
+fn a_failed_push_fails_its_step_and_the_next_one_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut sh = FakeShell::default();
+    sh.reply(LABAN_PATH, "");
+    install_replies(&mut sh, "Success");
+    sh.fail_push(&apk_remote());
+    sh.reply("pm install-abandon 7", "Success");
+    language_replies(&mut sh);
+    let got = report(
+        &mut sh,
+        &laban_kit_plan(dir.path(), &[SetupStep::Laban, SetupStep::Language]),
+    );
+    assert_failed_with(&got.steps[0].1, "push failed");
+    assert!(
+        !format!("{got:?}").contains("setup_connection_lost"),
+        "{got:?}"
+    );
+    assert_eq!(got.steps[1].1, done("vi-VN"));
+    assert!(!got.connection_lost);
+}
+
+#[test]
+fn a_refused_command_on_a_live_tablet_fails_only_its_step() {
+    let mut sh = FakeShell::default();
+    sh.fail(AUTO_OFF);
+    language_replies(&mut sh);
+    let got = report(&mut sh, &plan(&[SetupStep::Time, SetupStep::Language]));
+    assert_failed_with(&got.steps[0].1, "device gone");
+    assert_eq!(got.steps[1].1, done("vi-VN"));
+    assert!(!got.connection_lost);
+}
+
+#[test]
+fn a_drop_in_the_middle_of_a_step_stops_the_run() {
+    let mut sh = FakeShell::default();
+    sh.fail(AUTO_OFF);
+    sh.fail(SERIALNO);
+    let got = report(&mut sh, &plan(&[SetupStep::Time, SetupStep::Language]));
+    assert_failed_with(&got.steps[0].1, "setup_connection_lost");
+    assert_eq!(got.steps[1].1, StepOutcome::NotRun);
+    assert!(got.connection_lost);
+    assert_eq!(sh.log, [AUTO_OFF, SERIALNO].map(|c| Event::Shell(c.into())));
+}
+
+#[test]
+fn a_drop_after_a_finished_step_keeps_it_done() {
+    // Also on the last step, with nothing left to skip.
+    for steps in [
+        &[SetupStep::Time][..],
+        &[SetupStep::Time, SetupStep::Language],
+    ] {
+        let mut sh = FakeShell::default();
+        time_replies(&mut sh, "Asia/Ho_Chi_Minh");
+        sh.fail(SERIALNO);
+        let got = report(&mut sh, &plan(steps));
+        assert_eq!(got.steps[0].1, done("Asia/Ho_Chi_Minh"));
+        assert!(got.steps[1..].iter().all(|s| s.1 == StepOutcome::NotRun));
+        assert!(got.connection_lost);
+        assert_eq!(sh.log.last(), Some(&Event::Shell(SERIALNO.into())));
+    }
+}
+
+#[test]
+fn a_replacement_tablet_is_sent_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+
+    // Between two steps.
+    let mut sh = FakeShell::default();
+    time_replies(&mut sh, "Asia/Ho_Chi_Minh");
+    sh.reply(SERIALNO, "OTHER");
+    let got = report(&mut sh, &plan(&[SetupStep::Time, SetupStep::Language]));
+    assert_eq!(got.steps[1].1, StepOutcome::NotRun);
+    assert!(got.connection_lost);
+    assert_eq!(sh.log.last(), Some(&Event::Shell(SERIALNO.into())));
+
+    // In an install: not even its cleanup follows.
+    let mut sh = FakeShell::default();
+    sh.reply(LABAN_PATH, "");
+    install_replies(&mut sh, "Success");
+    sh.fail_push(&apk_remote());
+    sh.reply(SERIALNO, "OTHER");
+    let got = report(&mut sh, &laban_kit_plan(dir.path(), &[SetupStep::Laban]));
+    assert_failed_with(&got.steps[0].1, "setup_connection_lost");
+    assert_failed_with(&got.steps[0].1, "push failed");
+    assert!(got.connection_lost);
+    assert_eq!(sh.log.last(), Some(&Event::Shell(SERIALNO.into())));
+    assert_eq!(sh.log.len(), 4);
+
+    // After a failed scan.
+    let mut sh = FakeShell::default();
+    sh.fail("pm list packages -f --user 0");
+    sh.reply(SERIALNO, "OTHER");
+    let got = report(&mut sh, &plan(&[SetupStep::Debloat, SetupStep::Time]));
+    assert!(got.connection_lost);
+    assert_eq!(sh.log.len(), 2);
+}
+
+#[test]
+fn an_unreadable_serial_is_judged_by_the_one_the_connection_holds() {
+    for (held, lost) in [(Some("SER"), false), (Some("OTHER"), true), (None, true)] {
+        let mut sh = FakeShell {
+            serial: held.map(Into::into),
+            ..FakeShell::default()
+        };
+        time_replies(&mut sh, "Asia/Ho_Chi_Minh");
+        sh.reply(SERIALNO, "");
+        let got = report(&mut sh, &plan(&[SetupStep::Time]));
+        assert_eq!(got.connection_lost, lost, "{held:?}");
+    }
+}
+
+#[test]
+fn the_language_restart_is_neither_a_loss_nor_a_failure() {
+    for reboot_drops in [false, true] {
+        let mut sh = FakeShell::default();
+        sh.reply(PUT_LOCALE, "");
+        sh.reply(GET_LOCALE, "vi-VN");
+        if reboot_drops {
+            sh.fail(REBOOT);
+        } else {
+            sh.reply(REBOOT, "");
+        }
+        // Asking the restarting tablet would fail.
+        sh.fail(SERIALNO);
+        let got = report(&mut sh, &plan(&[SetupStep::Language]));
+        assert_eq!(got.steps[0].1, done("vi-VN"));
+        assert!(!got.connection_lost);
+        assert_eq!(sh.log.last(), Some(&Event::Shell(REBOOT.into())));
+    }
+}
+
+#[test]
+fn each_debloated_package_is_passed_on_as_it_is_decided() {
+    let mut sh = FakeShell::default();
+    scan_replies(&mut sh, "package:/a=com.zui.game", "", "");
+    sh.reply("pm uninstall -k --user 0 com.zui.game", "Success");
+    sh.reply(SERIALNO, "SER");
+    let mut seen = Vec::new();
+    run(
+        &mut sh,
+        "SER",
+        &plan(&[SetupStep::Debloat]),
+        &FakeFetcher::default(),
+        &mut |_, _| {},
+        &mut |name, outcome| seen.push((name.to_string(), outcome.clone())),
+    );
+    assert_eq!(
+        seen,
+        [("com.zui.game".to_string(), PackageOutcome::Removed)]
+    );
 }

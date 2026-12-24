@@ -3,13 +3,12 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use ltbox_core::live_tr;
 use thiserror::Error;
 
 use crate::adb::AdbError;
-use crate::tools::{DeviceShell, is_package_name};
+use crate::tools::{DeviceShell, SameTablet, is_package_name};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct InstallFlags {
@@ -384,60 +383,6 @@ pub struct InstallReport {
     pub connection_lost: bool,
 }
 
-/// Keeps a batch on the tablet it started with. After an error the connection
-/// is reopened to whatever is attached, so nothing more is sent until that
-/// tablet has answered with its serial.
-struct SameTablet<'a> {
-    sh: &'a mut dyn DeviceShell,
-    serial: &'a str,
-    doubt: bool,
-    lost: bool,
-}
-
-impl SameTablet<'_> {
-    /// Ask the tablet. A "no" is final.
-    fn answers(&mut self) -> bool {
-        if !self.lost {
-            let reply = self.sh.shell("getprop ro.serialno");
-            self.lost = !matches!(reply, Ok(serial) if serial.trim() == self.serial);
-            self.doubt = false;
-        }
-        !self.lost
-    }
-
-    fn check_before_sending(&mut self) -> Result<(), AdbError> {
-        if self.lost || (self.doubt && !self.answers()) {
-            return Err(AdbError::CommandFailed(
-                "the tablet no longer answers".into(),
-            ));
-        }
-        Ok(())
-    }
-
-    fn note<T>(&mut self, result: Result<T, AdbError>) -> Result<T, AdbError> {
-        self.doubt |= result.is_err();
-        result
-    }
-}
-
-impl DeviceShell for SameTablet<'_> {
-    fn shell(&mut self, cmd: &str) -> Result<String, AdbError> {
-        self.check_before_sending()?;
-        let result = self.sh.shell(cmd);
-        self.note(result)
-    }
-
-    fn push_file(&mut self, local: &Path, remote: &str) -> Result<(), AdbError> {
-        self.check_before_sending()?;
-        let result = self.sh.push_file(local, remote);
-        self.note(result)
-    }
-
-    fn pause(&mut self, d: Duration) {
-        self.sh.pause(d);
-    }
-}
-
 /// Install each item in turn. After each one the tablet with `serial` must
 /// still answer; once it does not, the rest are not run.
 /// Bundles are extracted under `scratch`, which this owns: it is deleted before
@@ -456,16 +401,11 @@ pub fn install_batch(
         let _ = fs::remove_dir_all(scratch);
     };
     clear();
-    let mut sh = SameTablet {
-        sh,
-        serial,
-        doubt: false,
-        lost: false,
-    };
+    let mut sh = SameTablet::new(sh, serial);
     let mut results = Vec::with_capacity(items.len());
     for (n, item) in items.iter().enumerate() {
         let name = item.name();
-        let outcome = if sh.lost {
+        let outcome = if sh.lost() {
             InstallOutcome::NotRun
         } else {
             on_item(n, &name, None);
@@ -487,7 +427,7 @@ pub fn install_batch(
     }
     InstallReport {
         items: results,
-        connection_lost: sh.lost,
+        connection_lost: sh.lost(),
     }
 }
 
@@ -1142,6 +1082,33 @@ mod tests {
         assert!(got.connection_lost);
         assert_eq!(sh.log.last(), Some(&shell(SERIALNO)));
         assert_eq!(sh.log.len(), 3);
+    }
+
+    #[test]
+    fn an_unreadable_serial_is_judged_by_the_one_the_connection_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        let items = [file(dir.path(), "a.apk"), file(dir.path(), "b.apk")];
+        let mut sh = FakeShell {
+            serial: Some("SER".into()),
+            ..FakeShell::default()
+        };
+        script(&mut sh, "-r ", "Success");
+        sh.reply(SERIALNO, "");
+        script(&mut sh, "-r ", "Success");
+        sh.reply(SERIALNO, "");
+        let got = batch(&mut sh, &items, &dir.path().join("scratch"));
+        assert!(!got.connection_lost, "{got:?}");
+    }
+
+    #[test]
+    fn a_blocked_command_says_so_in_the_users_language() {
+        let mut sh = FakeShell::default();
+        sh.fail("a");
+        sh.fail(SERIALNO);
+        let mut sh = SameTablet::new(&mut sh, "SER");
+        assert!(sh.shell("a").is_err());
+        let why = sh.shell("b").unwrap_err().to_string();
+        assert_eq!(why, "err_tools_tablet_gone");
     }
 
     #[test]

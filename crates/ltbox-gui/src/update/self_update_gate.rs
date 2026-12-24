@@ -363,6 +363,19 @@ impl Message {
                 | DeviceChoiceMsg::Confirm
                 | DeviceChoiceMsg::Cancel,
             ) => UpdatePolicy::Allow,
+            Self::Setup(SetupMsg::Probed(..) | SetupMsg::Finished(..)) => UpdatePolicy::Completion,
+            Self::Setup(
+                SetupMsg::Toggle(..)
+                | SetupMsg::Rate(..)
+                | SetupMsg::Lock(..)
+                | SetupMsg::Locale(..)
+                | SetupMsg::CustomLocale(..)
+                | SetupMsg::PersistLocale(..)
+                | SetupMsg::Probe
+                | SetupMsg::Request(..)
+                | SetupMsg::Dismiss
+                | SetupMsg::Confirm,
+            ) => UpdatePolicy::Block,
             Self::Apps(
                 AppsMsg::Scanned(..)
                 | AppsMsg::Applied(..)

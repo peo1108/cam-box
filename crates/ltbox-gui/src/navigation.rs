@@ -11,6 +11,7 @@ pub(crate) enum View {
     Root,
     Unroot,
     KonaBess,
+    Setup,
     Apps,
     Mirror,
     Reboot,
@@ -28,6 +29,7 @@ impl View {
             Self::Root => "nav_root",
             Self::Unroot => "nav_unroot",
             Self::KonaBess => "nav_konabess",
+            Self::Setup => "nav_setup",
             Self::Apps => "nav_apps",
             Self::Mirror => "nav_mirror",
             Self::Reboot => "nav_reboot",
@@ -40,7 +42,7 @@ impl View {
     /// A device-tool page reports on itself. Its operations leave the result
     /// of the last flash, root or update run as it was.
     pub(crate) fn is_device_tool(&self) -> bool {
-        matches!(self, Self::Apps | Self::Mirror)
+        matches!(self, Self::Setup | Self::Apps | Self::Mirror)
     }
 
     pub(crate) fn sidebar_label_key(&self) -> &'static str {
@@ -59,6 +61,7 @@ impl View {
             Self::Root => icon::nav_root(),
             Self::Unroot => icon::nav_unroot(),
             Self::KonaBess => icon::nav_konabess(),
+            Self::Setup => icon::nav_setup(),
             Self::Apps => icon::nav_apps(),
             Self::Mirror => icon::nav_mirror(),
             Self::Reboot => icon::nav_reboot(),
@@ -92,9 +95,9 @@ pub(crate) const NAV_SECTIONS: &[NavSection] = &[
         title_key: Some("nav_section_device"),
         // Mirroring runs on Windows only.
         items: if cfg!(windows) {
-            &[View::Apps, View::Mirror]
+            &[View::Setup, View::Apps, View::Mirror]
         } else {
-            &[View::Apps]
+            &[View::Setup, View::Apps]
         },
     },
     NavSection {

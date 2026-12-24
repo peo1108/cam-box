@@ -10,22 +10,32 @@ const APPS_KIT_HEIGHT: f32 = 120.0;
 const APPS_RESULTS_HEIGHT: f32 = 112.0;
 const APPS_CONFIRM_LIST_HEIGHT: f32 = 280.0;
 
-fn apps_checkbox(
+/// An option checkbox of the device-tool pages.
+pub(super) fn tools_checkbox(
     label: String,
     checked: bool,
-    message: fn(bool) -> AppsMsg,
+    enabled: bool,
+    message: impl Fn(bool) -> Message + Copy + 'static,
 ) -> Element<'static, Message> {
     focus_button::actionable(
         widget::checkbox(checked)
             .label(label)
             .text_size(theme::text_size::BODY_SMALL)
             .style(m3_checkbox_style)
-            .on_toggle(move |on| Message::Apps(message(on))),
-        Some(Message::Apps(message(!checked))),
+            .on_toggle_maybe(enabled.then_some(message)),
+        enabled.then(|| message(!checked)),
     )
 }
 
-fn apps_note<'a>(copy: String) -> Element<'a, Message> {
+fn apps_checkbox(
+    label: String,
+    checked: bool,
+    message: fn(bool) -> AppsMsg,
+) -> Element<'static, Message> {
+    tools_checkbox(label, checked, true, move |on| Message::Apps(message(on)))
+}
+
+pub(super) fn apps_note<'a>(copy: String) -> Element<'a, Message> {
     text(copy)
         .size(theme::text_size::BODY_SMALL)
         .style(muted_style)

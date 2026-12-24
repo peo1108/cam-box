@@ -51,6 +51,7 @@ pub(crate) const VALID_SCENES: &[&str] = &[
     "view:sysupdate",
     "view:konabess",
     "view:konabess-table",
+    "view:setup",
     "view:apps",
     "view:mirror",
     "view:reboot",
@@ -172,6 +173,7 @@ impl Scene {
             "view:sysupdate" => Some(Self::View(View::SystemUpdate)),
             "view:konabess" => Some(Self::View(View::KonaBess)),
             "view:konabess-table" => Some(Self::KonaBessTable),
+            "view:setup" => Some(Self::View(View::Setup)),
             "view:apps" => Some(Self::View(View::Apps)),
             "view:mirror" => Some(Self::View(View::Mirror)),
             "view:reboot" => Some(Self::View(View::Reboot)),
@@ -370,6 +372,7 @@ pub(crate) fn initialize(app: &mut App) {
 
     match scene {
         Scene::Wizard { flow, step } => apply_wizard_scene(app, flow, step),
+        Scene::View(View::Setup) => apply_setup_scene(app),
         Scene::View(View::Apps) => apply_apps_scene(app),
         Scene::View(View::Mirror) => {
             app.current_view = View::Mirror;
@@ -417,6 +420,18 @@ fn apply_multi_device_scene(app: &mut App, scene: Scene) {
         }
         _ => {}
     }
+}
+
+fn apply_setup_scene(app: &mut App) {
+    app.current_view = View::Setup;
+    app.device.serial = "DEMO0001".to_string();
+    // Marked as probed, so the page never asks a device.
+    app.setup.probed_serial.clone_from(&app.device.serial);
+    app.setup.rates = vec![144, 120, 90, 60];
+    app.setup.bloat = Some(Ok(vec![
+        "ZUI Browser (com.zui.browser)".to_string(),
+        "ZUI Game Center (com.zui.game)".to_string(),
+    ]));
 }
 
 fn apply_apps_scene(app: &mut App) {
@@ -992,6 +1007,7 @@ pub(crate) fn blocks_device_action(app: &App, message: &Message) -> bool {
                 | Message::FlashPhys(_)
                 | Message::SimpleFlash(_)
                 | Message::Reboot(_)
+                | Message::Setup(SetupMsg::Probe | SetupMsg::Confirm)
                 | Message::Apps(
                     AppsMsg::Scan | AppsMsg::Confirm | AppsMsg::InstallKit | AppsMsg::InstallFiles
                 )
@@ -1081,6 +1097,7 @@ mod tests {
             (Scene::parse("view:unroot").unwrap(), View::Unroot),
             (Scene::parse("view:sysupdate").unwrap(), View::SystemUpdate),
             (Scene::parse("view:konabess").unwrap(), View::KonaBess),
+            (Scene::parse("view:setup").unwrap(), View::Setup),
             (Scene::parse("view:apps").unwrap(), View::Apps),
             (Scene::parse("view:mirror").unwrap(), View::Mirror),
             (Scene::parse("view:reboot").unwrap(), View::Reboot),
@@ -1124,6 +1141,7 @@ mod tests {
                     assert_eq!(app.advanced_wizard_open, AdvancedWizardOpen::None);
                     assert!(app.adv_wizard.action.is_none());
                 }
+                View::Setup => assert!(app.setup.confirm.is_none()),
                 View::Apps => assert!(app.apps.confirm.is_none()),
                 View::Mirror => assert!(app.mirror.stop.is_none()),
                 View::Reboot => assert!(app.reboot_confirm_target.is_none()),

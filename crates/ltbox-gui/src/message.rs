@@ -6,8 +6,9 @@ use crate::{
     ConnectionStatus, DataMode, DevicePollResult, DeviceRegion, DumpPartsScanResult, Family,
     FirmwareIdentity, FlashPartsScanResult, FlashRowKey, FlashTarget, GpuCellKey, KitApp, Language,
     ManualRollbackEditor, MirrorState, MirrorToggle, NightlySource, PackageEntry, PartsSortColumn,
-    PickerTarget, Provider, RebootTarget, RescueRegion, RollbackSetting, RootMode, SkrootFlavor,
-    SysUpdateAction, ThemeChoice, ThemeSeed, UnrootType, VerChoice, View,
+    PickerTarget, Provider, RebootTarget, RescueRegion, RollbackSetting, RootMode, SetupLocale,
+    SetupProbe, SetupRun, SetupStep, SkrootFlavor, SysUpdateAction, ThemeChoice, ThemeSeed,
+    UnrootType, VerChoice, View,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -231,6 +232,7 @@ pub(crate) enum Message {
     FlashPhys(FlashPhysMsg),
     SimpleFlash(SimpleFlashMsg),
     Reboot(RebootMsg),
+    Setup(SetupMsg),
     Apps(AppsMsg),
     Mirror(MirrorMsg),
     /// A file dropped on the window; one message per file.
@@ -587,6 +589,25 @@ pub(crate) enum AppsMsg {
     /// Install the queued files.
     InstallFiles,
     Installed(AppsInstalled),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum SetupMsg {
+    /// Tick or untick a step.
+    Toggle(SetupStep),
+    Rate(u16),
+    Lock(bool),
+    Locale(SetupLocale),
+    CustomLocale(String),
+    PersistLocale(bool),
+    /// Read the rates and the junk-app list of the shown tablet.
+    Probe,
+    Probed(SetupProbe),
+    /// Open the confirm dialog for one step, or for the ticked ones.
+    Request(Option<SetupStep>),
+    Dismiss,
+    Confirm,
+    Finished(SetupRun),
 }
 
 #[derive(Debug, Clone)]

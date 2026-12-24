@@ -422,6 +422,19 @@ impl Message {
                 | DeviceChoiceMsg::Confirm
                 | DeviceChoiceMsg::Cancel,
             ) => PollPolicy::Defer,
+            Self::Setup(SetupMsg::Probe | SetupMsg::Confirm) => PollPolicy::Defer,
+            Self::Setup(
+                SetupMsg::Toggle(..)
+                | SetupMsg::Rate(..)
+                | SetupMsg::Lock(..)
+                | SetupMsg::Locale(..)
+                | SetupMsg::CustomLocale(..)
+                | SetupMsg::PersistLocale(..)
+                | SetupMsg::Probed(..)
+                | SetupMsg::Request(..)
+                | SetupMsg::Dismiss
+                | SetupMsg::Finished(..),
+            ) => PollPolicy::Immediate,
             Self::Apps(
                 AppsMsg::Scan | AppsMsg::Confirm | AppsMsg::InstallKit | AppsMsg::InstallFiles,
             ) => PollPolicy::Defer,
@@ -695,6 +708,26 @@ mod tests {
             ),
             (Reboot(RebootMsg::RebootConfirm), true, true),
             (Reboot(RebootMsg::RebootDone), false, false),
+            (Setup(SetupMsg::Probe), true, true),
+            (Setup(SetupMsg::Confirm), true, true),
+            (Setup(SetupMsg::Dismiss), false, true),
+            (
+                Setup(SetupMsg::Probed(SetupProbe {
+                    serial: String::new(),
+                    result: Err(String::new()),
+                })),
+                false,
+                false,
+            ),
+            (
+                Setup(SetupMsg::Finished(SetupRun {
+                    serial: String::new(),
+                    outcomes: Vec::new(),
+                    connection_lost: false,
+                })),
+                false,
+                false,
+            ),
             (Apps(AppsMsg::Scan), true, true),
             (Apps(AppsMsg::Confirm), true, true),
             (Apps(AppsMsg::InstallKit), true, true),

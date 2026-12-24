@@ -74,6 +74,12 @@ impl App {
             self.dump_phys = DumpPhysWizard::default();
             self.simple_flash = SimpleFlashWizard::default();
         }
+        if v == View::Setup {
+            if self.setup.probe_failed {
+                self.setup.probed_serial.clear();
+            }
+            return self.setup_probe_task();
+        }
         if v == View::Apps && self.apps.tab == AppsTab::Install {
             return self.load_app_kit();
         }

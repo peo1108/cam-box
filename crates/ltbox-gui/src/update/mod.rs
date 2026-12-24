@@ -25,6 +25,7 @@ mod self_update_gate;
 /// Whether a message is dropped while an operation runs.
 pub(crate) use self_update_gate::blocks_message as blocks_while_busy;
 mod settings;
+mod setup;
 mod sys;
 mod unroot;
 mod window;
@@ -236,6 +237,7 @@ impl App {
     fn forget_previous_device_state(&mut self) {
         // Dialogs that act on "the device" were opened for the previous one.
         self.reboot_confirm_target = None;
+        self.setup.forget_device();
         self.apps.forget_device();
         self.flash_serial_prompt = None;
         self.confirm_edit_field = None;
@@ -933,6 +935,7 @@ impl App {
                     self.dual_usb_help_model = model;
                     self.dual_usb_help_open = true;
                 }
+                return self.setup_probe_task();
             }
             Message::DeviceInfoOpen => return self.device_info_open(),
             Message::DeviceInfoFetched(serial, result) => {
@@ -1093,6 +1096,7 @@ impl App {
             Message::FlashPhys(m) => return self.update_flash_phys(m),
             // Simple Firmware Flash: stock-equivalent, no checks.
             Message::SimpleFlash(m) => return self.update_simple_flash(m),
+            Message::Setup(m) => return self.update_setup(m),
             Message::Apps(m) => return self.update_apps(m),
             Message::FilesDropped(file) => return self.drop_apps_file(file),
             Message::Mirror(m) => return self.update_mirror(m),

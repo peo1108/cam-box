@@ -2,9 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{App, MIRROR_BITRATES, MIRROR_FPS, MIRROR_SIZES, MirrorOptions};
+use crate::{
+    App, MIRROR_BITRATES, MIRROR_FPS, MIRROR_SIZES, MirrorOptions, SETUP_LOCALES, SETUP_RATES,
+    SETUP_STEPS, SetupLocale,
+};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeviceToolsSettings {
     pub apps_hide_system: bool,
@@ -20,6 +23,14 @@ pub struct DeviceToolsSettings {
     pub mirror_show_touches: bool,
     pub mirror_fullscreen: bool,
     pub mirror_audio: bool,
+    /// Ticked steps, in run order.
+    pub setup_steps: [bool; 6],
+    pub setup_rate: u16,
+    pub setup_lock_refresh: bool,
+    pub setup_locale: String,
+    pub setup_custom_locale: String,
+    pub setup_use_custom_locale: bool,
+    pub setup_persist_locale: bool,
 }
 
 impl Default for DeviceToolsSettings {
@@ -39,6 +50,13 @@ impl Default for DeviceToolsSettings {
             mirror_show_touches: mirror.show_touches,
             mirror_fullscreen: mirror.fullscreen,
             mirror_audio: mirror.audio,
+            setup_steps: [true; 6],
+            setup_rate: SETUP_RATES[0],
+            setup_lock_refresh: false,
+            setup_locale: SETUP_LOCALES[0].0.to_string(),
+            setup_custom_locale: String::new(),
+            setup_use_custom_locale: false,
+            setup_persist_locale: false,
         }
     }
 }
@@ -89,6 +107,13 @@ impl App {
             mirror_show_touches: mirror.show_touches,
             mirror_fullscreen: mirror.fullscreen,
             mirror_audio: mirror.audio,
+            setup_steps: SETUP_STEPS.map(|step| self.setup.ticked.contains(&step)),
+            setup_rate: self.setup.rate,
+            setup_lock_refresh: self.setup.lock_refresh,
+            setup_locale: self.setup.preset.to_string(),
+            setup_custom_locale: self.setup.custom_locale.clone(),
+            setup_use_custom_locale: self.setup.locale == SetupLocale::Custom,
+            setup_persist_locale: self.setup.persist_locale,
         }
     }
 }

@@ -15,6 +15,8 @@ mod popups;
 mod reboot;
 mod root;
 mod settings;
+mod setup;
+pub(crate) use setup::setup_outcome_text;
 pub(crate) mod styles;
 mod sysupdate;
 mod unroot;

@@ -838,9 +838,9 @@ fn sidebar_sections_follow_the_workflow() {
         (
             Some("nav_section_device"),
             if cfg!(windows) {
-                &[View::Apps, View::Mirror]
+                &[View::Setup, View::Apps, View::Mirror]
             } else {
-                &[View::Apps]
+                &[View::Setup, View::Apps]
             },
         ),
         (
@@ -858,6 +858,7 @@ fn sidebar_sections_follow_the_workflow() {
         | View::Root
         | View::Unroot
         | View::KonaBess
+        | View::Setup
         | View::Apps
         | View::Mirror
         | View::Reboot
@@ -870,6 +871,7 @@ fn sidebar_sections_follow_the_workflow() {
             View::Root,
             View::Unroot,
             View::KonaBess,
+            View::Setup,
             View::Apps,
             View::Mirror,
             View::Reboot,

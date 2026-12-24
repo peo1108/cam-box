@@ -182,7 +182,7 @@ impl App {
     }
 
     /// False once a poll has identified a different tablet than `serial`.
-    fn is_current_tablet(&self, serial: &str) -> bool {
+    pub(crate) fn is_current_tablet(&self, serial: &str) -> bool {
         self.last_identified_serial
             .as_deref()
             .is_none_or(|current| current == serial)

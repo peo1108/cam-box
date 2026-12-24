@@ -101,6 +101,9 @@ impl App {
         if self.manual_rollback_editor.is_some() {
             layers.push(self.manual_rollback_popup_view());
         }
+        if let Some(confirm) = &self.setup.confirm {
+            layers.push(self.setup_confirm_popup(confirm));
+        }
         if let Some(confirm) = &self.apps.confirm {
             layers.push(self.apps_confirm_popup(confirm));
         }
@@ -629,6 +632,10 @@ impl App {
         }
 
         // The package list scrolls inside the page.
+        if self.current_view == View::Setup {
+            return self.view_setup();
+        }
+
         if self.current_view == View::Apps {
             return self.view_apps();
         }

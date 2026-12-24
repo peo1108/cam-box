@@ -141,6 +141,7 @@ pub(crate) struct App {
     /// Region-convert target picker overlay (PRC or ROW), opened by
     /// `AdvWizOpenRegionTarget`.
     pub(crate) region_target_popup_open: bool,
+    pub(crate) setup: SetupState,
     pub(crate) apps: AppsState,
     pub(crate) mirror: MirrorPageState,
     /// Staging slot for the Reboot confirm popup.
@@ -398,6 +399,7 @@ impl Default for App {
             adv_needs_country: false,
             region_target_popup_open: false,
             mirror: MirrorPageState::new(persisted.device_tools.mirror_options()),
+            setup: SetupState::new(&persisted.device_tools),
             apps: AppsState::new(&persisted.device_tools),
             reboot_confirm_target: None,
             reboot_wait_transition: false,

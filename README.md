@@ -23,6 +23,8 @@ Cam Box là bản fork độc lập của [LTBox](https://github.com/miner7222/L
 - **Cam Kernel SU** có sẵn trong nhóm KernelSU (chế độ LKM, thêm GKI cho TB323FU), đứng đầu và được khuyên dùng. Bản ổn định mới nhất luôn đứng đầu danh sách phiên bản.
 - Cài song song được với LTBox: tên file, thư mục dữ liệu và ID ứng dụng đều riêng.
 - Tự cập nhật từ repo này, không lấy bản của LTBox.
+- Thêm ba trang cho máy đang bật: **Thiết lập máy mới**, **Ứng dụng** và **Màn hình** (chỉ trên Windows).
+- Menu bên trái xếp theo nhóm: Firmware, Root, Thiết bị và Công cụ.
 
 Danh sách đầy đủ: [docs/FORK.md](docs/FORK.md). Cách kéo cập nhật từ bản gốc: [docs/UPSTREAM.md](docs/UPSTREAM.md).
 
@@ -44,6 +46,17 @@ Danh sách đầy đủ: [docs/FORK.md](docs/FORK.md). Cách kéo cập nhật t
 | Cập nhật hệ thống | Tắt hoặc bật lại OTA; cứu boot trên máy hỗ trợ. |
 | Chỉnh GPU | Sửa bảng xung và điện áp bằng KonaBess trên máy hỗ trợ. |
 | Nâng cao | Chuyển vùng PRC/ROW, đổi mã quốc gia, xem và sửa AVB/rollback, đọc ghi phân vùng qua EDL, giải mã file `.x`. |
+| Thiết lập máy mới | Gỡ app rác, đặt giờ Việt Nam kiểu 24h, chọn tần số quét, bật CH Play, cài Laban Key và đổi ngôn ngữ; chạy riêng từng bước hoặc các bước đã chọn. |
+| Ứng dụng | Cài file `.apk`, `.xapk`, `.apks`, `.apkm` và bộ app hay dùng; gỡ, vô hiệu hóa và phục hồi app trên máy. |
+| Màn hình | Chiếu và điều khiển màn hình máy qua cáp USB bằng [scrcpy](https://github.com/Genymobile/scrcpy). Chỉ có trên Windows. |
+
+Ba trang cuối cần máy đang chạy Android, đã bật gỡ lỗi USB và cho phép máy tính này.
+
+- **Chiếu màn hình:** lần đầu dùng, Cam Box tải scrcpy 4.0 từ GitHub nên cần có mạng. Trong lúc chiếu, các chức năng khác cần đến máy (flash, root, cài/gỡ app, thiết lập, khởi động lại) tạm khóa cho đến khi bạn đóng phiên chiếu.
+- **Bộ app hay dùng:** tạo trong thư mục `apps` mỗi app một thư mục con rồi chép các file `.apk` của app vào (bộ này không nhận `.xapk`, `.apks`, `.apkm`). Nút **Mở thư mục** ở tab Cài mở đúng chỗ; trên Windows là `%LOCALAPPDATA%\cambox\apps`, Linux là `~/.local/share/cambox/apps`, macOS là `~/Library/Application Support/cambox/apps`.
+- Bộ app hay dùng luôn cài đè và được cấp mọi quyền. Thư mục có chữ `chrome` trong tên: cài xong Chrome thành trình duyệt mặc định. Thư mục tên `labankey` được bước Laban Key dùng; không có thì bạn bấm cài trên máy qua CH Play.
+- Bước CH Play cần ROM có sẵn các gói Google. Nếu máy chỉ có bản CH Play rút gọn, Cam Box tải bản đầy đủ từ APKPure. Xong bước này, bật "Google Basic Services" trên máy.
+- Bước Ngôn ngữ khởi động lại máy.
 
 ## Build từ mã nguồn
 

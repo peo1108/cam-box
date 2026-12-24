@@ -43,7 +43,7 @@ Muốn làm lại từ đầu khi đang gỡ dở: `git merge --abort`.
 
 ## 3. Gỡ xung đột
 
-Danh sách này lấy từ merge thử với các bản LTBox cũ (v3.3.5 đến v3.3.9).
+Danh sách này lấy từ merge thử với các bản LTBox cũ (v3.3.5 đến v3.3.9), thêm các file nối của công cụ thiết bị.
 
 | File | Cách gỡ |
 |---|---|
@@ -57,6 +57,7 @@ Danh sách này lấy từ merge thử với các bản LTBox cũ (v3.3.5 đến
 | `crates/ltbox-gui/src/main.rs` | Giữ `UPDATE_REPO = "peo1108/cam-box"`. Sai chỗ này thì app tự cập nhật thành LTBox. |
 | `root_pipeline/{mod,ksu,apk}.rs`, `ksu.rs`, `update/root.rs`, `view/root.rs`, `workers/root.rs` | Giữ cả hai phía, rồi đối chiếu mục 4. |
 | `crates/ltbox-patch/src/lib.rs`, `view/components/icons.rs`, `main_tests.rs` | Giữ dòng của cả hai phía. |
+| File nối của công cụ thiết bị (xem [FORK.md](FORK.md#công-cụ-thiết-bị)) | Giữ cả hai phía, rồi đối chiếu mục 4. |
 
 ## 4. Phần Cam không được mất
 
@@ -74,6 +75,12 @@ Merge không báo xung đột vẫn có thể làm hỏng các điểm này.
 - LTBox bỏ GBL hoặc `gki_root` của TB323FU thì phải xem lại cả luồng.
 
 **Khi LTBox thêm máy mới:** chỉ thêm vào `MODELS` trong `cam_gki.rs` khi Cam có phát hành kernel GKI cho máy đó.
+
+**Công cụ thiết bị**
+- LTBox thêm trang (`View`) mới thì đặt nó vào `NAV_SECTIONS` trong `navigation.rs`; `NAV_MAIN` và `NAV_TOOLS` không còn. Test `sidebar_sections_follow_the_workflow` trong `main_tests.rs` cũng phải liệt kê trang đó.
+- Mọi biến thể `Message` mới phải được phân loại trong `update/device_poll_gate.rs` và `update/self_update_gate.rs`.
+- Lỗi của một thao tác đi qua `report_operation_error`, không gán thẳng `operation_error`. Nhờ `View::is_device_tool()`, lỗi của công cụ thiết bị không lên trang kết quả flash/root.
+- Trang kết quả hỏi `operation.result_running()`, không phải `operation.is_running()`; nút ở chân trang đi qua `result_action`. `is_running()` chỉ để hỏi máy có đang bận không.
 
 ## 5. Kiểm tra
 

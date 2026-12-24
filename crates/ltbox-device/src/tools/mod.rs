@@ -10,7 +10,8 @@ use std::time::Duration;
 use crate::adb::{AdbError, AdbManager};
 
 /// The parts of an ADB connection the tools need, so they can run against a
-/// scripted fake. An `Err` means the connection is lost.
+/// scripted fake. A shell `Err` means the connection dropped; a push `Err` can
+/// also be a local file or a refused write on a live one.
 pub trait DeviceShell {
     fn shell(&mut self, cmd: &str) -> Result<String, AdbError>;
     fn push_file(&mut self, local: &Path, remote: &str) -> Result<(), AdbError>;
@@ -54,7 +55,7 @@ pub(crate) enum Event {
 pub(crate) struct FakeShell {
     replies:
         std::collections::HashMap<String, std::collections::VecDeque<Result<String, AdbError>>>,
-    push_failures: std::collections::HashSet<String>,
+    push_failures: Vec<String>,
     pub(crate) log: Vec<Event>,
 }
 
@@ -69,9 +70,9 @@ impl FakeShell {
         self.queue(cmd, Err(AdbError::CommandFailed("device gone".into())));
     }
 
-    /// Lose the connection on the push to `remote`.
+    /// Fail the next push to `remote`.
     pub(crate) fn fail_push(&mut self, remote: &str) {
-        self.push_failures.insert(remote.into());
+        self.push_failures.push(remote.into());
     }
 
     fn queue(&mut self, cmd: &str, reply: Result<String, AdbError>) {
@@ -91,8 +92,9 @@ impl DeviceShell for FakeShell {
 
     fn push_file(&mut self, local: &Path, remote: &str) -> Result<(), AdbError> {
         self.log.push(Event::Push(local.into(), remote.into()));
-        if self.push_failures.contains(remote) {
-            return Err(AdbError::CommandFailed("device gone".into()));
+        if let Some(n) = self.push_failures.iter().position(|r| r == remote) {
+            self.push_failures.remove(n);
+            return Err(AdbError::CommandFailed("push failed".into()));
         }
         Ok(())
     }

@@ -302,6 +302,7 @@
   "err_advanced_detect_arb_dedicated": "ロールバックインデックスの確認は専用ワーカーを使用します。ファイルパイプラインでは実行できません。",
   "err_advanced_image_info_dedicated": "イメージの検査は専用の複数ファイルフローを使用します。",
   "err_apps_connection_lost": "タブレットとの接続が切れました。未実行の項目は処理されていません。",
+  "err_apps_install_other_device": "接続中のタブレットが変わりました。タブレットを確認して、もう一度インストールしてください。",
   "err_apps_scan_failed": "アプリ一覧を読み込めませんでした: {error}",
   "err_arb_work_dir_failed": "ARB 作業フォルダーの作成に失敗しました：{error}",
   "err_avb_signing_key_unknown": "{image} が不明な鍵 ({key}) で署名されているため、{work} を中止しました。",

@@ -78,8 +78,19 @@ pub enum RootProvider {
     KernelSU,
     KernelSUNext,
     BakaSU,
+    CamKernelSU,
     APatch,
     Skroot,
+}
+
+impl RootProvider {
+    /// Ramdisk name of the kernel module, as the provider's init loads it.
+    pub const fn ksu_module_name(self) -> &'static str {
+        match self {
+            Self::CamKernelSU => crate::ksu::CAM_MODULE_NAME,
+            _ => crate::ksu::KSU_MODULE_NAME,
+        }
+    }
 }
 
 /// Release channel.
@@ -231,7 +242,7 @@ pub fn provider_workflow(provider: RootProvider) -> Option<(&'static str, &'stat
         RootProvider::MagiskFork | RootProvider::KernelSULocal => return None,
         RootProvider::KernelSU => ("build-manager.yml", "main"),
         RootProvider::KernelSUNext => ("build-manager-ci.yml", "dev"),
-        RootProvider::BakaSU => ("build-manager.yml", "main"),
+        RootProvider::BakaSU | RootProvider::CamKernelSU => ("build-manager.yml", "main"),
         RootProvider::APatch => ("build.yml", "main"),
         RootProvider::Skroot => return None,
     })
@@ -243,7 +254,9 @@ pub fn provider_workflow(provider: RootProvider) -> Option<(&'static str, &'stat
 /// builds (BakaSU does, the KernelSU-Next `-ci` workflow does not).
 pub fn provider_release_workflows(provider: RootProvider) -> &'static [&'static str] {
     match provider {
-        RootProvider::KernelSU | RootProvider::BakaSU => &["release.yml", "build-manager.yml"],
+        RootProvider::KernelSU | RootProvider::BakaSU | RootProvider::CamKernelSU => {
+            &["release.yml", "build-manager.yml"]
+        }
         RootProvider::KernelSUNext => &["release.yml", "build-manager-ci.yml"],
         _ => &[],
     }
@@ -465,6 +478,7 @@ pub fn provider_repo(provider: RootProvider) -> Option<&'static str> {
         // The old `ReSukiSU/ReSukiSU` slug redirects on GitHub but not on
         // nightly.link, so artifact downloads need the current one.
         RootProvider::BakaSU => "Baka-SU/BakaSU",
+        RootProvider::CamKernelSU => "peo1108/Cam-Kernel-SU",
         RootProvider::APatch => "bmax121/APatch",
         RootProvider::Skroot => "abcz316/SKRoot-linuxKernelRoot",
     })
@@ -690,7 +704,11 @@ pub fn build_patched_artifacts(
             RootFamily::KernelSU => {
                 live_tr!("KSU", "log_ksu_patching_image", image = stock_filename);
                 (
-                    crate::ksu::patch_root_image(&cfg.work_dir, cfg.root_image_target)?,
+                    crate::ksu::patch_root_image(
+                        &cfg.work_dir,
+                        cfg.root_image_target,
+                        cfg.provider.ksu_module_name(),
+                    )?,
                     None,
                 )
             }
@@ -1122,6 +1140,19 @@ mod root_target_tests {
     }
 
     #[test]
+    fn only_cam_renames_the_ramdisk_module() {
+        assert_eq!(RootProvider::CamKernelSU.ksu_module_name(), "camsu.ko");
+        for provider in [
+            RootProvider::KernelSULocal,
+            RootProvider::KernelSU,
+            RootProvider::KernelSUNext,
+            RootProvider::BakaSU,
+        ] {
+            assert_eq!(provider.ksu_module_name(), "kernelsu.ko");
+        }
+    }
+
+    #[test]
     #[ignore = "weekly live download contract; no devices or downloaded code executed"]
     fn weekly_fetch_root_providers() {
         let filter = std::env::var("LTBOX_CHECK_PROVIDER").unwrap_or_default();
@@ -1130,6 +1161,7 @@ mod root_target_tests {
             (RootProvider::KernelSU, RootFamily::KernelSU),
             (RootProvider::KernelSUNext, RootFamily::KernelSU),
             (RootProvider::BakaSU, RootFamily::KernelSU),
+            (RootProvider::CamKernelSU, RootFamily::KernelSU),
             (RootProvider::APatch, RootFamily::APatch),
             (RootProvider::Skroot, RootFamily::Skroot),
         ];

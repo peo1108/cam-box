@@ -1,4 +1,4 @@
-//! KernelSU-family (KernelSU / KSU-Next / BakaSU) manager APK,
+//! KernelSU-family (KernelSU / KSU-Next / BakaSU / Cam) manager APK,
 //! kernel `.ko`, and `ksuinit` payload acquisition.
 //!
 //! Also hosts [`stage_root_manager_apk`], the manager-APK entry point for
@@ -350,7 +350,7 @@ fn branch_rejected(lower_filename: &str, kver: &str, device_branch: Option<&str>
     }
 }
 
-/// Pick the release `*_kernelsu.ko` asset for this kernel. Architecture is
+/// Pick the release `*_kernelsu.ko` (Cam: `*_camsu.ko`) asset for this kernel. Architecture is
 /// honoured independently of listing order: aarch64 first, then unmarked,
 /// never an x86/32-bit ARM/RISC-V build.
 fn select_ksu_release_ko_asset(
@@ -361,7 +361,7 @@ fn select_ksu_release_ko_asset(
     let want = kver.to_lowercase();
     let names: Vec<String> = assets.iter().map(|(n, _)| n.clone()).collect();
     let picked = select_ksu_module(&names, device_branch, |lower| {
-        lower.ends_with("_kernelsu.ko")
+        (lower.ends_with("_kernelsu.ko") || lower.ends_with("_camsu.ko"))
             && ksu_ko_kver_matches(lower, &want)
             && !branch_rejected(lower, &want, device_branch)
     })?;
@@ -522,8 +522,14 @@ fn select_ksu_nightly_ko_artifact(
 
 fn select_ksuinit_artifact(artifact_names: &[String]) -> Option<String> {
     select_arch_safe_artifact(artifact_names, |name| {
-        name.to_ascii_lowercase().starts_with("ksuinit")
+        let lower = name.to_ascii_lowercase();
+        lower.starts_with("ksuinit") || lower.starts_with("caminit")
     })
+}
+
+/// Whether a ZIP entry is the init binary (`ksuinit`, Cam: `caminit`).
+fn is_ksuinit_entry(name: &str) -> bool {
+    name.ends_with("ksuinit") || name.ends_with("caminit")
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -991,7 +997,7 @@ pub(super) fn download_ksu_release_payload(
         .collect::<zip::result::ZipResult<Vec<_>>>()
         .map_err(|e| LtboxError::Patch(format!("ksuinit zip read: {e}")))?
         .into_iter()
-        .find(|n| n.ends_with("ksuinit") && !n.ends_with('/'))
+        .find(|n| is_ksuinit_entry(n))
         .map(|s| s.into_owned());
     let member_name = member_name.ok_or_else(|| {
         LtboxError::Patch(format!(
@@ -1096,7 +1102,7 @@ pub fn download_ksu_payload_nightly(
             .collect::<zip::result::ZipResult<Vec<_>>>()
             .map_err(|e| LtboxError::Patch(format!("{repo}: ksuinit artifact not a zip: {e}")))?
             .into_iter()
-            .find(|n| n.ends_with("ksuinit") && !n.ends_with('/'))
+            .find(|n| is_ksuinit_entry(n))
             .map(|s| s.into_owned())
             .ok_or_else(|| {
                 LtboxError::Patch(format!("{repo} {init_artifact}: no ksuinit entry in zip"))
@@ -1124,10 +1130,11 @@ mod tests {
         ArtifactDigestMismatch, ArtifactDigestStatus, RootProvider, TagRunConclusion,
         compare_artifact_digest, download_ksu_manager_apk_nightly,
         download_ksu_manager_apk_release, download_ksu_payload, download_ksu_payload_nightly,
-        kmi_generation_hint, ksu_gki_branch, ksu_kernel_summary, ksu_ko_kver_matches,
-        normalize_ksu_kernel_version, select_ksu_nightly_ko_artifact, select_ksu_release_ko_asset,
-        select_ksuinit_artifact, select_skroot_manager_asset, select_tag_payload_run,
-        stable_lkm_sources_exhausted, tag_run_supplies, verify_nightly_artifact_zip,
+        is_ksuinit_entry, kmi_generation_hint, ksu_gki_branch, ksu_kernel_summary,
+        ksu_ko_kver_matches, normalize_ksu_kernel_version, select_ksu_nightly_ko_artifact,
+        select_ksu_release_ko_asset, select_ksuinit_artifact, select_skroot_manager_asset,
+        select_tag_payload_run, stable_lkm_sources_exhausted, tag_run_supplies,
+        verify_nightly_artifact_zip,
     };
     use ltbox_core::github::WorkflowArtifact;
 
@@ -1903,9 +1910,88 @@ mod tests {
         ));
     }
 
+    /// Release asset names of Cam Kernel SU 1.2.7, foreign architectures first.
+    fn cam_release_assets() -> Vec<(String, String)> {
+        [
+            "Cam_1.2.7_33416-release.apk",
+            "caminit-x86_64",
+            "caminit-riscv64",
+            "caminit-aarch64",
+            "gki-y700g5-088-33416.Image.xz",
+            "lkm-x86_64-android15-6.6_camsu.ko",
+            "lkm-x86_64-android17-6.18-kg5_camsu.ko",
+            "lkm-aarch64-android12-5.10_camsu.ko",
+            "lkm-aarch64-android13-5.10_camsu.ko",
+            "lkm-aarch64-android14-6.1_camsu.ko",
+            "lkm-aarch64-android15-6.6_camsu.ko",
+            "lkm-aarch64-android16-6.12_camsu.ko",
+            "lkm-aarch64-android17-6.18-kg5_camsu.ko",
+            "lkm-aarch64-android17-6.18-kg6_camsu.ko",
+        ]
+        .into_iter()
+        .map(|name| (name.to_string(), format!("https://example.test/{name}")))
+        .collect()
+    }
+
+    #[test]
+    fn cam_release_module_matches_kernel_and_generation() {
+        let assets = cam_release_assets();
+        let pick = |kver: &str, branch: Option<&str>| {
+            select_ksu_release_ko_asset(&assets, kver, branch).map(|(name, _)| name)
+        };
+        for (kver, branch, expected) in [
+            ("5.10", "android12-9", "lkm-aarch64-android12-5.10_camsu.ko"),
+            ("5.10", "android13-4", "lkm-aarch64-android13-5.10_camsu.ko"),
+            ("6.6", "android15-8", "lkm-aarch64-android15-6.6_camsu.ko"),
+            ("6.12", "android16-5", "lkm-aarch64-android16-6.12_camsu.ko"),
+            (
+                "6.18",
+                "android17-5",
+                "lkm-aarch64-android17-6.18-kg5_camsu.ko",
+            ),
+            (
+                "6.18",
+                "android17-6",
+                "lkm-aarch64-android17-6.18-kg6_camsu.ko",
+            ),
+        ] {
+            assert_eq!(pick(kver, Some(branch)).as_deref(), Some(expected));
+        }
+        assert_eq!(
+            pick("6.6", None).as_deref(),
+            Some("lkm-aarch64-android15-6.6_camsu.ko")
+        );
+        // No module for the kernel, or an unknown generation: nothing is guessed.
+        assert_eq!(pick("6.7", Some("android15-8")), None);
+        assert_eq!(pick("6.6", Some("android14-8")), None);
+        assert_eq!(pick("6.18", Some("android17")), None);
+    }
+
+    #[test]
+    fn cam_init_is_arm64_only() {
+        let mut names: Vec<String> = cam_release_assets().into_iter().map(|(n, _)| n).collect();
+        assert_eq!(
+            select_ksuinit_artifact(&names).as_deref(),
+            Some("caminit-aarch64")
+        );
+        names.retain(|name| name != "caminit-aarch64");
+        assert_eq!(select_ksuinit_artifact(&names), None);
+    }
+
+    #[test]
+    fn init_zip_entries_cover_both_names() {
+        for name in ["ksuinit", "caminit", "out/release/caminit"] {
+            assert!(is_ksuinit_entry(name), "{name}");
+        }
+        for name in ["caminit/", "caminit.d", "camd"] {
+            assert!(!is_ksuinit_entry(name), "{name}");
+        }
+    }
+
     #[test]
     fn every_ksu_provider_resolves_tags_from_its_release_workflow_first() {
         for provider in [
+            RootProvider::CamKernelSU,
             RootProvider::KernelSU,
             RootProvider::KernelSUNext,
             RootProvider::BakaSU,
@@ -1964,6 +2050,7 @@ mod tests {
             (RootProvider::KernelSU, "tiann/KernelSU"),
             (RootProvider::KernelSUNext, "KernelSU-Next/KernelSU-Next"),
             (RootProvider::BakaSU, "Baka-SU/BakaSU"),
+            (RootProvider::CamKernelSU, "peo1108/Cam-Kernel-SU"),
         ];
 
         let mut report: Vec<(String, String)> = Vec::new();
@@ -2104,6 +2191,7 @@ mod tests {
             (RootProvider::KernelSU, "tiann/KernelSU"),
             (RootProvider::KernelSUNext, "KernelSU-Next/KernelSU-Next"),
             (RootProvider::BakaSU, "Baka-SU/BakaSU"),
+            (RootProvider::CamKernelSU, "peo1108/Cam-Kernel-SU"),
         ];
 
         let mut report: Vec<(String, String)> = Vec::new();

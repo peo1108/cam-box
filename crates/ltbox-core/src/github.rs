@@ -85,14 +85,28 @@ pub struct PublishedRelease {
     pub published_at: String,
 }
 
-fn recent_releases(mut releases: Vec<Release>) -> Vec<PublishedRelease> {
+fn recent_releases(releases: Vec<Release>) -> Vec<PublishedRelease> {
+    newest_first(releases).into_iter().take(5).collect()
+}
+
+/// Like [`recent_releases`], with the newest stable release moved to the front.
+/// Frequent betas can otherwise push it out of the list altogether.
+fn stable_first_releases(releases: Vec<Release>) -> Vec<PublishedRelease> {
+    let mut sorted = newest_first(releases);
+    if let Some(stable) = sorted.iter().position(|release| !release.prerelease) {
+        sorted[..=stable].rotate_right(1);
+    }
+    sorted.truncate(5);
+    sorted
+}
+
+fn newest_first(mut releases: Vec<Release>) -> Vec<PublishedRelease> {
     releases.retain(|r| !r.draft && r.published_at.is_some());
     // GitHub timestamps are UTC ISO-8601. IDs break equal-date ties without
     // relying on API response order or assuming tags are semantic versions.
     releases.sort_by(|a, b| b.published_at.cmp(&a.published_at).then(b.id.cmp(&a.id)));
     releases
         .into_iter()
-        .take(5)
         .map(|r| PublishedRelease {
             tag: r.tag_name,
             run_id: None,
@@ -328,6 +342,15 @@ impl GitHubClient {
 
     /// Latest five published releases, including prereleases, by publication date.
     pub fn recent_published_releases(&self) -> Result<Vec<PublishedRelease>> {
+        self.published_releases().map(recent_releases)
+    }
+
+    /// Five releases led by the newest stable one, then the newest others.
+    pub fn recent_releases_stable_first(&self) -> Result<Vec<PublishedRelease>> {
+        self.published_releases().map(stable_first_releases)
+    }
+
+    fn published_releases(&self) -> Result<Vec<Release>> {
         let mut releases = Vec::new();
         for page in 1..=3 {
             let batch: Vec<Release> =
@@ -338,7 +361,7 @@ impl GitHubClient {
                 break;
             }
         }
-        Ok(recent_releases(releases))
+        Ok(releases)
     }
 
     /// Resolve an explicitly selected release, falling back only when unselected.
@@ -895,6 +918,51 @@ mod tests {
         let choices = recent_releases(releases);
         assert_eq!(choices[0].tag, "v4.2.0-rc2");
         assert!(choices.iter().all(|release| release.prerelease));
+    }
+
+    #[test]
+    fn stable_first_keeps_a_stable_release_hidden_by_newer_betas() {
+        let mut json = vec![
+            r#"{"id": 1, "tag_name": "cam-v1.2.6", "assets": [], "published_at": "2026-12-10T00:00:00Z"}"#.to_string(),
+            r#"{"id": 2, "tag_name": "cam-v1.2.7", "assets": [], "published_at": "2026-12-18T00:00:00Z"}"#.to_string(),
+        ];
+        for beta in 1..=6 {
+            json.push(format!(
+                r#"{{"id": 1{beta}, "tag_name": "cam-v1.2.8-beta.{beta}", "assets": [], "prerelease": true, "published_at": "2026-12-2{beta}T00:00:00Z"}}"#
+            ));
+        }
+        let releases = || serde_json::from_str(&format!("[{}]", json.join(","))).unwrap();
+        assert!(recent_releases(releases()).iter().all(|r| r.prerelease));
+        assert_eq!(
+            stable_first_releases(releases())
+                .iter()
+                .map(|release| release.tag.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "cam-v1.2.7",
+                "cam-v1.2.8-beta.6",
+                "cam-v1.2.8-beta.5",
+                "cam-v1.2.8-beta.4",
+                "cam-v1.2.8-beta.3"
+            ]
+        );
+    }
+
+    #[test]
+    fn stable_first_accepts_a_prerelease_only_repository() {
+        let releases: Vec<Release> = serde_json::from_str(
+            r#"[
+            {"id": 1, "tag_name": "b1", "assets": [], "prerelease": true, "published_at": "2026-09-01T00:00:00Z"},
+            {"id": 2, "tag_name": "b2", "assets": [], "prerelease": true, "published_at": "2026-09-02T00:00:00Z"},
+            {"id": 3, "tag_name": "draft", "assets": [], "draft": true, "published_at": "2026-09-03T00:00:00Z"}
+        ]"#,
+        )
+        .unwrap();
+        let tags: Vec<String> = stable_first_releases(releases)
+            .into_iter()
+            .map(|release| release.tag)
+            .collect();
+        assert_eq!(tags, ["b2", "b1"]);
     }
 
     #[test]

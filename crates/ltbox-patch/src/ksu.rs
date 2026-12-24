@@ -9,10 +9,15 @@ use ltbox_core::{LtboxError, Result, live_debug_tr, live_tr};
 use crate::boot;
 use crate::root_pipeline::RootImageTarget;
 
+/// Module name in the ramdisk for KernelSU and most forks.
+pub const KSU_MODULE_NAME: &str = "kernelsu.ko";
+/// Module name in the ramdisk for Cam Kernel SU.
+pub const CAM_MODULE_NAME: &str = "camsu.ko";
+
 /// Map the pre-patch ramdisk probes to a refusal. Each argument is a
 /// `magiskboot cpio` exit status: `test_status` 0=stock, 1=Magisk-patched,
 /// anything else unsupported; `real_exists`/`ko_exists` 0 means the entry is
-/// present (`init.real` / `kernelsu.ko` exist only after a prior KSU run).
+/// present (`init.real` / the module exist only after a prior KSU run).
 fn check_ksu_input(
     img_name: &str,
     test_status: i32,
@@ -41,9 +46,14 @@ fn check_ksu_input(
 }
 
 /// Patch the selected root image with KernelSU. `work_dir` must contain the
-/// image, `init` (ksuinit), and `kernelsu.ko`.
+/// image, `init` (ksuinit), and `kernelsu.ko`, which is added to the ramdisk as
+/// `module_name`.
 /// Writes `work_dir/new-boot.img`; caller handles AVB resign + flash.
-pub fn patch_root_image(work_dir: &Path, target: RootImageTarget) -> Result<PathBuf> {
+pub fn patch_root_image(
+    work_dir: &Path,
+    target: RootImageTarget,
+    module_name: &str,
+) -> Result<PathBuf> {
     let img_name = target.filename();
     let img_path = work_dir.join(img_name);
     if !img_path.exists() {
@@ -52,7 +62,7 @@ pub fn patch_root_image(work_dir: &Path, target: RootImageTarget) -> Result<Path
             work_dir.display()
         )));
     }
-    for needed in ["init", "kernelsu.ko"] {
+    for needed in ["init", KSU_MODULE_NAME] {
         if !work_dir.join(needed).exists() {
             return Err(LtboxError::Patch(format!(
                 "KSU payload '{needed}' missing from {}",
@@ -70,8 +80,10 @@ pub fn patch_root_image(work_dir: &Path, target: RootImageTarget) -> Result<Path
     // ramdisks, and refuse to double-patch.
     let test_status = boot::cpio(work_dir, ramdisk_name, &["test"])?;
     let real_exists = boot::cpio(work_dir, ramdisk_name, &["exists init.real"])?;
-    let ko_exists = boot::cpio(work_dir, ramdisk_name, &["exists kernelsu.ko"])?;
-    check_ksu_input(img_name, test_status, real_exists, ko_exists)?;
+    for module in [KSU_MODULE_NAME, CAM_MODULE_NAME] {
+        let ko_exists = boot::cpio(work_dir, ramdisk_name, &[&format!("exists {module}")])?;
+        check_ksu_input(img_name, test_status, real_exists, ko_exists)?;
+    }
 
     // Move stock init → init.real so ksuinit can chain to it. Loose-ramdisk
     // images have no top-level init, so skip the rename there.
@@ -88,7 +100,7 @@ pub fn patch_root_image(work_dir: &Path, target: RootImageTarget) -> Result<Path
     boot::cpio_checked(
         work_dir,
         ramdisk_name,
-        &["add 0755 kernelsu.ko kernelsu.ko"],
+        &[&format!("add 0755 {module_name} {KSU_MODULE_NAME}")],
     )?;
 
     live_debug_tr!("KSU", "log_root_repack_image", image = img_name);

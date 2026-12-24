@@ -26,7 +26,7 @@ use super::RootProvider;
 /// Release lists can include prereleases.
 pub(super) fn ksu_manager_stable_preferences(provider: RootProvider) -> &'static [&'static str] {
     match provider {
-        RootProvider::KernelSU => &["-release.apk"],
+        RootProvider::KernelSU | RootProvider::CamKernelSU => &["-release.apk"],
         RootProvider::KernelSUNext => &["-spoofed", "-release.apk"],
         // Device ABI, not host ABI: LTBox targets ARM64 Android devices.
         RootProvider::BakaSU => &["-arm64-v8a-release.apk", "-universal-release.apk"],
@@ -39,7 +39,7 @@ pub(super) fn ksu_manager_stable_preferences(provider: RootProvider) -> &'static
 /// so exact-match is the common case; substring fallback is the safety net.
 pub(super) fn ksu_manager_nightly_preferences(provider: RootProvider) -> &'static [&'static str] {
     match provider {
-        RootProvider::KernelSU => &["manager"],
+        RootProvider::KernelSU | RootProvider::CamKernelSU => &["manager"],
         // Prefer the spoofed manager for Play Integrity / Widevine preservation.
         RootProvider::KernelSUNext => &["manager-spoofed", "manager"],
         // BakaSU emits four variants; order is release before debug, spoofed
@@ -245,6 +245,30 @@ mod tests {
         select_manager_asset,
     };
     use std::path::PathBuf;
+
+    #[test]
+    fn cam_manager_is_picked_from_release_and_nightly() {
+        use super::{
+            RootProvider, ksu_manager_nightly_preferences, ksu_manager_stable_preferences,
+        };
+        let assets = |names: &[&str]| -> Vec<(String, String)> {
+            names
+                .iter()
+                .map(|n| (n.to_string(), "url".into()))
+                .collect()
+        };
+        let cam = RootProvider::CamKernelSU;
+        let release = assets(&["camd-aarch64-linux-android", "Cam_1.2.7_33416-release.apk"]);
+        assert_eq!(
+            select_manager_asset(&release, ksu_manager_stable_preferences(cam)),
+            Some(release[1].clone())
+        );
+        let nightly = assets(&["mappings", "manager-gradle", "manager"]);
+        assert_eq!(
+            select_manager_asset(&nightly, ksu_manager_nightly_preferences(cam)),
+            Some(nightly[2].clone())
+        );
+    }
 
     #[test]
     fn bakasu_release_prefers_arm64_and_falls_back_to_universal() {

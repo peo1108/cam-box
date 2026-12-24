@@ -37,6 +37,12 @@ impl View {
         }
     }
 
+    /// A device-tool page reports on itself. Its operations leave the result
+    /// of the last flash, root or update run as it was.
+    pub(crate) fn is_device_tool(&self) -> bool {
+        matches!(self, Self::Apps | Self::Mirror)
+    }
+
     pub(crate) fn sidebar_label_key(&self) -> &'static str {
         match self {
             Self::Flash => "nav_flash_sidebar",

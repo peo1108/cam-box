@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 use iced::futures::{SinkExt, Stream};
 use ltbox_core::{i18n::tr, tr_args};
@@ -10,6 +12,8 @@ use ltbox_device::adb::AdbManager;
 use ltbox_device::mirror::{MirrorError, ensure_scrcpy};
 
 use crate::{Message, MirrorMsg, MirrorOptions, MirrorState, mirror_state_key};
+
+const STOP_POLL: Duration = Duration::from_millis(100);
 
 /// The messages of one session: each state change, then `Finished`.
 pub(crate) fn mirror_session(
@@ -42,7 +46,7 @@ fn mirror_worker(
 ) -> Result<(), String> {
     session_steps(
         stop,
-        || {
+        move || {
             ensure_scrcpy(&ltbox_core::app_paths::auto_output_root())
                 .map_err(|e| mirror_error_text(&e))
         },
@@ -55,7 +59,7 @@ fn mirror_worker(
 /// is set, and a stopped session is not a failed one.
 fn session_steps(
     stop: &AtomicBool,
-    prepare: impl FnOnce() -> Result<PathBuf, String>,
+    prepare: impl FnOnce() -> Result<PathBuf, String> + Send + 'static,
     verify: impl FnOnce() -> Result<(), String>,
     run: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<(), String> {
@@ -63,7 +67,9 @@ fn session_steps(
     if stopped() {
         return Ok(());
     }
-    let dir = prepare();
+    let Some(dir) = unless_stopped(stop, prepare) else {
+        return Ok(());
+    };
     if stopped() {
         return Ok(());
     }
@@ -73,6 +79,27 @@ fn session_steps(
         return Ok(());
     }
     run(&dir)
+}
+
+/// Run `work`, which cannot be interrupted, on a thread of its own. `None`
+/// once `stop` is set: the thread is left to finish by itself and its result
+/// is dropped. A plain thread, so that exiting does not wait for it.
+fn unless_stopped(
+    stop: &AtomicBool,
+    work: impl FnOnce() -> Result<PathBuf, String> + Send + 'static,
+) -> Option<Result<PathBuf, String>> {
+    let (done, result) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = done.send(work());
+    });
+    loop {
+        match result.recv_timeout(STOP_POLL) {
+            Ok(result) => return Some(result),
+            Err(RecvTimeoutError::Timeout) if stop.load(Ordering::Relaxed) => return None,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Some(Err(tr("err_task_failed"))),
+        }
+    }
 }
 
 /// The connection is dropped on return: the session's own ADB server needs
@@ -138,33 +165,85 @@ fn mirror_error_text(error: &MirrorError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use std::sync::Mutex;
+    use std::time::Instant;
 
     /// Runs the steps, stopping at `stop_in` and failing at `fail_in`.
-    fn run(stop_in: &str, fail_in: &str) -> (Result<(), String>, Vec<&'static str>) {
-        let stop = AtomicBool::new(stop_in == "before");
-        let calls = RefCell::new(Vec::new());
-        let step = |name: &'static str| {
-            calls.borrow_mut().push(name);
-            if name == stop_in {
-                stop.store(true, Ordering::Relaxed);
-            }
-            if name == fail_in {
-                Err(name.to_string())
-            } else {
-                Ok(())
+    fn run(
+        stop_in: &'static str,
+        fail_in: &'static str,
+    ) -> (Result<(), String>, Vec<&'static str>) {
+        let stop = Arc::new(AtomicBool::new(stop_in == "before"));
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let step = {
+            let (stop, calls) = (Arc::clone(&stop), Arc::clone(&calls));
+            move |name: &'static str| {
+                calls.lock().unwrap().push(name);
+                if name == stop_in {
+                    stop.store(true, Ordering::Relaxed);
+                }
+                if name == fail_in {
+                    Err(name.to_string())
+                } else {
+                    Ok(())
+                }
             }
         };
+        let download = step.clone();
         let result = session_steps(
             &stop,
-            || step("download").map(|()| PathBuf::from("dir")),
+            move || download("download").map(|()| PathBuf::from("dir")),
             || step("verify"),
             |dir| {
                 assert_eq!(dir, Path::new("dir"));
                 step("mirror")
             },
         );
-        (result, calls.into_inner())
+        let calls = calls.lock().unwrap().clone();
+        (result, calls)
+    }
+
+    #[test]
+    fn stop_ends_the_session_while_the_download_hangs() {
+        let stop = Arc::new(AtomicBool::new(false));
+        // Never sent to while the session runs.
+        let (hang, hung) = mpsc::channel::<()>();
+        let (started, running) = mpsc::channel();
+        let (done, result) = mpsc::channel();
+        let session_stop = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            let outcome = session_steps(
+                &session_stop,
+                move || {
+                    started.send(()).unwrap();
+                    let _ = hung.recv();
+                    Ok(PathBuf::from("late"))
+                },
+                || panic!("nothing may start after stop"),
+                |_| panic!("nothing may start after stop"),
+            );
+            done.send(outcome).unwrap();
+        });
+        running.recv().unwrap();
+        let asked = Instant::now();
+        stop.store(true, Ordering::Relaxed);
+        let outcome = result.recv_timeout(Duration::from_secs(5));
+        assert_eq!(outcome, Ok(Ok(())));
+        assert!(asked.elapsed() < Duration::from_secs(2));
+        // The abandoned download finishing later does nothing.
+        drop(hang);
+    }
+
+    #[test]
+    fn a_download_that_panics_is_a_failure() {
+        let _app = crate::App::default(); // installs the translator
+        let result = session_steps(
+            &AtomicBool::new(false),
+            || panic!("boom"),
+            || panic!("must not run"),
+            |_| panic!("must not run"),
+        );
+        assert_eq!(result, Err(tr("err_task_failed")));
     }
 
     #[test]

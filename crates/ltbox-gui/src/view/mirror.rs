@@ -47,6 +47,7 @@ fn mirror_copy<'a>(copy: String) -> widget::Text<'a> {
 impl App {
     pub(crate) fn view_mirror(&self) -> Element<'_, Message> {
         // While a session runs the choices show what it was started with.
+        let enabled = self.mirror_options_enabled();
         let running = self.mirror.stop.is_some();
         let options = &self.mirror.options;
         let original = self.t("mirror_size_original");
@@ -57,7 +58,7 @@ impl App {
                 self.t("mirror_size").to_string(),
                 &MIRROR_SIZES,
                 options.max_size,
-                !running,
+                enabled,
                 |size| size.map_or_else(|| original.to_string(), |px| px.to_string()),
                 MirrorMsg::Size,
             ),
@@ -65,7 +66,7 @@ impl App {
                 self.t("mirror_bitrate").to_string(),
                 &MIRROR_BITRATES,
                 options.bitrate_mbps,
-                !running,
+                enabled,
                 |mbps| format!("{mbps} Mbps"),
                 MirrorMsg::Bitrate,
             ),
@@ -73,7 +74,7 @@ impl App {
                 self.t("mirror_fps").to_string(),
                 &MIRROR_FPS,
                 options.max_fps,
-                !running,
+                enabled,
                 |fps| fps.map_or_else(|| unlimited.to_string(), |fps| fps.to_string()),
                 MirrorMsg::Fps,
             ),
@@ -90,10 +91,10 @@ impl App {
                 .label(self.t(toggle.label_key()))
                 .text_size(theme::text_size::BODY_SMALL)
                 .style(m3_checkbox_style)
-                .on_toggle_maybe((!running).then_some(message));
+                .on_toggle_maybe(enabled.then_some(message));
             body = body.push(focus_button::actionable(
                 checkbox,
-                (!running).then(|| message(!on)),
+                enabled.then(|| message(!on)),
             ));
         }
         body = body.push(widget::rule::horizontal(1).style(shell_rule_style));

@@ -5,7 +5,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::*;
 use iced::Task;
-use ltbox_core::tr_args;
+
+/// What follows a finished session.
+#[derive(Debug, PartialEq, Eq)]
+enum AfterMirroring {
+    PollDevice,
+    CloseWindow,
+}
 
 impl App {
     /// Why mirroring cannot start, if it cannot.
@@ -17,6 +23,11 @@ impl App {
                 .is_empty()
                 .then(|| self.t("mirror_reason_no_serial").to_string())
         })
+    }
+
+    /// The choices are fixed while anything runs; a change would be dropped.
+    pub(crate) fn mirror_options_enabled(&self) -> bool {
+        !self.operation.is_running()
     }
 
     pub(crate) fn update_mirror(&mut self, msg: MirrorMsg) -> Task<Message> {
@@ -68,24 +79,31 @@ impl App {
     }
 
     fn finish_mirroring(&mut self, result: Result<(), String>) -> Task<Message> {
+        match self.settle_mirroring(result) {
+            AfterMirroring::CloseWindow => self.update_window(WindowMsg::WindowClose),
+            // The session had USB; read the tablet again without waiting.
+            AfterMirroring::PollDevice => Task::done(Message::PollDevice),
+        }
+    }
+
+    /// End the session's operation and say what comes next.
+    fn settle_mirroring(&mut self, result: Result<(), String>) -> AfterMirroring {
         self.mirror.stop = None;
         self.mirror.state = None;
         match result {
             Ok(()) => self.end_op(),
             Err(error) => {
                 self.fail_op();
-                self.log_push(tr_args!("log_operation_error", error = error.as_str()));
-                self.operation_error = Some(error.clone());
-                self.error_msg = Some(error.clone());
+                self.report_operation_error(Some(View::Mirror), error.clone());
                 self.mirror.error = Some(error);
             }
         }
         self.flush_exec_done_log();
         if std::mem::take(&mut self.mirror.close_after) {
-            return self.update_window(WindowMsg::WindowClose);
+            AfterMirroring::CloseWindow
+        } else {
+            AfterMirroring::PollDevice
         }
-        // The session had USB; read the tablet again without waiting.
-        Task::done(Message::PollDevice)
     }
 }
 
@@ -93,6 +111,7 @@ impl App {
 mod tests {
     use std::sync::atomic::Ordering;
 
+    use super::AfterMirroring;
     use crate::settings_store::PersistedSettings;
     use crate::*;
 
@@ -201,13 +220,16 @@ mod tests {
     #[test]
     fn finishing_ends_the_session_and_polls_again() {
         let mut app = mirroring();
-        assert_eq!(send(&mut app, MirrorMsg::Finished(Ok(()))), 1);
+        assert_eq!(app.settle_mirroring(Ok(())), AfterMirroring::PollDevice);
         assert!(!app.operation.is_running());
         assert!(app.mirror.stop.is_none() && app.mirror.state.is_none());
         assert!(app.error_msg.is_none() && app.mirror.error.is_none());
 
         let mut app = mirroring();
-        assert_eq!(send(&mut app, MirrorMsg::Finished(Err("boom".into()))), 1);
+        assert_eq!(
+            app.settle_mirroring(Err("boom".into())),
+            AfterMirroring::PollDevice
+        );
         assert!(!app.operation.is_running());
         assert!(app.mirror.stop.is_none());
         assert_eq!(app.error_msg.as_deref(), Some("boom"));
@@ -229,11 +251,82 @@ mod tests {
                 assert!(app.operation.is_running());
                 assert!(app.error_msg.is_none(), "not refused");
             }
-            // One unit, the window close instead of the device poll.
-            assert_eq!(send(&mut app, MirrorMsg::Finished(result)), 1);
+            assert_eq!(app.settle_mirroring(result), AfterMirroring::CloseWindow);
             assert!(!app.operation.is_running());
             assert!(!app.mirror.close_after);
         }
+    }
+
+    #[test]
+    fn a_finished_session_message_has_a_follow_up() {
+        let mut app = mirroring();
+        assert_eq!(send(&mut app, MirrorMsg::Finished(Ok(()))), 1);
+        assert!(!app.operation.is_running());
+    }
+
+    #[test]
+    fn options_are_locked_while_any_operation_runs() {
+        let mut app = connected("A");
+        assert!(app.mirror_options_enabled());
+        app.begin_silent_op(View::Flash);
+        assert!(!app.mirror_options_enabled());
+        app.end_op();
+        assert!(!mirroring().mirror_options_enabled());
+    }
+
+    /// Everything a flash, root or update result page reads from the run.
+    fn result_page(app: &App) -> impl PartialEq + std::fmt::Debug + use<> {
+        (
+            app.exec_status_copy(),
+            app.exec_app_bar_subtitle(),
+            app.operation_error.clone(),
+            app.operation.steps.len(),
+            app.operation.current_step(),
+            app.operation.elapsed(),
+            app.operation.writes_started(),
+            app.root.manager_flash_warning,
+        )
+    }
+
+    /// An app showing the result page of a flash that ended with `error`.
+    fn flashed(error: Option<&str>) -> App {
+        let mut app = connected("A");
+        app.device.market_name = "Tab".into();
+        app.current_view = View::Flash;
+        app.flash.set_step(FlashStep::Flash);
+        let phases = app.begin_phased_op(View::Flash, OperationPhaseKind::Flash);
+        let _ = phases.marker(3);
+        match error {
+            None => app.end_op(),
+            Some(error) => drop(app.update(Message::OperationError(error.into()))),
+        }
+        app.root.manager_flash_warning = true;
+        app
+    }
+
+    #[test]
+    fn a_mirror_session_leaves_result_pages_as_they_were() {
+        for flash_error in [None, Some("firehose failed")] {
+            for mirror_result in [Ok(()), Err("boom".to_string())] {
+                let mut app = flashed(flash_error);
+                let before = result_page(&app);
+                assert_eq!(send(&mut app, MirrorMsg::Start), 1);
+                assert_eq!(result_page(&app), before, "while mirroring");
+                send(&mut app, MirrorMsg::State(MirrorState::Mirroring));
+                send(&mut app, MirrorMsg::Finished(mirror_result.clone()));
+                assert_eq!(result_page(&app), before, "after {mirror_result:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_app_scan_leaves_result_pages_as_they_were() {
+        let mut app = flashed(None);
+        let before = result_page(&app);
+        app.begin_op(View::Apps);
+        drop(app.update(Message::OperationError("scan failed".into())));
+        assert_eq!(result_page(&app), before);
+        assert_eq!(app.error_msg.as_deref(), Some("scan failed"));
     }
 
     #[test]

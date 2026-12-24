@@ -21,7 +21,7 @@ impl App {
                 .map(|key| self.t(key).to_string())
                 .collect(),
         );
-        self.reset_operation_feedback();
+        self.reset_operation_feedback(view);
         self.operation.start(
             Some(view),
             OperationKind::Phased(kind),
@@ -51,12 +51,14 @@ impl App {
         self.clear_flash_progress();
     }
 
-    pub(crate) fn reset_operation_feedback(&mut self) {
+    pub(crate) fn reset_operation_feedback(&mut self, view: View) {
         self.error_msg = None;
-        self.operation_error = None;
-        // The root result banner belongs to the run that set it; a later
-        // operation replaces the result the Root exec screen shows.
-        self.root.manager_flash_warning = false;
+        // The result pages belong to the run that set them; a later operation
+        // replaces them, unless a device tool owns it.
+        if !view.is_device_tool() {
+            self.operation_error = None;
+            self.root.manager_flash_warning = false;
+        }
         self.clear_flash_progress();
         // Both operation entry points pass through here, the last moment the
         // model is reliably readable: re-enumeration into EDL can blank the
@@ -65,13 +67,23 @@ impl App {
     }
 
     pub(crate) fn begin_silent_op(&mut self, view: View) {
-        self.reset_operation_feedback();
+        self.reset_operation_feedback(view);
         self.operation
             .start(Some(view), OperationKind::Unphased, None);
     }
 
     pub(crate) fn end_silent_op(&mut self) {
         self.fail_op();
+    }
+
+    /// Show and log why the operation owned by `view` failed. A device tool's
+    /// failure stays off the result pages.
+    pub(crate) fn report_operation_error(&mut self, view: Option<View>, error: String) {
+        if !view.is_some_and(|view| view.is_device_tool()) {
+            self.operation_error = Some(error.clone());
+        }
+        self.error_msg = Some(error.clone());
+        self.log_push(ltbox_core::tr_args!("log_operation_error", error = error));
     }
 
     pub(crate) fn clear_flash_progress(&mut self) {

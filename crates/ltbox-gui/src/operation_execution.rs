@@ -41,18 +41,22 @@ impl OperationExecution {
         reporter: Option<PhaseReporter>,
     ) {
         assert!(self.active.is_none(), "an operation already owns execution");
+        // A device tool keeps the last run's progress for its result page.
+        let keeps_result = view.is_some_and(|view| view.is_device_tool());
         self.generation = self
             .generation
             .checked_add(1)
             .expect("operation ID exhausted");
-        self.steps = reporter
-            .as_ref()
-            .map(PhaseReporter::steps)
-            .unwrap_or_default();
-        self.completed_step = 0;
-        self.writes_started = false;
-        self.started_at = Some(std::time::Instant::now());
-        self.elapsed = std::time::Duration::ZERO;
+        if !keeps_result {
+            self.steps = reporter
+                .as_ref()
+                .map(PhaseReporter::steps)
+                .unwrap_or_default();
+            self.completed_step = 0;
+            self.writes_started = false;
+            self.started_at = Some(std::time::Instant::now());
+            self.elapsed = std::time::Duration::ZERO;
+        }
         self.active = Some(ActiveOperation {
             id: OperationId(self.generation),
             view,
@@ -81,6 +85,11 @@ impl OperationExecution {
         self.active
             .as_ref()
             .is_some_and(|active| active.kind != OperationKind::SelfUpdate)
+    }
+    /// Whether the run that the result pages show is still going. Use
+    /// [`Self::is_running`] to ask whether the device is taken.
+    pub(crate) fn result_running(&self) -> bool {
+        self.is_running() && !self.view().is_some_and(|view| view.is_device_tool())
     }
     pub(crate) fn view(&self) -> Option<View> {
         self.active.as_ref().and_then(|active| active.view)
@@ -111,6 +120,10 @@ impl OperationExecution {
             .map_or(self.elapsed, |started_at| started_at.elapsed())
     }
     pub(crate) fn finish(&mut self, success: bool) {
+        if self.view().is_some_and(|view| view.is_device_tool()) {
+            self.active = None;
+            return;
+        }
         self.completed_step = if success && !self.steps.is_empty() {
             self.steps.len() - 1
         } else {

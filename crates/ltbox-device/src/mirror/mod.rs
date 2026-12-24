@@ -5,6 +5,7 @@
 //! programs end with the session so that USB is free again.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use ltbox_core::{crypto, downloader, safe_path::safe_join};
 
@@ -125,6 +126,14 @@ fn ensure_package(
     let tools = root.join("tools");
     let dir = tools.join("scrcpy-4.0");
     let complete = || dir.join("scrcpy.exe").is_file() && dir.join("adb.exe").is_file();
+    if complete() {
+        return Ok(dir);
+    }
+    // One installer at a time: a later one would delete the folder that an
+    // earlier one installed, perhaps while it is in use. A caller that waited
+    // here reuses what the download before it brought.
+    static INSTALLING: Mutex<()> = Mutex::new(());
+    let _installing = INSTALLING.lock().unwrap_or_else(PoisonError::into_inner);
     if complete() {
         return Ok(dir);
     }
@@ -376,6 +385,36 @@ mod tests {
             ensure_package(root.path(), SCRCPY_SHA256, &no_network).unwrap(),
             dir
         );
+    }
+
+    #[test]
+    fn a_second_caller_waits_for_the_running_download_and_uses_it() {
+        use std::sync::mpsc;
+
+        let root = tempfile::tempdir().unwrap();
+        let zip = release();
+        let sha = sha256_of(&zip);
+        let (started, running) = mpsc::channel();
+        let (release_first, held) = mpsc::channel::<()>();
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                let held = std::sync::Mutex::new(held);
+                ensure_package(root.path(), &sha, &|path| {
+                    started.send(()).unwrap();
+                    held.lock().unwrap().recv().unwrap();
+                    Ok(std::fs::write(path, &zip)?)
+                })
+            });
+            running.recv().unwrap();
+            let second = scope.spawn(|| ensure_package(root.path(), &sha, &no_network));
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let waited = !second.is_finished();
+            release_first.send(()).unwrap();
+            let dir = first.join().unwrap().unwrap();
+            assert!(waited);
+            assert_eq!(second.join().unwrap().unwrap(), dir);
+        });
+        assert_eq!(entries(&root.path().join("tools")), ["scrcpy-4.0"]);
     }
 
     #[test]

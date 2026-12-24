@@ -743,15 +743,14 @@ impl App {
                 // still known (`fail_op` clears it).
                 let e =
                     ltbox_core::i18n::format_template(&e, &[("work", self.busy_operation_label())]);
-                let reboot_wait_failed = self.operation.view() == Some(View::Reboot);
+                let view = self.operation.view();
+                let reboot_wait_failed = view == Some(View::Reboot);
                 self.fail_op();
                 if reboot_wait_failed {
                     self.reboot_wait_transition = false;
                     self.reboot_wait_dialog_open = false;
                 }
-                self.operation_error = Some(e.clone());
-                self.error_msg = Some(e.clone());
-                self.log_push(tr_args!("log_operation_error", error = e.to_string()));
+                self.report_operation_error(view, e);
             }
             Message::DismissError => self.error_msg = None,
             Message::DeviceChoice(message) => {

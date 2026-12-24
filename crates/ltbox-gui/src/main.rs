@@ -97,6 +97,7 @@ pub(crate) use widgets::*;
 pub(crate) use workers::advanced::*;
 pub(crate) use workers::apps::*;
 pub(crate) use workers::edl_transition::*;
+pub(crate) use workers::firmware_backup::*;
 pub(crate) use workers::flash::*;
 pub(crate) use workers::konabess::*;
 pub(crate) use workers::mirror::*;

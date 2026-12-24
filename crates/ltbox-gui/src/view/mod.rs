@@ -7,6 +7,7 @@ mod apps;
 mod chrome;
 pub(crate) mod components;
 mod dashboard;
+mod firmware_backup;
 mod flash;
 mod konabess;
 mod mirror;

@@ -20,6 +20,15 @@ impl App {
             self.bump_picker_epoch();
             self.root.reset();
         }
+        if v == View::Flash && !busy {
+            // A finished check holds the tablet in EDL, so it outlives a bounce
+            // and the region lookup of a fresh Flash entry must not run.
+            if self.firmware_backup_in_progress() {
+                return Task::none();
+            }
+            self.firmware_backup.reset();
+            self.firmware_mode = FirmwareMode::Flash;
+        }
         if v == View::Flash && !busy && !self.flash.is_in_exec() && !self.flash.is_on_confirm_step()
         {
             self.bump_picker_epoch();
@@ -107,7 +116,10 @@ impl App {
         self.bump_picker_epoch();
         match self.current_view {
             View::Root => self.root.reset(),
-            View::Flash => self.flash.reset(),
+            View::Flash => match self.firmware_mode {
+                FirmwareMode::Flash => self.flash.reset(),
+                FirmwareMode::Backup => self.firmware_backup.reset(),
+            },
             View::SystemUpdate => self.sysupdate.reset(),
             View::Unroot => self.unroot.reset(),
             View::KonaBess => {

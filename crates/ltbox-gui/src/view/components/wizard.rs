@@ -272,7 +272,11 @@ fn large_top_app_bar_with_chip<'a>(
                 .wrapping(iced::widget::text::Wrapping::Word),
         );
     }
-    content = push_writes_chip(content, writes_to_device, has_subtitle);
+    content = push_trailing(
+        content,
+        writes_to_device.then(writes_to_device_chip),
+        has_subtitle,
+    );
 
     column![
         container(
@@ -329,22 +333,22 @@ pub(crate) fn writes_to_device_chip() -> Element<'static, Message> {
     .into()
 }
 
-/// Append the app-bar chip to the bar's content row, pushed to the right edge
+/// Append `trailing` to the bar's content row, pushed to the right edge
 /// when no subtitle already fills the row.
-fn push_writes_chip<'a>(
+fn push_trailing<'a>(
     content: iced::widget::Row<'a, Message>,
-    writes_to_device: bool,
+    trailing: Option<Element<'a, Message>>,
     has_subtitle: bool,
 ) -> iced::widget::Row<'a, Message> {
-    if !writes_to_device {
+    let Some(trailing) = trailing else {
         return content;
-    }
+    };
     let content = if has_subtitle {
         content
     } else {
         content.push(Space::new().width(Length::Fill))
     };
-    content.push(writes_to_device_chip())
+    content.push(trailing)
 }
 
 /// Wizard app bar for the flow title and optional step guidance. Expanded
@@ -371,7 +375,40 @@ pub(crate) fn wizard_action_bar_with_chip<'a>(
     if size_class == WindowSizeClass::Compact {
         return large_top_app_bar_with_chip(title, subtitle, writes_to_device);
     }
+    expanded_action_bar(
+        title,
+        subtitle,
+        writes_to_device.then(writes_to_device_chip),
+    )
+}
 
+/// [`wizard_action_bar`] with a control at its right end. Compact has no room
+/// beside the title and guidance, so the control takes a row under them.
+pub(crate) fn wizard_action_bar_with_trailing<'a>(
+    size_class: WindowSizeClass,
+    title: String,
+    subtitle: Option<String>,
+    trailing: Element<'a, Message>,
+) -> Element<'a, Message> {
+    if size_class == WindowSizeClass::Compact {
+        return column![
+            large_top_app_bar(title, subtitle),
+            container(trailing)
+                .width(Length::Fill)
+                .padding([8, 24])
+                .style(|t: &Theme| panel_bg(t)),
+            widget::rule::horizontal(1).style(shell_rule_style),
+        ]
+        .into();
+    }
+    expanded_action_bar(title, subtitle, Some(trailing))
+}
+
+fn expanded_action_bar<'a>(
+    title: String,
+    subtitle: Option<String>,
+    trailing: Option<Element<'a, Message>>,
+) -> Element<'a, Message> {
     let title = text(title)
         .size(theme::text_size::TITLE_LARGE)
         .font(theme::emphasis::medium())
@@ -395,7 +432,7 @@ pub(crate) fn wizard_action_bar_with_chip<'a>(
                 .wrapping(iced::widget::text::Wrapping::Word),
         );
     }
-    content = push_writes_chip(content, writes_to_device, has_subtitle);
+    content = push_trailing(content, trailing, has_subtitle);
 
     column![
         container(content)

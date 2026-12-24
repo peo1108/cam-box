@@ -208,6 +208,9 @@ fn flash_confirm_definition_row(
 
 impl App {
     pub(crate) fn view_flash_wizard(&self) -> Element<'_, Message> {
+        if self.firmware_mode == FirmwareMode::Backup {
+            return self.view_firmware_backup();
+        }
         let current_step = self.flash.step();
         let step_labels: Vec<&str> = self
             .flash
@@ -281,10 +284,11 @@ impl App {
             empty_wizard_nav()
         };
         column![
-            wizard_action_bar(
+            wizard_action_bar_with_trailing(
                 self.window_size_class(),
                 self.t("nav_flash").to_string(),
                 app_bar_subtitle,
+                self.firmware_mode_switch(),
             ),
             step_bar,
             body,

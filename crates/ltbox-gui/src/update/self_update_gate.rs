@@ -329,6 +329,19 @@ impl Message {
                 | DumpPartsMsg::DumpPartsToggleAll
                 | DumpPartsMsg::DumpPartsSearchInput(..),
             ) => UpdatePolicy::Block,
+            Self::FirmwareBackup(FirmwareBackupMsg::ScanDone(..) | FirmwareBackupMsg::Done(..)) => {
+                UpdatePolicy::Completion
+            }
+            Self::FirmwareBackup(
+                FirmwareBackupMsg::Mode(..)
+                | FirmwareBackupMsg::SelectLoader
+                | FirmwareBackupMsg::LoaderChosen(..)
+                | FirmwareBackupMsg::SelectFolder
+                | FirmwareBackupMsg::FolderChosen(..)
+                | FirmwareBackupMsg::Next
+                | FirmwareBackupMsg::Back
+                | FirmwareBackupMsg::OpenResult,
+            ) => UpdatePolicy::Block,
             Self::DumpPhys(
                 DumpPhysMsg::DumpPhysSelectLoader
                 | DumpPhysMsg::DumpPhysLoaderChosen(..)

@@ -1037,6 +1037,7 @@ const APP_BAR_FLOWS: &[AppBarFlow] = &[
         writes_to_device: false,
         subtitles: &[EXEC_SUBTITLE],
     },
+    loader_flow("fwbackup_title", false),
     loader_flow("nav_sysupdate", false),
     AppBarFlow {
         title: "nav_unroot",

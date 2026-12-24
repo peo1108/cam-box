@@ -53,6 +53,7 @@ pub(crate) enum OperationPhaseKind {
     SimpleFlash,
     FlashPartitions,
     DumpPartitions,
+    BackupFirmware,
     FlashPhysical,
     DumpPhysical,
     OfflineConvertXml,
@@ -87,6 +88,7 @@ impl OperationPhaseKind {
             Self::ChangeCountry => Some((&[3, 4], 0.8)),
             Self::DetectArb => Some((&[2, 4], 0.8)),
             Self::FlashPartitions | Self::DumpPartitions => Some((&[2], 0.8)),
+            Self::BackupFirmware => Some((&[2], 0.8)),
             Self::FlashPhysical | Self::DumpPhysical => Some((&[3], 0.8)),
             Self::KonaBess => Some((&[2, 3, 4, 5, 6], 0.8)),
             Self::SysUpdateDisable
@@ -141,6 +143,7 @@ impl OperationPhaseKind {
             | (Self::SimpleFlash, 1..=3)
             | (Self::FlashPartitions, 0..=1)
             | (Self::DumpPartitions, 0..=2)
+            | (Self::BackupFirmware, 0..=3)
             | (Self::FlashPhysical, 0..=2)
             | (Self::DumpPhysical, 0..=3)
             | (Self::KonaBess, 1..=5) => Edl,
@@ -156,6 +159,7 @@ impl OperationPhaseKind {
             | (Self::SimpleFlash, 4)
             | (Self::FlashPartitions, 2)
             | (Self::DumpPartitions, 3)
+            | (Self::BackupFirmware, 4)
             | (Self::FlashPhysical, 3)
             | (Self::DumpPhysical, 4)
             | (Self::KonaBess, 6)
@@ -183,6 +187,7 @@ impl OperationPhaseKind {
             Self::SimpleFlash,
             Self::FlashPartitions,
             Self::DumpPartitions,
+            Self::BackupFirmware,
             Self::FlashPhysical,
             Self::DumpPhysical,
             Self::OfflineConvertXml,
@@ -208,6 +213,7 @@ impl OperationPhaseKind {
         match self {
             Self::Flash => matches!(one_based, 7 | 8),
             Self::SimpleFlash => one_based == 3,
+            Self::BackupFirmware => one_based == 2,
             _ => false,
         }
     }
@@ -292,6 +298,13 @@ impl OperationPhaseKind {
                 "op_phase_open_firehose",
                 "op_dumpparts_phase_read",
                 "op_phase_stabilize_usb",
+                "op_phase_reboot_system",
+            ],
+            Self::BackupFirmware => &[
+                "op_fwbackup_phase_prepare",
+                "op_fwbackup_phase_read",
+                "op_fwbackup_phase_convert",
+                "op_fwbackup_phase_verify",
                 "op_phase_reboot_system",
             ],
             Self::FlashPhysical => &[

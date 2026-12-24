@@ -319,6 +319,7 @@ impl App {
         let firmware_folder = match self.operation.phase_kind() {
             Some(OperationPhaseKind::Flash) => self.flash.firmware_folder.as_deref(),
             Some(OperationPhaseKind::SimpleFlash) => self.simple_flash.firmware_folder.as_deref(),
+            Some(OperationPhaseKind::BackupFirmware) => self.firmware_backup.output_dir.as_deref(),
             _ => None,
         }
         .and_then(|folder| std::path::Path::new(folder).file_name())
@@ -717,6 +718,9 @@ impl App {
             WindowSizeClass::Compact => log_card,
         };
 
+        let backup_result = self.current_view == View::Flash
+            && self.firmware_mode == FirmwareMode::Backup
+            && self.firmware_backup.result_dir.is_some();
         let has_output = !is_busy
             && self.current_view == View::Advanced
             && self.adv_wizard.output_dir.is_some()
@@ -725,6 +729,7 @@ impl App {
                 .action
                 .map(|action| action.produces_output())
                 .unwrap_or(false);
+        let has_output = has_output || (!is_busy && backup_result);
         let action_layout = exec_action_layout(is_busy, is_error, has_output);
         let mut actions = row![]
             .spacing(ACTION_BUTTON_SPACING)
@@ -747,7 +752,11 @@ impl App {
                 ExecPrimaryAction::OpenFolder => actions.push(wizard_primary_result_action(
                     icon::fab_open_folder(),
                     self.t("btn_open_folder").to_string(),
-                    self.result_action(Message::Adv(AdvMsg::AdvWizOpenOutputFolder)),
+                    self.result_action(if backup_result {
+                        Message::FirmwareBackup(FirmwareBackupMsg::OpenResult)
+                    } else {
+                        Message::Adv(AdvMsg::AdvWizOpenOutputFolder)
+                    }),
                 )),
             };
         }

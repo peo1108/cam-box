@@ -2,13 +2,13 @@
 //! sub-message enums it wraps, dispatched by `App::update`.
 
 use crate::{
-    AblAnalysisReport, AdvAction, AppsAction, AppsApplied, AppsInstalled, AppsTab, ConfirmField,
-    ConnectionStatus, DataMode, DevicePollResult, DeviceRegion, DumpPartsScanResult, Family,
-    FirmwareIdentity, FlashPartsScanResult, FlashRowKey, FlashTarget, GpuCellKey, KitApp, Language,
-    ManualRollbackEditor, MirrorState, MirrorToggle, NightlySource, PackageEntry, PartsSortColumn,
-    PickerTarget, Provider, RebootTarget, RescueRegion, RollbackSetting, RootMode, SetupLocale,
-    SetupProbe, SetupRun, SetupStep, SkrootFlavor, SysUpdateAction, ThemeChoice, ThemeSeed,
-    UnrootType, VerChoice, View,
+    AblAnalysisReport, AdvAction, AppsAction, AppsApplied, AppsInstalled, AppsTab, BackupScan,
+    ConfirmField, ConnectionStatus, DataMode, DevicePollResult, DeviceRegion, DumpPartsScanResult,
+    Family, FirmwareIdentity, FirmwareMode, FlashPartsScanResult, FlashRowKey, FlashTarget,
+    GpuCellKey, KitApp, Language, ManualRollbackEditor, MirrorState, MirrorToggle, NightlySource,
+    PackageEntry, PartsSortColumn, PickerTarget, Provider, RebootTarget, RescueRegion,
+    RollbackSetting, RootMode, SetupLocale, SetupProbe, SetupRun, SetupStep, SkrootFlavor,
+    SysUpdateAction, ThemeChoice, ThemeSeed, UnrootType, VerChoice, View,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -228,6 +228,7 @@ pub(crate) enum Message {
     KonaBess(KonaBessMsg),
     FlashParts(FlashPartsMsg),
     DumpParts(DumpPartsMsg),
+    FirmwareBackup(FirmwareBackupMsg),
     DumpPhys(DumpPhysMsg),
     FlashPhys(FlashPhysMsg),
     SimpleFlash(SimpleFlashMsg),
@@ -504,6 +505,21 @@ pub(crate) enum DumpPartsMsg {
     DumpPartsToggleAll,
     /// Select-step search field edit; filters the table as the user types.
     DumpPartsSearchInput(String),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum FirmwareBackupMsg {
+    /// The Flash | Back up switch.
+    Mode(FirmwareMode),
+    SelectLoader,
+    LoaderChosen(PickerOrigin, Option<String>),
+    SelectFolder,
+    FolderChosen(PickerOrigin, Option<String>),
+    Next,
+    Back,
+    ScanDone(Result<BackupScan, String>),
+    Done(Result<std::path::PathBuf, String>),
+    OpenResult,
 }
 
 #[derive(Debug, Clone)]

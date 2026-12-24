@@ -386,6 +386,19 @@ impl Message {
                 | DumpPartsMsg::DumpPartsToggleAll
                 | DumpPartsMsg::DumpPartsSearchInput(..),
             ) => PollPolicy::Immediate,
+            Self::FirmwareBackup(FirmwareBackupMsg::Next | FirmwareBackupMsg::Back) => {
+                PollPolicy::Defer
+            }
+            Self::FirmwareBackup(
+                FirmwareBackupMsg::Mode(..)
+                | FirmwareBackupMsg::SelectLoader
+                | FirmwareBackupMsg::LoaderChosen(..)
+                | FirmwareBackupMsg::SelectFolder
+                | FirmwareBackupMsg::FolderChosen(..)
+                | FirmwareBackupMsg::ScanDone(..)
+                | FirmwareBackupMsg::Done(..)
+                | FirmwareBackupMsg::OpenResult,
+            ) => PollPolicy::Immediate,
             Self::DumpPhys(DumpPhysMsg::DumpPhysFolderChosen(_, folder)) => {
                 PollPolicy::FolderChosen(folder.as_deref())
             }
@@ -694,6 +707,22 @@ mod tests {
             ),
             (
                 DumpParts(DumpPartsMsg::DumpPartsScanDone(Default::default())),
+                false,
+                false,
+            ),
+            (FirmwareBackup(FirmwareBackupMsg::Next), true, true),
+            (
+                FirmwareBackup(FirmwareBackupMsg::Mode(FirmwareMode::Backup)),
+                false,
+                true,
+            ),
+            (
+                FirmwareBackup(FirmwareBackupMsg::ScanDone(Err(String::new()))),
+                false,
+                false,
+            ),
+            (
+                FirmwareBackup(FirmwareBackupMsg::Done(Err(String::new()))),
                 false,
                 false,
             ),

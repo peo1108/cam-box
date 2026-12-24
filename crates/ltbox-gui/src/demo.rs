@@ -1097,6 +1097,7 @@ pub(crate) fn blocks_device_action(app: &App, message: &Message) -> bool {
                 | Message::KonaBess(_)
                 | Message::FlashParts(_)
                 | Message::DumpParts(_)
+                | Message::FirmwareBackup(_)
                 | Message::DumpPhys(_)
                 | Message::FlashPhys(_)
                 | Message::SimpleFlash(_)
@@ -1729,6 +1730,7 @@ mod tests {
             Message::KonaBess(KonaBessMsg::KonaBessBack),
             Message::FlashParts(FlashPartsMsg::FlashPartsBack),
             Message::DumpParts(DumpPartsMsg::DumpPartsBack),
+            Message::FirmwareBackup(FirmwareBackupMsg::Back),
             Message::DumpPhys(DumpPhysMsg::DumpPhysBack),
             Message::FlashPhys(FlashPhysMsg::FlashPhysBack),
             Message::SimpleFlash(SimpleFlashMsg::SimpleFlashBack),

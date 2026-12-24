@@ -148,7 +148,10 @@ impl App {
 
     pub(crate) fn current_view_has_inline_exec_surface(&self) -> bool {
         match self.current_view {
-            View::Flash => self.flash.is_in_exec(),
+            View::Flash => match self.firmware_mode {
+                FirmwareMode::Flash => self.flash.is_in_exec(),
+                FirmwareMode::Backup => self.firmware_backup.is_in_exec(),
+            },
             View::SystemUpdate => self.sysupdate.is_in_exec(),
             View::Root => self.root.is_in_exec(),
             View::Unroot => self.unroot.is_in_exec(),
@@ -287,6 +290,10 @@ impl App {
         {
             return label;
         }
+        if self.operation.view() == Some(View::Flash) && self.firmware_mode == FirmwareMode::Backup
+        {
+            return self.t("fwbackup_title").to_string();
+        }
         self.operation
             .view()
             .map(|view| self.t(view.label_key()).to_string())
@@ -317,6 +324,9 @@ impl App {
                 tr_args!("progress_dialog_body", operation = operation),
                 self.t("busy_no_cancel")
             ));
+        }
+        if self.operation.view() == Some(View::Flash) && self.firmware_backup.scanning {
+            return Some(self.t("busy_partition_scan").to_string());
         }
         if self.operation.view() != Some(View::Advanced) {
             return None;

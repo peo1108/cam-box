@@ -2261,14 +2261,17 @@ fn failed_operation_preserves_the_phase_that_failed() {
 }
 
 #[test]
-fn firmware_progress_steps_map_only_full_and_simple_flash() {
+fn firmware_progress_steps_map_only_flash_and_backup_runs() {
     assert!(OperationPhaseKind::Flash.is_firmware_progress_step(7));
     assert!(OperationPhaseKind::Flash.is_firmware_progress_step(8));
     assert!(OperationPhaseKind::SimpleFlash.is_firmware_progress_step(3));
+    assert!(OperationPhaseKind::BackupFirmware.is_firmware_progress_step(2));
     for kind in OperationPhaseKind::all() {
         if !matches!(
             kind,
-            OperationPhaseKind::Flash | OperationPhaseKind::SimpleFlash
+            OperationPhaseKind::Flash
+                | OperationPhaseKind::SimpleFlash
+                | OperationPhaseKind::BackupFirmware
         ) {
             for step in 1..=kind.keys().len() {
                 assert!(!kind.is_firmware_progress_step(step), "{kind:?}, {step}");

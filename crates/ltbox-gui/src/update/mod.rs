@@ -14,6 +14,7 @@ mod advanced;
 mod app_update;
 mod apps;
 mod device_poll_gate;
+mod firmware_backup;
 mod flash;
 mod konabess;
 mod lookup;
@@ -253,6 +254,9 @@ impl App {
         if !self.flash.is_in_exec() {
             self.flash.reset();
         }
+        if !self.firmware_backup.is_in_exec() {
+            self.firmware_backup.reset();
+        }
         // The inspection dumped the previous device. Its EDL cancel worker
         // would now reach the new target, so only the local copy goes.
         if self.konabess.prepared.is_some() {
@@ -392,6 +396,9 @@ impl App {
             }
             if !self.dump_parts.is_in_exec() {
                 self.dump_parts.reset();
+            }
+            if !self.firmware_backup.is_in_exec() {
+                self.firmware_backup.drop_scan();
             }
         }
         if change.left_fastboot
@@ -1092,6 +1099,7 @@ impl App {
             Message::InstallDrivers => return self.install_drivers(),
             Message::FlashParts(m) => return self.update_flash_parts(m),
             Message::DumpParts(m) => return self.update_dump_parts(m),
+            Message::FirmwareBackup(m) => return self.update_firmware_backup(m),
             Message::DumpPhys(m) => return self.update_dump_phys(m),
             Message::FlashPhys(m) => return self.update_flash_phys(m),
             // Simple Firmware Flash: stock-equivalent, no checks.

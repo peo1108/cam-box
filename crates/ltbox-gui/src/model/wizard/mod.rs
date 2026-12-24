@@ -14,6 +14,7 @@ use ltbox_patch::konabess::{
 };
 
 mod advanced;
+mod firmware_backup;
 mod flash;
 mod konabess;
 mod partitions;
@@ -24,6 +25,7 @@ mod sysupdate;
 mod unroot;
 
 pub(crate) use advanced::*;
+pub(crate) use firmware_backup::*;
 pub(crate) use flash::*;
 pub(crate) use konabess::*;
 pub(crate) use partitions::*;

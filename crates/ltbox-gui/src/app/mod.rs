@@ -282,6 +282,9 @@ pub(crate) struct App {
     pub(crate) update_dialog_source: Option<ltbox_core::install_source::InstallSource>,
     pub(crate) flash_parts: FlashPartsWizard,
     pub(crate) dump_parts: DumpPartsWizard,
+    /// Side of the Flash | Back up switch on the Flash firmware page.
+    pub(crate) firmware_mode: FirmwareMode,
+    pub(crate) firmware_backup: FirmwareBackupWizard,
     pub(crate) dump_phys: DumpPhysWizard,
     pub(crate) flash_phys: FlashPhysWizard,
     pub(crate) simple_flash: SimpleFlashWizard,
@@ -470,6 +473,8 @@ impl Default for App {
             update_dialog_source: None,
             flash_parts: FlashPartsWizard::default(),
             dump_parts: DumpPartsWizard::default(),
+            firmware_mode: FirmwareMode::default(),
+            firmware_backup: FirmwareBackupWizard::default(),
             dump_phys: DumpPhysWizard::default(),
             flash_phys: FlashPhysWizard::default(),
             simple_flash: SimpleFlashWizard::default(),

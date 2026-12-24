@@ -8,9 +8,11 @@ use ltbox_device::tools::install::install_batch;
 use ltbox_device::tools::packages::{apply, scan};
 
 use crate::{
-    AppsApplied, AppsInstalled, InstallFlags, InstallItem, InstallOutcome, PackageAction,
-    PackageEntry, PackageOutcome, install_outcome_text, outcome_text,
+    AppsApplied, AppsInstalled, InstallFlags, InstallItem, PackageAction, PackageEntry,
+    PackageOutcome, install_outcome_text, outcome_text,
 };
+
+const INSTALL_OTHER_DEVICE: &str = "err_apps_install_other_device";
 
 /// The app kit: one subfolder per app.
 pub(crate) fn apps_dir() -> PathBuf {
@@ -20,11 +22,14 @@ pub(crate) fn apps_dir() -> PathBuf {
 /// Connect to the tablet whose serial the caller showed the user, and to no
 /// other one.
 pub(crate) fn connect_expected(serial: &str) -> Result<AdbManager, String> {
+    connect_to(serial, "err_tools_other_device")
+}
+
+/// [`connect_expected`] with the caller's words for another tablet.
+fn connect_to(serial: &str, other_key: &str) -> Result<AdbManager, String> {
     let mut adb = AdbManager::new();
     check_probe(adb.check_device())?;
-    if adb.serial() != Some(serial) {
-        return Err(tr("err_tools_other_device"));
-    }
+    check_serial(adb.serial(), serial, other_key)?;
     Ok(adb)
 }
 
@@ -89,11 +94,12 @@ pub(crate) fn apps_install_worker(
     items: Vec<InstallItem>,
     flags: InstallFlags,
 ) -> Result<AppsInstalled, String> {
-    let mut adb = connect_expected(serial)?;
+    let mut adb = connect_to(serial, INSTALL_OTHER_DEVICE)?;
     let total = items.len();
     let scratch = ltbox_core::app_paths::work_dir_for("apps");
-    let results = install_batch(
+    let report = install_batch(
         &mut adb,
+        serial,
         &items,
         flags,
         &scratch,
@@ -112,18 +118,18 @@ pub(crate) fn apps_install_worker(
             ),
         },
     );
-    let connection_lost = connection_lost(&results, || adb.shell("true").is_ok());
     Ok(AppsInstalled {
         items,
-        results,
-        connection_lost,
+        results: report.items,
+        connection_lost: report.connection_lost,
     })
 }
 
-fn connection_lost(results: &[(String, InstallOutcome)], alive: impl FnOnce() -> bool) -> bool {
-    let any = |wanted: fn(&InstallOutcome) -> bool| results.iter().any(|(_, o)| wanted(o));
-    any(|o| *o == InstallOutcome::NotRun)
-        || (any(|o| matches!(o, InstallOutcome::Failed(_))) && !alive())
+fn check_serial(found: Option<&str>, expected: &str, other_key: &str) -> Result<(), String> {
+    if found != Some(expected) {
+        return Err(tr(other_key));
+    }
+    Ok(())
 }
 
 /// The names a removal took away, including the ones it could only disable, so
@@ -213,19 +219,11 @@ mod tests {
     }
 
     #[test]
-    fn a_connection_counts_as_lost_only_when_the_run_or_the_probe_says_so() {
-        use InstallOutcome::*;
-        let results = |outcomes: &[InstallOutcome]| -> Vec<(String, InstallOutcome)> {
-            outcomes.iter().map(|o| ("a".into(), o.clone())).collect()
-        };
-        let unprobed = || -> bool { panic!("no probe needed") };
-        assert!(!connection_lost(&results(&[Done]), unprobed));
-        assert!(connection_lost(
-            &results(&[Failed("x".into()), NotRun]),
-            unprobed
-        ));
-        // The last item gives no NotRun behind it, so ask the tablet.
-        assert!(connection_lost(&results(&[Failed("x".into())]), || false));
-        assert!(!connection_lost(&results(&[Failed("x".into())]), || true));
+    fn another_tablet_is_worded_for_the_tab_that_asked() {
+        let _app = crate::App::default(); // installs the translator
+        for key in ["err_tools_other_device", INSTALL_OTHER_DEVICE] {
+            assert_eq!(check_serial(Some("A"), "A", key), Ok(()));
+            assert_eq!(check_serial(Some("B"), "A", key), Err(tr(key)));
+        }
     }
 }

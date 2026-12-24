@@ -302,6 +302,7 @@
   "err_advanced_detect_arb_dedicated": "La vérification des index de rollback utilise un worker dédié ; le pipeline de fichiers ne doit pas s’exécuter.",
   "err_advanced_image_info_dedicated": "L’inspection des images utilise un flux multifichier dédié.",
   "err_apps_connection_lost": "La connexion à la tablette a été perdue. Les éléments non exécutés ont été ignorés.",
+  "err_apps_install_other_device": "La tablette connectée a changé. Vérifiez la tablette et relancez l’installation.",
   "err_apps_scan_failed": "Impossible de lire la liste des applications : {error}",
   "err_arb_work_dir_failed": "Échec de la création du dossier de travail ARB : {error}",
   "err_avb_signing_key_unknown": "{work} arrêté : {image} est signé avec une clé inconnue ({key}).",

@@ -3,6 +3,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use ltbox_core::live_tr;
 use thiserror::Error;
@@ -363,62 +364,131 @@ pub fn install_kit_app(sh: &mut dyn DeviceShell, app: &KitApp) -> Result<(), Ins
     };
     install(sh, &set, flags)?;
     if app.name.to_ascii_lowercase().contains("chrome") {
-        let output =
-            sh.shell("cmd role add-role-holder android.app.role.BROWSER com.android.chrome 0")?;
-        if !output.trim().is_empty() {
-            live_tr!(
-                "Install",
-                "log_install_browser_failed",
-                reason = output.trim()
-            );
+        // The app is installed by now, so nothing here fails it.
+        let reason = match sh
+            .shell("cmd role add-role-holder android.app.role.BROWSER com.android.chrome 0")
+        {
+            Ok(output) => output.trim().to_string(),
+            Err(e) => e.to_string(),
+        };
+        if !reason.is_empty() {
+            live_tr!("Install", "log_install_browser_failed", reason = reason);
         }
     }
     Ok(())
 }
 
-/// Install each item in turn; a lost connection leaves the rest as not run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstallReport {
+    pub items: Vec<(String, InstallOutcome)>,
+    pub connection_lost: bool,
+}
+
+/// Keeps a batch on the tablet it started with. After an error the connection
+/// is reopened to whatever is attached, so nothing more is sent until that
+/// tablet has answered with its serial.
+struct SameTablet<'a> {
+    sh: &'a mut dyn DeviceShell,
+    serial: &'a str,
+    doubt: bool,
+    lost: bool,
+}
+
+impl SameTablet<'_> {
+    /// Ask the tablet. A "no" is final.
+    fn answers(&mut self) -> bool {
+        if !self.lost {
+            let reply = self.sh.shell("getprop ro.serialno");
+            self.lost = !matches!(reply, Ok(serial) if serial.trim() == self.serial);
+            self.doubt = false;
+        }
+        !self.lost
+    }
+
+    fn check_before_sending(&mut self) -> Result<(), AdbError> {
+        if self.lost || (self.doubt && !self.answers()) {
+            return Err(AdbError::CommandFailed(
+                "the tablet no longer answers".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn note<T>(&mut self, result: Result<T, AdbError>) -> Result<T, AdbError> {
+        self.doubt |= result.is_err();
+        result
+    }
+}
+
+impl DeviceShell for SameTablet<'_> {
+    fn shell(&mut self, cmd: &str) -> Result<String, AdbError> {
+        self.check_before_sending()?;
+        let result = self.sh.shell(cmd);
+        self.note(result)
+    }
+
+    fn push_file(&mut self, local: &Path, remote: &str) -> Result<(), AdbError> {
+        self.check_before_sending()?;
+        let result = self.sh.push_file(local, remote);
+        self.note(result)
+    }
+
+    fn pause(&mut self, d: Duration) {
+        self.sh.pause(d);
+    }
+}
+
+/// Install each item in turn. After each one the tablet with `serial` must
+/// still answer; once it does not, the rest are not run.
 /// Bundles are extracted under `scratch`, which this owns: it is deleted before
 /// the run and after every item. `on_item` gets each item's index and name,
 /// without an outcome when it starts and with one when it is decided.
 pub fn install_batch(
     sh: &mut dyn DeviceShell,
+    serial: &str,
     items: &[InstallItem],
     flags: InstallFlags,
     scratch: &Path,
     on_item: &mut dyn FnMut(usize, &str, Option<&InstallOutcome>),
-) -> Vec<(String, InstallOutcome)> {
+) -> InstallReport {
     let clear = || {
         // Usually not there: only bundles extract anything.
         let _ = fs::remove_dir_all(scratch);
     };
     clear();
-    let mut lost = false;
+    let mut sh = SameTablet {
+        sh,
+        serial,
+        doubt: false,
+        lost: false,
+    };
     let mut results = Vec::with_capacity(items.len());
     for (n, item) in items.iter().enumerate() {
         let name = item.name();
-        let outcome = if lost {
+        let outcome = if sh.lost {
             InstallOutcome::NotRun
         } else {
             on_item(n, &name, None);
             let result = match item {
-                InstallItem::Kit(app) => install_kit_app(sh, app),
+                InstallItem::Kit(app) => install_kit_app(&mut sh, app),
                 InstallItem::File(file) => {
-                    open_package(file, scratch).and_then(|set| install(sh, &set, flags))
+                    open_package(file, scratch).and_then(|set| install(&mut sh, &set, flags))
                 }
             };
             clear();
+            sh.answers();
             match result {
                 Ok(()) => InstallOutcome::Done,
-                Err(e) => {
-                    lost = matches!(e, InstallError::Connection(_));
-                    InstallOutcome::Failed(e.to_string())
-                }
+                Err(e) => InstallOutcome::Failed(e.to_string()),
             }
         };
         on_item(n, &name, Some(&outcome));
         results.push((name, outcome));
     }
-    results
+    InstallReport {
+        items: results,
+        connection_lost: sh.lost,
+    }
 }
 
 #[cfg(test)]
@@ -880,24 +950,40 @@ mod tests {
         assert!(install_kit_app(&mut sh, &kit(dir.path(), "chrome")).is_err());
     }
 
-    fn batch(
-        sh: &mut FakeShell,
-        items: &[InstallItem],
-        scratch: &Path,
-    ) -> Vec<(String, InstallOutcome)> {
+    const SERIALNO: &str = "getprop ro.serialno";
+
+    fn batch(sh: &mut FakeShell, items: &[InstallItem], scratch: &Path) -> InstallReport {
         let flags = InstallFlags {
             replace: true,
             ..InstallFlags::default()
         };
         let mut seen = Vec::new();
-        let results = install_batch(sh, items, flags, scratch, &mut |n, name, outcome| {
+        let report = install_batch(sh, "SER", items, flags, scratch, &mut |n, name, outcome| {
             if let Some(outcome) = outcome {
                 assert_eq!(n, seen.len());
                 seen.push((name.to_string(), outcome.clone()));
             }
         });
-        assert_eq!(seen, results);
-        results
+        assert_eq!(seen, report.items);
+        report
+    }
+
+    /// A file of 3 bytes to install.
+    fn file(dir: &Path, name: &str) -> InstallItem {
+        let apk = dir.join(name);
+        fs::write(&apk, "abc").unwrap();
+        InstallItem::File(apk)
+    }
+
+    fn outcomes(report: &InstallReport) -> Vec<&InstallOutcome> {
+        report.items.iter().map(|(_, outcome)| outcome).collect()
+    }
+
+    fn sessions(sh: &FakeShell) -> usize {
+        sh.log
+            .iter()
+            .filter(|e| matches!(e, Event::Shell(c) if c.starts_with("pm install-create")))
+            .count()
     }
 
     #[test]
@@ -914,14 +1000,16 @@ mod tests {
         sh.reply(&write(0, 8), "Success");
         sh.reply(COMMIT, "Failure [INSTALL_FAILED_OLDER_SDK]");
         sh.reply(&remove(1), "");
+        sh.reply(SERIALNO, "SER");
         script(&mut sh, "-r ", "Success");
+        sh.reply(SERIALNO, "SER");
         let got = batch(
             &mut sh,
             &[InstallItem::File(xapk), InstallItem::File(apk.clone())],
             &scratch,
         );
         assert_eq!(
-            got,
+            got.items,
             [
                 (
                     "a.xapk".into(),
@@ -930,8 +1018,130 @@ mod tests {
                 ("Ứng dụng.apk".into(), InstallOutcome::Done),
             ]
         );
+        assert!(!got.connection_lost);
         assert!(!scratch.exists());
         assert!(apk.exists(), "the user's own file is not scratch");
+    }
+
+    #[test]
+    fn a_failed_push_on_a_live_tablet_fails_only_its_item() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sh = FakeShell::default();
+        sh.reply("pm install-create -r --user 0 -S 3", CREATED);
+        sh.fail_push(&remote(0));
+        sh.reply(SERIALNO, "SER");
+        sh.reply(ABANDON, "Success");
+        sh.reply(&remove(1), "");
+        sh.reply(SERIALNO, "SER");
+        script(&mut sh, "-r ", "Success");
+        sh.reply(SERIALNO, "SER");
+        let got = batch(
+            &mut sh,
+            &[file(dir.path(), "a.apk"), file(dir.path(), "b.apk")],
+            &dir.path().join("scratch"),
+        );
+        assert_eq!(
+            outcomes(&got),
+            [
+                &InstallOutcome::Failed("Command failed: push failed".into()),
+                &InstallOutcome::Done
+            ]
+        );
+        assert!(!got.connection_lost);
+    }
+
+    #[test]
+    fn a_drop_on_the_browser_command_keeps_chrome_as_installed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sh = FakeShell::default();
+        script(&mut sh, "-r -g ", "Success");
+        sh.fail(BROWSER);
+        sh.fail(SERIALNO);
+        let got = batch(
+            &mut sh,
+            &[
+                InstallItem::Kit(kit(dir.path(), "chrome")),
+                InstallItem::Kit(kit(dir.path(), "two")),
+            ],
+            &dir.path().join("scratch"),
+        );
+        assert_eq!(
+            outcomes(&got),
+            [&InstallOutcome::Done, &InstallOutcome::NotRun]
+        );
+        assert!(got.connection_lost);
+        assert_eq!(sessions(&sh), 1);
+    }
+
+    #[test]
+    fn a_drop_during_cleanup_after_a_commit_stops_the_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sh = FakeShell::default();
+        sh.reply("pm install-create -r --user 0 -S 3", CREATED);
+        sh.reply(&write(0, 3), "Success");
+        sh.reply(COMMIT, "Success");
+        sh.fail(&remove(1));
+        sh.fail(SERIALNO);
+        let got = batch(
+            &mut sh,
+            &[file(dir.path(), "a.apk"), file(dir.path(), "b.apk")],
+            &dir.path().join("scratch"),
+        );
+        assert_eq!(
+            outcomes(&got),
+            [&InstallOutcome::Done, &InstallOutcome::NotRun]
+        );
+        assert!(got.connection_lost);
+        assert_eq!(sessions(&sh), 1);
+    }
+
+    #[test]
+    fn a_drop_on_the_last_item_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sh = FakeShell::default();
+        sh.fail("pm install-create -r --user 0 -S 3");
+        sh.fail(SERIALNO);
+        let got = batch(
+            &mut sh,
+            &[file(dir.path(), "a.apk")],
+            &dir.path().join("scratch"),
+        );
+        assert!(matches!(outcomes(&got)[..], [InstallOutcome::Failed(_)]));
+        assert!(got.connection_lost);
+    }
+
+    #[test]
+    fn a_replacement_tablet_is_sent_no_install() {
+        let dir = tempfile::tempdir().unwrap();
+        let items = [file(dir.path(), "a.apk"), file(dir.path(), "b.apk")];
+        let scratch = dir.path().join("scratch");
+
+        // Swapped between two items.
+        let mut sh = FakeShell::default();
+        script(&mut sh, "-r ", "Success");
+        sh.reply(SERIALNO, "OTHER");
+        let got = batch(&mut sh, &items, &scratch);
+        assert_eq!(
+            outcomes(&got),
+            [&InstallOutcome::Done, &InstallOutcome::NotRun]
+        );
+        assert!(got.connection_lost);
+        assert_eq!(sh.log.last(), Some(&shell(SERIALNO)));
+        assert_eq!(sessions(&sh), 1);
+
+        // Swapped in the middle of one: not even its cleanup follows.
+        let mut sh = FakeShell::default();
+        sh.reply("pm install-create -r --user 0 -S 3", CREATED);
+        sh.fail_push(&remote(0));
+        sh.reply(SERIALNO, "OTHER");
+        let got = batch(&mut sh, &items, &scratch);
+        assert!(matches!(
+            outcomes(&got)[..],
+            [InstallOutcome::Failed(_), InstallOutcome::NotRun]
+        ));
+        assert!(got.connection_lost);
+        assert_eq!(sh.log.last(), Some(&shell(SERIALNO)));
+        assert_eq!(sh.log.len(), 3);
     }
 
     #[test]
@@ -939,6 +1149,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut sh = FakeShell::default();
         sh.fail("pm install-create -r -g --user 0 -S 3");
+        sh.fail(SERIALNO);
         let got = batch(
             &mut sh,
             &[
@@ -947,8 +1158,12 @@ mod tests {
             ],
             &dir.path().join("scratch"),
         );
-        assert!(matches!(&got[0].1, InstallOutcome::Failed(_)), "{got:?}");
-        assert_eq!(got[1], ("two".into(), InstallOutcome::NotRun));
-        assert_eq!(sh.log.len(), 1);
+        assert!(
+            matches!(&got.items[0].1, InstallOutcome::Failed(_)),
+            "{got:?}"
+        );
+        assert_eq!(got.items[1], ("two".into(), InstallOutcome::NotRun));
+        assert!(got.connection_lost);
+        assert_eq!(sh.log.len(), 2);
     }
 }

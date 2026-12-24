@@ -302,6 +302,7 @@
   "err_advanced_detect_arb_dedicated": "Kiểm tra chỉ số rollback dùng worker riêng; không được chạy luồng xử lý file.",
   "err_advanced_image_info_dedicated": "Kiểm tra image dùng luồng nhiều file riêng.",
   "err_apps_connection_lost": "Mất kết nối với máy. Các mục ghi chưa chạy đã bị bỏ qua.",
+  "err_apps_install_other_device": "Máy đang cắm đã thay đổi. Kiểm tra lại máy rồi cài lại.",
   "err_apps_scan_failed": "Không đọc được danh sách app: {error}",
   "err_arb_work_dir_failed": "Tạo thư mục làm việc ARB thất bại: {error}",
   "err_avb_signing_key_unknown": "{work} đã dừng: {image} được ký bằng khóa không xác định ({key}).",

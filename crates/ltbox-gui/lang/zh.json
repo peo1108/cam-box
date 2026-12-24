@@ -944,6 +944,7 @@
   "log_gki_stock_kver_missing": "原厂内核版本：（未找到“Linux version”标识，继续）",
   "log_gki_unpack_boot": "magiskboot 解包 boot.img",
   "log_gui_open_folder_failed": "打开文件夹失败：{error}",
+  "log_install_obb_skipped": "已跳过名称或文件夹不安全的 OBB 文件：{name}",
   "log_ksu_artifact_hash_skipped": "已跳过 KernelSU 构件“{artifact}”的 SHA-256 校验：GitHub 未提供可用的 SHA-256 值",
   "log_ksu_cpio_add": "cpio 添加 init + kernelsu.ko",
   "log_ksu_cpio_mv_init": "cpio mv init init.real",

@@ -30,7 +30,7 @@ for arch in amd64 arm64; do
     for format in deb rpm; do
         printf '%s\n' "${format}" > packaging-stage/cambox.install-source
         if [[ "${format}" == deb ]]; then
-            name="ltbox_1.2.3_${arch}.deb"
+            name="cambox_1.2.3_${arch}.deb"
         else
             name="cambox-1.2.3-1.${rpm_arch}.rpm"
         fi

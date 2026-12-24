@@ -835,6 +835,7 @@ fn sidebar_sections_follow_the_workflow() {
             Some("nav_section_root"),
             &[View::Root, View::Unroot, View::KonaBess],
         ),
+        (Some("nav_section_device"), &[View::Apps]),
         (
             Some("nav_section_tools"),
             &[View::Reboot, View::Advanced, View::Settings, View::About],
@@ -850,6 +851,7 @@ fn sidebar_sections_follow_the_workflow() {
         | View::Root
         | View::Unroot
         | View::KonaBess
+        | View::Apps
         | View::Reboot
         | View::Advanced
         | View::Settings
@@ -860,6 +862,7 @@ fn sidebar_sections_follow_the_workflow() {
             View::Root,
             View::Unroot,
             View::KonaBess,
+            View::Apps,
             View::Reboot,
             View::Advanced,
             View::Settings,

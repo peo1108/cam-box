@@ -3,6 +3,7 @@
 mod abl_analysis;
 mod about;
 mod advanced;
+mod apps;
 mod chrome;
 pub(crate) mod components;
 mod dashboard;

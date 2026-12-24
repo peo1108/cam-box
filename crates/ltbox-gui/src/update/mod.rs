@@ -12,6 +12,7 @@ mod poll_gate_tests;
 
 mod advanced;
 mod app_update;
+mod apps;
 mod device_poll_gate;
 mod flash;
 mod konabess;
@@ -232,6 +233,7 @@ impl App {
     fn forget_previous_device_state(&mut self) {
         // Dialogs that act on "the device" were opened for the previous one.
         self.reboot_confirm_target = None;
+        self.apps.forget_device();
         self.flash_serial_prompt = None;
         self.confirm_edit_field = None;
         // Pre-execution scans and probes read the previous device.
@@ -1089,6 +1091,7 @@ impl App {
             Message::FlashPhys(m) => return self.update_flash_phys(m),
             // Simple Firmware Flash: stock-equivalent, no checks.
             Message::SimpleFlash(m) => return self.update_simple_flash(m),
+            Message::Apps(m) => return self.update_apps(m),
             Message::Reboot(m) => {
                 match &m {
                     RebootMsg::RebootTo(target) => {

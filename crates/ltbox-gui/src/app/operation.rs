@@ -142,7 +142,7 @@ impl App {
             View::Unroot => self.unroot.is_in_exec(),
             View::KonaBess => self.konabess.is_in_exec(),
             View::Advanced => self.advanced_inline_exec_surface_active(),
-            View::Dashboard | View::Reboot | View::Settings | View::About => false,
+            View::Dashboard | View::Apps | View::Reboot | View::Settings | View::About => false,
         }
     }
 
@@ -163,6 +163,7 @@ impl App {
         self.country_popup_open
             || self.konabess.target_popup_open
             || self.reboot_confirm_target.is_some()
+            || self.apps.confirm.is_some()
             || self.sysupdate.rescue_region_popup_open
             || self.root.run_id_popup_open
             || self.root.kernel_version_popup_open

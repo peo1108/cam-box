@@ -141,6 +141,7 @@ pub(crate) struct App {
     /// Region-convert target picker overlay (PRC or ROW), opened by
     /// `AdvWizOpenRegionTarget`.
     pub(crate) region_target_popup_open: bool,
+    pub(crate) apps: AppsState,
     /// Staging slot for the Reboot confirm popup.
     pub(crate) reboot_confirm_target: Option<RebootTarget>,
     /// True while the current tracked Reboot operation is waiting for EDL.
@@ -395,6 +396,11 @@ impl Default for App {
             country_popup_draft: CountryAction::Unset,
             adv_needs_country: false,
             region_target_popup_open: false,
+            apps: AppsState::new(
+                persisted.device_tools.apps_hide_system,
+                persisted.device_tools.apps_bloat_only,
+                persisted.device_tools.apps_keep_data,
+            ),
             reboot_confirm_target: None,
             reboot_wait_transition: false,
             reboot_wait_dialog_open: false,
@@ -699,6 +705,7 @@ impl App {
             remembered_edl_loaders: self.remembered_edl_loaders.clone(),
             qcom_driver_mode: self.qcom_driver_mode.code().to_string(),
             window_size: Some(self.window_restore_size),
+            device_tools: self.device_tools_settings(),
             qcom_driver_update_dismissed: self.qcom_driver_update_dismissed,
             dual_usb_advisory_dismissed_models: self.dual_usb_advisory_dismissed.clone(),
         });

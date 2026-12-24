@@ -101,6 +101,9 @@ impl App {
         if self.manual_rollback_editor.is_some() {
             layers.push(self.manual_rollback_popup_view());
         }
+        if let Some(confirm) = &self.apps.confirm {
+            layers.push(self.apps_confirm_popup(confirm));
+        }
         if let Some(t) = self.reboot_confirm_target {
             layers.push(self.reboot_confirm_popup(t));
         }
@@ -623,6 +626,11 @@ impl App {
         // Settings uses the same full-width top app bar pattern as Advanced.
         if self.current_view == View::Settings {
             return self.view_settings();
+        }
+
+        // The package list scrolls inside the page.
+        if self.current_view == View::Apps {
+            return self.view_apps();
         }
 
         // Reboot cards need Fill height; scrollable would force Shrink

@@ -363,6 +363,19 @@ impl Message {
                 | DeviceChoiceMsg::Confirm
                 | DeviceChoiceMsg::Cancel,
             ) => UpdatePolicy::Allow,
+            Self::Apps(AppsMsg::Scanned(..) | AppsMsg::Applied(..)) => UpdatePolicy::Completion,
+            Self::Apps(
+                AppsMsg::Tab(..)
+                | AppsMsg::Scan
+                | AppsMsg::Toggle(..)
+                | AppsMsg::Search(..)
+                | AppsMsg::BloatOnly(..)
+                | AppsMsg::HideSystem(..)
+                | AppsMsg::KeepData(..)
+                | AppsMsg::Request(..)
+                | AppsMsg::Dismiss
+                | AppsMsg::Confirm,
+            ) => UpdatePolicy::Block,
             Self::Reboot(RebootMsg::RebootDone) => UpdatePolicy::Completion,
             Self::Reboot(
                 RebootMsg::RebootRequest(..)

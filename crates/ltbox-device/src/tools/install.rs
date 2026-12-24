@@ -223,10 +223,22 @@ pub fn install(
     set: &ApkSet,
     flags: InstallFlags,
 ) -> Result<(), InstallError> {
+    install_as(sh, set, flags, None)
+}
+
+/// [`install`], refused by the tablet at commit unless the APKs are those of
+/// the `expected` package, when one is given.
+pub fn install_as(
+    sh: &mut dyn DeviceShell,
+    set: &ApkSet,
+    flags: InstallFlags,
+    expected: Option<&str>,
+) -> Result<(), InstallError> {
     if set.apks.is_empty() {
         return Err(InstallError::BadPackage("no APK to install".into()));
     }
-    if let Some((package, _)) = set.obbs.iter().find(|(p, _)| !is_package_name(p)) {
+    let named = set.obbs.iter().map(|(package, _)| package.as_str());
+    if let Some(package) = named.chain(expected).find(|p| !is_package_name(p)) {
         return Err(InstallError::BadPackage(format!(
             "invalid package name: {package}"
         )));
@@ -246,8 +258,11 @@ pub fn install(
     .iter()
     .filter_map(|&(on, option)| on.then_some(option))
     .collect();
+    let only = expected.map_or_else(String::new, |package| format!("--pkg {package} "));
     let total: u64 = sizes.iter().sum();
-    let created = sh.shell(&format!("pm install-create {options}--user 0 -S {total}"))?;
+    let created = sh.shell(&format!(
+        "pm install-create {options}{only}--user 0 -S {total}"
+    ))?;
     let Some(session) = session_id(&created) else {
         return Err(InstallError::Rejected(created));
     };
@@ -1109,6 +1124,42 @@ mod tests {
         assert!(sh.shell("a").is_err());
         let why = sh.shell("b").unwrap_err().to_string();
         assert_eq!(why, "err_tools_tablet_gone");
+    }
+
+    #[test]
+    fn the_package_is_named_to_the_tablet_only_when_one_is_expected() {
+        let dir = tempfile::tempdir().unwrap();
+        for (expected, options) in [
+            (Some("com.android.vending"), "-r --pkg com.android.vending "),
+            (None, "-r "),
+        ] {
+            let mut sh = FakeShell::default();
+            sh.reply(&format!("pm install-create {options}--user 0 -S 3"), "no");
+            let got = install_as(
+                &mut sh,
+                &ApkSet {
+                    apks: match file(dir.path(), "a.apk") {
+                        InstallItem::File(path) => vec![path],
+                        InstallItem::Kit(app) => app.apks,
+                    },
+                    obbs: Vec::new(),
+                },
+                InstallFlags {
+                    replace: true,
+                    ..InstallFlags::default()
+                },
+                expected,
+            );
+            assert!(got.is_err());
+        }
+        let mut sh = FakeShell::default();
+        let set = ApkSet {
+            apks: vec![dir.path().join("a.apk")],
+            obbs: Vec::new(),
+        };
+        let got = install_as(&mut sh, &set, InstallFlags::default(), Some("a; reboot"));
+        assert!(got.is_err());
+        assert!(sh.log.is_empty());
     }
 
     #[test]

@@ -9,7 +9,7 @@ use ltbox_core::i18n::tr;
 use ltbox_core::live_tr;
 
 use crate::adb::AdbError;
-use crate::tools::install::{ApkSet, InstallError, InstallFlags, install};
+use crate::tools::install::{ApkSet, InstallError, InstallFlags, install_as};
 use crate::tools::packages::{
     PackageAction, PackageEntry, PackageOutcome, PackageState, apply_checked, scan,
 };
@@ -81,12 +81,13 @@ pub(crate) fn failed(key: &str, detail: &str) -> StepOutcome {
 pub(crate) fn install_replacing(
     sh: &mut dyn DeviceShell,
     set: &ApkSet,
+    expected: Option<&str>,
 ) -> Result<Result<(), String>, Broken> {
     let flags = InstallFlags {
         replace: true,
         ..InstallFlags::default()
     };
-    match install(sh, set, flags) {
+    match install_as(sh, set, flags, expected) {
         Ok(()) => Ok(Ok(())),
         Err(InstallError::Connection(e)) => Err(e.into()),
         Err(e) => Ok(Err(e.to_string())),
@@ -319,7 +320,7 @@ const LABAN: &str = "com.vng.inputmethod.labankey";
 fn laban(sh: &mut dyn DeviceShell, kit: Option<&ApkSet>) -> StepResult {
     let mut installed = has_package(sh, LABAN)?;
     if !installed && let Some(kit) = kit {
-        if let Err(why) = install_replacing(sh, kit)? {
+        if let Err(why) = install_replacing(sh, kit, None)? {
             return Ok(failed("setup_laban_install", &why));
         }
         installed = has_package(sh, LABAN)?;

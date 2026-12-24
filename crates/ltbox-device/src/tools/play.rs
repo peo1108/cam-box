@@ -166,7 +166,12 @@ fn install_file(sh: &mut dyn DeviceShell, file: &Path) -> Result<Result<(), Stri
         Err(e) => return Ok(Err(e.to_string())),
     };
     match open_package(file, scratch.path()) {
-        Ok(set) => install_replacing(sh, &set),
+        Ok(mut set) => {
+            // Play needs no OBB, and a download must not choose what else is
+            // written to the tablet.
+            set.obbs.clear();
+            install_replacing(sh, &set, Some(PLAY))
+        }
         Err(e) => Ok(Err(e.to_string())),
     }
 }
@@ -196,7 +201,8 @@ pub(crate) fn play(
         };
         let installed = install_file(sh, &file)?;
         if let Err(why) = installed {
-            // Android only accepts Google's signature here; drop the file so
+            // The tablet refuses another package (`--pkg`); the signature is
+            // only checked against a Play already installed. Drop the file so
             // the next try downloads again.
             let _ = fs::remove_file(&file);
             return Ok(failed("setup_play_install", &why));

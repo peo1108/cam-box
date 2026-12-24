@@ -650,9 +650,18 @@ fn play_plan(downloads: &Path) -> SetupPlan {
 
 /// The session for the fetcher's one-byte APK, up to `commit`.
 fn install_replies(sh: &mut FakeShell, commit: &str) {
+    session_replies(sh, "-r ", commit);
+}
+
+/// The same for the Play step, which names the package it expects.
+fn play_replies(sh: &mut FakeShell, commit: &str) {
+    session_replies(sh, "-r --pkg com.android.vending ", commit);
+}
+
+fn session_replies(sh: &mut FakeShell, options: &str, commit: &str) {
     let remote = format!("/data/local/tmp/cambox-{}-0.apk", std::process::id());
     sh.reply(
-        "pm install-create -r --user 0 -S 1",
+        &format!("pm install-create {options}--user 0 -S 1"),
         "Success: created install session [7]",
     );
     sh.reply(
@@ -682,10 +691,48 @@ fn a_stub_play_is_replaced_by_a_download() {
     let mut sh = FakeShell::default();
     enabled_replies(&mut sh);
     sh.reply(PLAY_PATH, STUB);
-    install_replies(&mut sh, "Success");
+    play_replies(&mut sh, "Success");
     sh.reply(PLAY_PATH, REAL);
     opened_replies(&mut sh);
     assert_eq!(one(&mut sh, &play_plan(dir.path())), done("48.1"));
+}
+
+/// A bundle with an OBB beside its APK.
+struct BundleFetcher;
+
+impl ApkFetcher for BundleFetcher {
+    fn fetch(&self, package: &str, dir: &Path) -> Result<PathBuf, String> {
+        let path = dir.join(format!("{package}.xapk"));
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        let obb = format!("Android/obb/{package}/main.1.{package}.obb");
+        for name in ["base.apk", obb.as_str()] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut zip, b"x").unwrap();
+        }
+        zip.finish().unwrap();
+        Ok(path)
+    }
+}
+
+#[test]
+fn the_play_step_sends_no_obb() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut sh = FakeShell::default();
+    enabled_replies(&mut sh);
+    sh.reply(PLAY_PATH, STUB);
+    play_replies(&mut sh, "Success");
+    sh.reply(PLAY_PATH, REAL);
+    opened_replies(&mut sh);
+    // An OBB push would ask for its folder first, which has no reply here.
+    let got = report_with(&mut sh, &play_plan(dir.path()), &BundleFetcher);
+    assert_eq!(got.steps[0].1, done("48.1"));
+    let pushed = sh
+        .log
+        .iter()
+        .filter(|event| matches!(event, Event::Push(..)))
+        .count();
+    assert_eq!(pushed, 1, "only the APK");
 }
 
 #[test]
@@ -694,7 +741,7 @@ fn a_rejected_play_is_deleted_and_the_device_text_kept() {
     let mut sh = FakeShell::default();
     enabled_replies(&mut sh);
     sh.reply(PLAY_PATH, STUB);
-    install_replies(&mut sh, "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]");
+    play_replies(&mut sh, "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]");
     let outcome = one(&mut sh, &play_plan(dir.path()));
     assert_failed_with(&outcome, "INSTALL_FAILED_UPDATE_INCOMPATIBLE");
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
@@ -706,7 +753,7 @@ fn a_play_still_outside_data_app_is_a_failure() {
     let mut sh = FakeShell::default();
     enabled_replies(&mut sh);
     sh.reply(PLAY_PATH, STUB);
-    install_replies(&mut sh, "Success");
+    play_replies(&mut sh, "Success");
     sh.reply(PLAY_PATH, STUB);
     sh.reply(PLAY_PATH, STUB);
     assert_failed_with(&one(&mut sh, &play_plan(dir.path())), "priv-app");

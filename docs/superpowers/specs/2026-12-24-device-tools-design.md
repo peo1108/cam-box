@@ -50,7 +50,7 @@ Ba trang mới cần ADB trong hệ thống. Chưa có ADB thì trang vẫn mở
 - **Gỡ app rác:** cùng danh sách và cách gỡ với trang Ứng dụng, giữ dữ liệu (`-k`).
 - **Giờ:** `Asia/Ho_Chi_Minh`, tắt tự nhận múi giờ.
 - **Tần số quét:** 165/144/120/90/60, chỉ hiện mức máy báo là hỗ trợ; không đọc được thì hiện đủ. Ghi cả `peak_refresh_rate` và `key_all_rates` (thiếu cái sau ZUI kẹt ở 120 Hz). Thứ tự: `key_all_rates`, `min_refresh_rate`, đợi 1 giây, rồi mới `peak_refresh_rate`, vì app `com.zui.pp` của ZUI đặt lại peak về mức cao nhất khi `key_all_rates` đổi; đọc lại, sai thì ghi peak thêm một lần.
-- **CH Play:** bật các gói Google có sẵn trong ROM, tải bản thật cài đè lên bản stub. Android chỉ nhận khi đúng chữ ký Google. Sau đó mở mục Ứng dụng trên máy và nhắc bật "Google Basic Services".
+- **CH Play:** bật các gói Google có sẵn trong ROM, tải bản thật cài đè lên bản stub. Lệnh cài nêu rõ tên gói (`--pkg com.android.vending`) nên máy từ chối gói khác, và không chép OBB đi kèm. Chữ ký Google chỉ được Android đối chiếu khi máy đã có sẵn CH Play (kể cả bản stub). Sau đó mở mục Ứng dụng trên máy và nhắc bật "Google Basic Services".
 - **Laban Key:** cài từ bộ app nếu có thư mục `labankey`; không có thì mở trang CH Play và chờ tối đa 5 phút. Cài xong đặt làm bàn phím mặc định.
 - **Ngôn ngữ:** `vi-VNzhzhzh` (mặc định), `vi-VN`, `en-US`, `zh-CN`, hoặc mã tự nhập khớp `^[A-Za-z0-9_,-]+$`. Tùy chọn ghi thêm `persist.sys.locale` (cần root), mặc định tắt. Chờ 3 giây rồi `svc power reboot`; `adb reboot` làm mất giá trị vừa ghi.
 

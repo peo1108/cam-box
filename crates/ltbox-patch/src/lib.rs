@@ -20,4 +20,5 @@ pub mod region;
 pub mod rollback;
 pub mod root_pipeline;
 pub mod skroot;
+pub mod super_metadata;
 pub(crate) mod zip_util;

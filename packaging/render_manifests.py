@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render Scoop and Homebrew sources from published release sidecars."""
+"""Render the Scoop source from published release sidecars."""
 
 from __future__ import annotations
 
@@ -51,7 +51,6 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--tag", required=True)
     parser.add_argument("--win-x86-64-sidecar", required=True, type=Path)
     parser.add_argument("--win-arm64-sidecar", required=True, type=Path)
-    parser.add_argument("--macos-universal-sidecar", type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args(argv)
 
@@ -63,7 +62,6 @@ def main(argv: list[str] | None = None) -> None:
     names = {
         "win_x86_64": f"CamBox-win_x86_64-{args.tag}.zip",
         "win_arm64": f"CamBox-win_arm64-{args.tag}.zip",
-        "macos_universal": f"CamBox-macos_universal-{args.tag}.tar.gz",
     }
     replacements = {
         "VERSION": version,
@@ -74,23 +72,12 @@ def main(argv: list[str] | None = None) -> None:
             args.win_arm64_sidecar, names["win_arm64"]
         ),
     }
-    if args.macos_universal_sidecar is not None:
-        replacements["MACOS_UNIVERSAL_SHA256"] = sidecar_sha256(
-            args.macos_universal_sidecar, names["macos_universal"]
-        )
 
     root = Path(__file__).resolve().parent
     scoop_output = args.output_dir / "scoop" / "cambox.json"
     render(root / "scoop" / "cambox.json.tmpl", scoop_output, replacements)
     # Parse the rendered JSON here so malformed Scoop sources never reach a bucket.
     json.loads(scoop_output.read_text(encoding="utf-8"))
-
-    if args.macos_universal_sidecar is not None:
-        render(
-            root / "homebrew" / "Casks" / "cambox.rb.tmpl",
-            args.output_dir / "homebrew" / "Casks" / "cambox.rb",
-            replacements,
-        )
 
 
 if __name__ == "__main__":

@@ -5,8 +5,7 @@ The workflow reads the release's committed `.sha256` sidecars, renders the
 Scoop manifest, builds `.deb` and `.rpm` files from the
 already-built Linux release binaries with nFPM, attaches the Linux packages to
 that release, and replaces the hosted APT and YUM repositories with the current
-release. When a macOS Universal archive is attached, the workflow also
-requires its checksum and renders the Homebrew cask.
+release.
 
 The tag must be `vX.Y.Z` and match the workspace version. CI creates a draft
 with the prerelease flag disabled. Publish the draft after reviewing its assets.
@@ -18,7 +17,6 @@ The external repositories are deliberately not created by automation. Create
 and initialize these repositories with a `main` branch when they are ready:
 
 - `peo1108/scoop-bucket` receives `bucket/cambox.json`.
-- `peo1108/homebrew-tap` receives `Casks/cambox.rb`.
 - `peo1108/cam-box-repo` receives the APT/YUM tree and is served by GitHub Pages
   from the root of its `main` branch.
 
@@ -26,8 +24,6 @@ Configure these Cam Box repository Actions secrets:
 
 - `SCOOP_BUCKET_TOKEN`: a fine-grained GitHub personal access token with
   **Contents: Read and write** access to `peo1108/scoop-bucket`.
-- `HOMEBREW_TAP_TOKEN`: a fine-grained GitHub personal access token with
-  **Contents: Read and write** access to `peo1108/homebrew-tap`.
 - `REPO_GITHUB_TOKEN`: a fine-grained GitHub personal access token with
   **Contents: Read and write** access to `peo1108/cam-box-repo`. Its access must
   permit the workflow's intentional force-push to the default branch.

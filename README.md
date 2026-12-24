@@ -1,6 +1,6 @@
 # Cam Box
 
-Công cụ desktop để flash và chỉnh sửa firmware cho máy tính bảng Lenovo, tích hợp sẵn [Cam Kernel SU](https://github.com/peo1108/Cam-Kernel-SU). Viết bằng Rust, chạy trên Windows, Linux và macOS.
+Công cụ desktop để flash và chỉnh sửa firmware cho máy tính bảng Lenovo, tích hợp sẵn [Cam Kernel SU](https://github.com/peo1108/Cam-Kernel-SU). Viết bằng Rust, chạy trên Windows và Linux.
 
 [![Build](https://img.shields.io/github/actions/workflow/status/peo1108/cam-box/rust-ci.yml?branch=main&label=build)](https://github.com/peo1108/cam-box/actions/workflows/rust-ci.yml)
 [![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
@@ -55,14 +55,14 @@ Danh sách đầy đủ: [docs/FORK.md](docs/FORK.md). Cách kéo cập nhật t
 Ba trang cuối cần máy đang chạy Android, đã bật gỡ lỗi USB và cho phép máy tính này.
 
 - **Chiếu màn hình:** lần đầu dùng, Cam Box tải scrcpy 4.0 từ GitHub nên cần có mạng. Trong lúc chiếu, các chức năng khác cần đến máy (flash, root, cài/gỡ app, thiết lập, khởi động lại) tạm khóa cho đến khi bạn đóng phiên chiếu.
-- **Bộ app hay dùng:** tạo trong thư mục `apps` mỗi app một thư mục con rồi chép các file `.apk` của app vào (bộ này không nhận `.xapk`, `.apks`, `.apkm`). Nút **Mở thư mục** ở tab Cài mở đúng chỗ; trên Windows là `%LOCALAPPDATA%\cambox\apps`, Linux là `~/.local/share/cambox/apps`, macOS là `~/Library/Application Support/cambox/apps`.
+- **Bộ app hay dùng:** tạo trong thư mục `apps` mỗi app một thư mục con rồi chép các file `.apk` của app vào (bộ này không nhận `.xapk`, `.apks`, `.apkm`). Nút **Mở thư mục** ở tab Cài mở đúng chỗ; trên Windows là `%LOCALAPPDATA%\cambox\apps` và Linux là `~/.local/share/cambox/apps`.
 - Bộ app hay dùng luôn cài đè và được cấp mọi quyền. Thư mục có chữ `chrome` trong tên: cài xong Chrome thành trình duyệt mặc định. Thư mục tên `labankey` được bước Laban Key dùng; không có thì bạn bấm cài trên máy qua CH Play.
 - Bước CH Play cần ROM có sẵn các gói Google. Nếu máy chỉ có bản CH Play rút gọn, Cam Box tải bản đầy đủ từ APKPure. Xong bước này, bật "Google Basic Services" trên máy.
 - Bước Ngôn ngữ khởi động lại máy.
 
 ## Build từ mã nguồn
 
-Cần [Rust](https://rustup.rs/) và bộ công cụ C++: Visual Studio C++ Build Tools cùng Windows SDK trên Windows, Xcode Command Line Tools trên macOS, hoặc các thư viện liệt kê trong [workflow CI](.github/workflows/rust-ci.yml) trên Linux. Trên Windows phải dùng toolchain MSVC.
+Cần [Rust](https://rustup.rs/) và bộ công cụ C++: Visual Studio C++ Build Tools cùng Windows SDK trên Windows, hoặc các thư viện liệt kê trong [workflow CI](.github/workflows/rust-ci.yml) trên Linux. Trên Windows phải dùng toolchain MSVC.
 
 ```sh
 git clone https://github.com/peo1108/cam-box.git

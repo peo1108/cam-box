@@ -30,8 +30,7 @@ def compare(tag: str, destination: Path) -> None:
     if destination.suffix == ".json":
         current = json.loads(text)["version"]
     else:
-        pattern = r'^\s*version\s+"([^"]+)"' if destination.suffix == ".rb" else r"^Version: (\S+)"
-        match = re.search(pattern, text, re.MULTILINE)
+        match = re.search(r"^Version: (\S+)", text, re.MULTILINE)
         if match is None:
             raise ValueError(f"Cannot determine published version in {destination}")
         current = match.group(1)

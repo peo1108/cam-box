@@ -28,7 +28,6 @@ class PackagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             for name, content in [
                 ("cambox.json", '{"version":"3.10.0"}'),
-                ("cambox.rb", '  version "3.10.0"\n'),
                 ("Release", "Version: 3.10.0\n"),
             ]:
                 path = Path(directory) / name
@@ -42,7 +41,7 @@ class PackagingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare("v3.11.0", path)
 
-    def test_homebrew_requires_a_valid_mac_sidecar_but_scoop_does_not(self):
+    def test_windows_sidecars_render_the_scoop_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             args = ["--tag", "v1.1.0", "--output-dir", directory]
@@ -52,16 +51,6 @@ class PackagingTests(unittest.TestCase):
                 args.extend([f"--win-{arch.replace('_', '-')}-sidecar", str(path)])
             render_manifests(args)
             self.assertTrue((root / "scoop/cambox.json").is_file())
-            cask = root / "homebrew/Casks/cambox.rb"
-            self.assertFalse(cask.exists())
-            mac = root / "mac.sha256"
-            args.extend(["--macos-universal-sidecar", str(mac)])
-            mac.write_text("invalid")
-            with self.assertRaises(ValueError):
-                render_manifests(args)
-            mac.write_text("b" * 64 + "  CamBox-macos_universal-v1.1.0.tar.gz\n")
-            render_manifests(args)
-            self.assertIn("b" * 64, cask.read_text(encoding="utf-8"))
 
     def test_sidecars_and_templates(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -75,8 +64,8 @@ class PackagingTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     sidecar_sha256(sidecar, "expected.zip")
             replacements = {"VERSION": "3.2.8", "WIN_X86_64_SHA256": "a" * 64,
-                            "WIN_ARM64_SHA256": "b" * 64, "MACOS_UNIVERSAL_SHA256": "c" * 64}
-            for source in ["scoop/cambox.json.tmpl", "homebrew/Casks/cambox.rb.tmpl"]:
+                            "WIN_ARM64_SHA256": "b" * 64}
+            for source in ["scoop/cambox.json.tmpl"]:
                 output = root / Path(source).stem
                 render(Path(__file__).parent / source, output, replacements)
                 if output.suffix == ".json":

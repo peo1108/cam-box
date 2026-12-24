@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       publish_manifests:
-        description: Also push the rendered manifests to the bucket and tap
+        description: Also push the rendered manifest to the bucket
         required: false
         default: false
         type: boolean
@@ -338,7 +338,7 @@ jobs:
           publish_repository
 
   publish-manifests:
-    name: Publish Scoop and Homebrew manifests
+    name: Publish Scoop manifest
     needs: package-linux
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -365,34 +365,17 @@ jobs:
               --dir release-sidecars \
               --pattern "${asset}"
           done
-          mac="CamBox-macos_universal-${TAG}.tar.gz"
-          assets="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name')"
-          if grep -Fxq "${mac}" <<< "${assets}"; then
-            gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" \
-              --dir release-sidecars --pattern "${mac}.sha256"
-          else
-            echo "::notice::No macOS archive for ${TAG}. Skipping Homebrew."
-          fi
 
       - name: Render and validate manifests from sidecars
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -euo pipefail
-          mac="release-sidecars/CamBox-macos_universal-${TAG}.tar.gz.sha256"
-          mac_args=()
-          if [[ -f "${mac}" ]]; then
-            mac_args=(--macos-universal-sidecar "${mac}")
-          fi
           python3 packaging/render_manifests.py \
             --tag "${TAG}" \
             --win-x86-64-sidecar "release-sidecars/CamBox-win_x86_64-${TAG}.zip.sha256" \
             --win-arm64-sidecar "release-sidecars/CamBox-win_arm64-${TAG}.zip.sha256" \
-            "${mac_args[@]}" \
             --output-dir rendered
-          if [[ -f "${mac}" ]]; then
-            ruby -c rendered/homebrew/Casks/cambox.rb
-          fi
 
       - uses: actions/upload-artifact@v7
         with:
@@ -405,7 +388,6 @@ jobs:
         if: github.event_name == 'release' || inputs.publish_manifests
         env:
           SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -euo pipefail
@@ -466,12 +448,3 @@ jobs:
             peo1108/scoop-bucket \
             rendered/scoop/cambox.json \
             bucket/cambox.json
-
-          if [[ -f rendered/homebrew/Casks/cambox.rb ]]; then
-            publish_file \
-              "${HOMEBREW_TAP_TOKEN}" \
-              HOMEBREW_TAP_TOKEN \
-              peo1108/homebrew-tap \
-              rendered/homebrew/Casks/cambox.rb \
-              Casks/cambox.rb
-          fi

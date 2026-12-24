@@ -50,9 +50,9 @@ Danh sách này lấy từ merge thử với các bản LTBox cũ (v3.3.5 đến
 | `Cargo.toml` | Giữ `version` của Cam Box, còn lại lấy của LTBox. |
 | `Cargo.lock` | Lấy bản của LTBox: `git checkout --theirs Cargo.lock`, rồi `cargo update --workspace`. |
 | `README.md` | Giữ của Cam Box: `git checkout --ours README.md`. Thêm máy hoặc tính năng mới bằng tay. |
-| `READMEs/*`, `misc/macos/AppIcon.icon`, `misc/macos/render-icon.sh` | Cam Box đã xóa: `git rm` lại. |
+| `READMEs/*`, `misc/macos/*`, `packaging/homebrew/*` | Cam Box đã xóa: `git rm` lại. |
 | `crates/ltbox-gui/lang/*.json` | Giữ cả hai phía, xếp khóa theo ABC. Chuỗi mới có chữ LTBox thì đổi thành Cam Box, trừ `about_description`. |
-| `.github/workflows/*`, `packaging/` | Lấy logic của LTBox, giữ tên `cambox` / `CamBox` / `io.github.peo1108.CamBox`. |
+| `.github/workflows/*`, `packaging/` | Lấy logic của LTBox, giữ tên `cambox` / `CamBox` / `io.github.peo1108.CamBox`, bỏ các phần macOS và Homebrew. |
 | `app_paths.rs`, `downloader.rs`, `install_source.rs`, `driver/linux.rs`, `self_update.rs` | Lấy logic mới, giữ tên và thư mục `cambox`. |
 | `crates/ltbox-gui/src/main.rs` | Giữ `UPDATE_REPO = "peo1108/cam-box"`. Sai chỗ này thì app tự cập nhật thành LTBox. |
 | `root_pipeline/{mod,ksu,apk}.rs`, `ksu.rs`, `update/root.rs`, `view/root.rs`, `workers/root.rs` | Giữ cả hai phía, rồi đối chiếu mục 4. |

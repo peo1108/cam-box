@@ -17,7 +17,8 @@
 | Tự điền loader EDL: loader từng model nằm trong `loaders/<MODEL>/`, được nhúng vào file chạy và bung ra thư mục dữ liệu khi mở app | `crates/ltbox-gui/{loaders,build.rs}`, `crates/ltbox-gui/src/loader.rs`, `src/app/loader.rs` |
 | Trang Thiết lập máy mới, Ứng dụng, Màn hình | bảng [Công cụ thiết bị](#công-cụ-thiết-bị) |
 | Menu bên trái chia nhóm, khai báo trong `NAV_SECTIONS` (thay `NAV_MAIN` và `NAV_TOOLS`) | `crates/ltbox-gui/src/{navigation.rs,view/chrome.rs}` |
-| Bỏ README tiếng Hàn/Trung, icon động macOS 26 | `READMEs/`, `misc/macos/AppIcon.icon` |
+| Bỏ README tiếng Hàn/Trung | `READMEs/` |
+| Không phát hành cho macOS: bỏ phần build, đóng gói và Homebrew, giữ nguyên code macOS của LTBox để dễ merge | `misc/macos/`, `packaging/homebrew/`, `.github/workflows/` |
 
 ## Công cụ thiết bị
 
@@ -75,7 +76,7 @@ Giới hạn:
 |---|---|
 | Tên hiển thị | `Cam Box` |
 | File chạy, gói, thư mục dữ liệu và cài đặt | `cambox` |
-| File phát hành, bundle macOS | `CamBox-<nền tảng>-v<phiên bản>`, `CamBox.app` |
+| File phát hành | `CamBox-<nền tảng>-v<phiên bản>` |
 | ID ứng dụng | `io.github.peo1108.CamBox` |
 | Repo cập nhật (`UPDATE_REPO`) | `peo1108/cam-box` |
 
@@ -92,6 +93,4 @@ Xem [UPSTREAM.md](UPSTREAM.md).
    - LTBox từng dùng các tag `v1.4` đến `v1.7.2`, và bản clone cũ có thể còn giữ chúng. Trước khi tạo tag, chạy `git tag -l v<phiên bản>`; nếu có thì đó là tag của LTBox, xóa ở máy bằng `git tag -d v<phiên bản>`.
 3. Kiểm tra rồi bấm Publish. Từ lúc đó app tự cập nhật mới thấy bản mới.
 
-Nếu cần macOS, chạy thủ công **Actions → Rust CI → Run workflow** trên tag đó. Khi kiểm thử đạt, đính kèm file `.tar.gz` Universal và `.sha256` từ artifact macOS vào bản nháp trước khi Publish. Homebrew chỉ chạy khi bản phát hành có gói macOS.
-
-Scoop, Homebrew, APT và YUM chưa bật: workflow tự bỏ qua khi chưa có secret (xem `packaging/README.md`).
+Scoop, APT và YUM chưa bật: workflow tự bỏ qua khi chưa có secret (xem `packaging/README.md`).

@@ -65,8 +65,10 @@ Xem [UPSTREAM.md](UPSTREAM.md).
 ## Phát hành
 
 1. Tăng `version` trong `Cargo.toml`, chạy `cargo update --workspace`, commit lên `main`.
-2. Đẩy tag `v<phiên bản>` trùng với `Cargo.toml`. CI build và tạo bản nháp.
+2. Đẩy tag `v<phiên bản>` trùng với `Cargo.toml`. CI tạo bản nháp cho Windows và Linux (x86_64 và ARM64).
    - LTBox từng dùng các tag `v1.4` đến `v1.7.2`, và bản clone cũ có thể còn giữ chúng. Trước khi tạo tag, chạy `git tag -l v<phiên bản>`; nếu có thì đó là tag của LTBox, xóa ở máy bằng `git tag -d v<phiên bản>`.
 3. Kiểm tra rồi bấm Publish. Từ lúc đó app tự cập nhật mới thấy bản mới.
+
+Nếu cần macOS, chạy thủ công **Actions → Rust CI → Run workflow** trên tag đó. Khi kiểm thử đạt, đính kèm file `.tar.gz` Universal và `.sha256` từ artifact macOS vào bản nháp trước khi Publish. Homebrew chỉ chạy khi bản phát hành có gói macOS.
 
 Scoop, Homebrew, APT và YUM chưa bật: workflow tự bỏ qua khi chưa có secret (xem `packaging/README.md`).

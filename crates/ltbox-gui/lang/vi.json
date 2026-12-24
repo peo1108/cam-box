@@ -992,6 +992,8 @@
   "nav_konabess_sidebar": "Tinh chỉnh GPU",
   "nav_reboot": "Khởi động lại",
   "nav_root": "Root thiết bị",
+  "nav_section_firmware": "FIRMWARE",
+  "nav_section_root": "ROOT",
   "nav_section_tools": "CÔNG CỤ",
   "nav_settings": "Cài đặt",
   "nav_sysupdate": "Cập nhật hệ thống",

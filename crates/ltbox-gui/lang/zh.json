@@ -992,6 +992,8 @@
   "nav_konabess_sidebar": "GPU 调校",
   "nav_reboot": "重启",
   "nav_root": "获取 Root",
+  "nav_section_firmware": "固件",
+  "nav_section_root": "Root",
   "nav_section_tools": "工具",
   "nav_settings": "设置",
   "nav_sysupdate": "系统更新",

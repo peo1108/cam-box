@@ -527,36 +527,21 @@ impl App {
             .padding(list_padding)
             // Keep compact items anchored while the panel shrinks on exit.
             .align_x(iced::Alignment::Start);
-        for &v in NAV_MAIN {
-            col = col.push(nav_btn(
-                v,
-                self.t(v.sidebar_label_key()),
-                self.current_view == v,
-                self.is_nav_enabled(v),
-                label_alpha,
-                collapsed,
-            ));
+        for section in NAV_SECTIONS {
+            if let Some(title_key) = section.title_key {
+                col = col.push(sec_hdr(self.t(title_key), label_alpha, collapsed));
+            }
+            for &v in section.items {
+                col = col.push(nav_btn(
+                    v,
+                    self.t(v.sidebar_label_key()),
+                    self.current_view == v,
+                    self.is_nav_enabled(v),
+                    label_alpha,
+                    collapsed,
+                ));
+            }
         }
-        col = col.push(sec_hdr(self.t("nav_section_tools"), label_alpha, collapsed));
-        for &v in NAV_TOOLS {
-            col = col.push(nav_btn(
-                v,
-                self.t(v.sidebar_label_key()),
-                self.current_view == v,
-                self.is_nav_enabled(v),
-                label_alpha,
-                collapsed,
-            ));
-        }
-        // About sits at the very bottom of the nav list.
-        col = col.push(nav_btn(
-            View::About,
-            self.t(View::About.sidebar_label_key()),
-            self.current_view == View::About,
-            self.is_nav_enabled(View::About),
-            label_alpha,
-            collapsed,
-        ));
 
         // M3: when the destination list is longer than the drawer, it scrolls
         // inside the drawer, including when keyboard focus reveals a destination.

@@ -992,6 +992,8 @@
   "nav_konabess_sidebar": "Тюнинг GPU",
   "nav_reboot": "Перезагрузка",
   "nav_root": "Получение root",
+  "nav_section_firmware": "ПРОШИВКА",
+  "nav_section_root": "ROOT",
   "nav_section_tools": "ИНСТРУМЕНТЫ",
   "nav_settings": "Настройки",
   "nav_sysupdate": "Обновления",

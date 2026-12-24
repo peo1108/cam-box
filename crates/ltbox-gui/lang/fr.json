@@ -992,6 +992,8 @@
   "nav_konabess_sidebar": "Réglage GPU",
   "nav_reboot": "Redémarrer",
   "nav_root": "Rooter l’appareil",
+  "nav_section_firmware": "FIRMWARE",
+  "nav_section_root": "ROOT",
   "nav_section_tools": "OUTILS",
   "nav_settings": "Paramètres",
   "nav_sysupdate": "Mises à jour système",

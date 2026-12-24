@@ -57,16 +57,30 @@ impl View {
     }
 }
 
-pub(crate) const NAV_MAIN: &[View] = &[
-    View::Dashboard,
-    View::Flash,
-    View::SystemUpdate,
-    View::Root,
-    View::Unroot,
-    View::KonaBess,
-    View::Reboot,
+pub(crate) struct NavSection {
+    /// `None` for the untitled group at the top.
+    pub(crate) title_key: Option<&'static str>,
+    pub(crate) items: &'static [View],
+}
+
+pub(crate) const NAV_SECTIONS: &[NavSection] = &[
+    NavSection {
+        title_key: None,
+        items: &[View::Dashboard],
+    },
+    NavSection {
+        title_key: Some("nav_section_firmware"),
+        items: &[View::Flash, View::SystemUpdate],
+    },
+    NavSection {
+        title_key: Some("nav_section_root"),
+        items: &[View::Root, View::Unroot, View::KonaBess],
+    },
+    NavSection {
+        title_key: Some("nav_section_tools"),
+        items: &[View::Reboot, View::Advanced, View::Settings, View::About],
+    },
 ];
-pub(crate) const NAV_TOOLS: &[View] = &[View::Advanced, View::Settings];
 
 /// One-shot reboot target for the Reboot panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

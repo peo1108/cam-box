@@ -992,6 +992,8 @@
   "nav_konabess_sidebar": "Tune GPU",
   "nav_reboot": "Reboot",
   "nav_root": "Root device",
+  "nav_section_firmware": "FIRMWARE",
+  "nav_section_root": "ROOT",
   "nav_section_tools": "TOOLS",
   "nav_settings": "Settings",
   "nav_sysupdate": "System updates",

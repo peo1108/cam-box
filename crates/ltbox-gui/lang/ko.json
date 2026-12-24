@@ -992,6 +992,8 @@
   "nav_konabess_sidebar": "GPU 튜닝",
   "nav_reboot": "재부팅",
   "nav_root": "루팅",
+  "nav_section_firmware": "펌웨어",
+  "nav_section_root": "루팅",
   "nav_section_tools": "도구",
   "nav_settings": "설정",
   "nav_sysupdate": "시스템 업데이트",

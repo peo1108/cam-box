@@ -413,6 +413,12 @@ impl Interaction<'_> {
         }
         if matches!(
             self.action,
+            Some(Message::Settings(crate::SettingsMsg::SetMotion(_)))
+        ) {
+            return Some("motion-switch".into());
+        }
+        if matches!(
+            self.action,
             Some(Message::Settings(crate::SettingsMsg::SetRememberEdlLoader(
                 _
             )))

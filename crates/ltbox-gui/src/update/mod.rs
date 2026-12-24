@@ -587,9 +587,6 @@ impl App {
                 }
             }
             Message::RebootMenu(open) => {
-                if open {
-                    self.popup_reveal.start();
-                }
                 self.reboot_slot_page_open = false;
                 self.reboot_menu_open = open
                     && self.is_nav_enabled(View::Reboot)
@@ -1068,7 +1065,7 @@ impl App {
             Message::SidebarHoverExit => {
                 self.sidebar_expanded = false;
             }
-            Message::SidebarAnimTick => return self.sidebar_anim_tick(),
+            Message::SidebarAnimTick(now) => return self.sidebar_anim_tick(now),
             Message::RollbackDetailOpen => {
                 // Guarded so a stale click during a transport change can't
                 // open a popup with nothing to show.

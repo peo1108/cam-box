@@ -182,8 +182,6 @@ pub(crate) struct App {
     pub(crate) sidebar_pinned: Option<bool>,
     pub(crate) quick: Option<quick::Palette>,
     pub(crate) transfer: transfer_meter::Meter,
-    pub(crate) page_reveal: motion::Reveal,
-    pub(crate) popup_reveal: motion::Reveal,
     pub(crate) first_poll_done: bool,
     pub(crate) checklist_step: Option<usize>,
     /// Vertical position of the wave and the pointer, relative to the rail.
@@ -196,6 +194,7 @@ pub(crate) struct App {
     pub(crate) sidebar_velocity: f32,
     pub(crate) sidebar_label_alpha: f32,
     pub(crate) sidebar_label_velocity: f32,
+    pub(crate) sidebar_last_tick: Option<iced::time::Instant>,
     /// Current layout dimensions, including maximized windows.
     pub(crate) window_size: (f32, f32),
     /// Last confirmed normal-window size used on the next launch.
@@ -354,6 +353,7 @@ impl Default for App {
         ltbox_core::github_relay::set_allowed(persisted.github_relay_allowed);
         ltbox_core::model::set_skip_model_check(persisted.skip_model_check);
         let lang = Language::from_code(&persisted.language).unwrap_or(Language::En);
+        theme_detect::set_motion(persisted.motion);
         let theme_choice = ThemeChoice::from_code(&persisted.theme).unwrap_or_default();
         let qcom_driver_mode = effective_qcom_driver_mode(
             ltbox_device::driver::QcomDriverMode::from_code(&persisted.qcom_driver_mode),
@@ -424,8 +424,6 @@ impl Default for App {
             sidebar_pinned: persisted.sidebar_pinned,
             quick: None,
             transfer: Default::default(),
-            page_reveal: Default::default(),
-            popup_reveal: Default::default(),
             first_poll_done: false,
             checklist_step: None,
             sidebar_y: 0.0,
@@ -434,6 +432,7 @@ impl Default for App {
             sidebar_velocity: 0.0,
             sidebar_label_alpha: 0.0,
             sidebar_label_velocity: 0.0,
+            sidebar_last_tick: None,
             // Persisted size if present, else the default initial window size `main`
             // also uses.
             window_size: persisted
@@ -715,6 +714,7 @@ impl App {
             retired_accent: None,
             sidebar_pinned: self.sidebar_pinned,
             use_system_font: self.use_system_font,
+            motion: !theme_detect::reduced_motion(),
             // Legacy field kept readable by older builds.
             dark_mode: self.dark_mode,
             recent_paths: self.recent_paths.clone(),
@@ -765,7 +765,7 @@ impl App {
         // Compact hover drives the sidebar width spring. Expanded uses a
         // fixed drawer, but a single tick still clears compact hover state
         // inherited across a resize before the hidden spring settles closed.
-        // Once both state and spring are settled, no 16 ms subscription runs.
+        // Once both state and spring are settled, no frame subscription runs.
         let sidebar_target = self.sidebar_anim_target();
         let sidebar_hover_settled =
             self.sidebar_layout() == WindowSizeClass::Compact || !self.sidebar_expanded;
@@ -775,11 +775,9 @@ impl App {
             && self.sidebar_label_velocity.abs() < 0.05
             && (!self.sidebar_expanded || self.sidebar_y == self.sidebar_target_y)
             && sidebar_hover_settled;
-        if !sidebar_settled || self.page_reveal.amount() < 1.0 || self.popup_reveal.amount() < 1.0 {
-            subs.push(
-                iced::time::every(std::time::Duration::from_millis(16))
-                    .map(|_| Message::SidebarAnimTick),
-            );
+        if !sidebar_settled {
+            // The frames of the window, not a timer that drifts against them.
+            subs.push(iced::window::frames().map(Message::SidebarAnimTick));
         }
         if self.quick.is_some() {
             subs.push(iced::event::listen_with(|event, _, _| {

@@ -24,6 +24,11 @@ impl App {
                     self.t("settings_font_restart_required").to_string(),
                 ))
             }
+            SettingsMsg::SetMotion(on) => {
+                theme_detect::set_motion(on);
+                self.persist_settings();
+                Task::none()
+            }
             SettingsMsg::RequestQcomDriverMode(mode) => {
                 if self.operation.is_running() {
                     return Task::none();

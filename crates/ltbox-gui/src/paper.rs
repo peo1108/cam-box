@@ -1,6 +1,6 @@
 //! Torn paper: the sheet a popup is written on.
 //!
-//! The paper always covers the popup's bounds. Tears, tape and shadow lie
+//! The paper always covers the popup's bounds. Tears and tape lie
 //! outside them, but for a folded corner, a rip and the end of a tape, which
 //! stay within the padding of the content.
 
@@ -20,7 +20,6 @@ type P = (f32, f32);
 pub(crate) enum Layer {
     /// Another sheet, lying a little crooked under this one.
     Under,
-    Shadow,
     /// The fibres a tear lays bare, and scraps that came off.
     Fibre,
     Face,
@@ -247,10 +246,6 @@ pub(crate) fn render(layer: Layer, w: f32, h: f32, hand: u64) -> String {
             let points: Vec<P> = turned(&fibre, centre, tilt).collect();
             fill(&points)
         }
-        Layer::Shadow => format!(
-            r#"<defs><filter id="b" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter></defs><g filter="url(#b)">{}</g>"#,
-            fill(&folded(fibre, w, h, sheet.fold))
-        ),
         Layer::Fibre => {
             let mut out = fill(&folded(fibre, w, h, sheet.fold));
             if sheet.edges[2] == Edge::Torn {
@@ -363,9 +358,8 @@ impl Noise {
 mod tests {
     use super::*;
 
-    const LAYERS: [Layer; 7] = [
+    const LAYERS: [Layer; 6] = [
         Layer::Under,
-        Layer::Shadow,
         Layer::Fibre,
         Layer::Face,
         Layer::Rim,

@@ -177,7 +177,7 @@ impl Message {
             | Self::SidebarHover(_)
             | Self::SidebarHoverExit
             | Self::RefreshSystemTheme
-            | Self::SidebarAnimTick
+            | Self::SidebarAnimTick(_)
             | Self::RollbackDetailOpen
             | Self::RollbackDetailClose
             | Self::RollbackDetailCycleFormat
@@ -504,6 +504,7 @@ impl Message {
             Self::Settings(
                 SettingsMsg::SetLanguage(..)
                 | SettingsMsg::SetUseSystemFont(..)
+                | SettingsMsg::SetMotion(..)
                 | SettingsMsg::RequestQcomDriverMode(..)
                 | SettingsMsg::CancelQcomDriverMode
                 | SettingsMsg::SetRememberEdlLoader(..)

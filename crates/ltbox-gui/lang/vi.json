@@ -1420,6 +1420,8 @@
   "settings_github_relay_desc": "Dùng dịch vụ chuyển tiếp khi không kết nối được GitHub",
   "settings_github_relay_help": "gh-proxy.com, gh-proxy.org và ghproxy.io là các dịch vụ bên thứ ba mà Cam Box không kiểm soát. File và mã kiểm tra của chúng đều đi qua các dịch vụ này nên không thể đối chiếu với GitHub. Chúng chỉ được dùng khi GitHub không phản hồi, và không dùng cho bản cập nhật Cam Box hay driver USB.",
   "settings_language": "Ngôn ngữ",
+  "settings_motion": "Chuyển động",
+  "settings_motion_desc": "Trang và popup có hiệu ứng khi mở.",
   "settings_network_title": "Mạng",
   "settings_qcom_driver_confirm_action": "Đổi driver",
   "settings_qcom_driver_confirm_body": "Driver {mode} sẽ được dùng cho kết nối EDL. Nếu chưa có, hãy nhấn Cài đặt để cài.",

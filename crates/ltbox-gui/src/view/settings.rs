@@ -400,9 +400,17 @@ impl App {
             self.t("settings_system_font_desc").to_string(),
             font_control,
         );
+        let motion_control = settings_switch(!theme_detect::reduced_motion(), |v| {
+            Message::Settings(SettingsMsg::SetMotion(v))
+        });
+        let motion_row = settings_row(
+            self.t("settings_motion").to_string(),
+            self.t("settings_motion_desc").to_string(),
+            motion_control,
+        );
         let appearance_card = settings_card(
             self.t("settings_appearance_title").to_string(),
-            vec![language_row, theme_row, font_row],
+            vec![language_row, theme_row, font_row, motion_row],
         );
 
         let driver_userspace = self.t("settings_qcom_driver_mode_userspace").to_string();

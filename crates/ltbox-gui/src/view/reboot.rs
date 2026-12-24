@@ -435,25 +435,19 @@ impl App {
                 theme::elevation(3, theme::is_dark(t)),
             )
         });
-        let reveal = self.popup_reveal.amount();
-        let backdrop = widget::mouse_area(
-            container(Space::new())
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .style(move |t: &Theme| container::Style {
-                    background: Some(with_alpha(pal_of(t).scrim, 0.18 * reveal).into()),
-                    ..Default::default()
-                }),
-        )
-        .on_press(Message::RebootMenu(false));
+        let backdrop =
+            widget::mouse_area(crate::transition::dim(0.18)).on_press(Message::RebootMenu(false));
         let anchor = (SIDEBAR_RAIL_WIDTH - POWER_BUTTON_SIZE) / 2.0;
-        let menu = column![self.power_button(true), widget::opaque(card)]
-            .spacing(10.0 * reveal)
-            .padding(
-                iced::Padding::default()
-                    .left(left + anchor)
-                    .top(top + NAV_LIST_PADDING),
-            );
+        let menu = column![
+            self.power_button(true),
+            widget::opaque(crate::transition::unroll(card))
+        ]
+        .spacing(10.0)
+        .padding(
+            iced::Padding::default()
+                .left(left + anchor)
+                .top(top + NAV_LIST_PADDING),
+        );
         widget::opaque(widget::stack![backdrop, menu])
     }
 

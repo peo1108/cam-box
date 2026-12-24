@@ -7,18 +7,6 @@ pub(crate) fn ease(t: f32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
 }
 
-#[derive(Default)]
-pub(crate) struct Reveal(Option<Instant>);
-impl Reveal {
-    pub(crate) fn start(&mut self) {
-        self.0 = (!theme_detect::reduced_motion()).then(Instant::now);
-    }
-    pub(crate) fn amount(&self) -> f32 {
-        self.0
-            .map_or(1.0, |start| ease(start.elapsed().as_secs_f32() / 0.18))
-    }
-}
-
 struct Track {
     value: f32,
     busy: bool,

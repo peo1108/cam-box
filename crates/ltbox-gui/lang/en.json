@@ -1420,6 +1420,8 @@
   "settings_github_relay_desc": "Use a relay when GitHub is unreachable",
   "settings_github_relay_help": "gh-proxy.com, gh-proxy.org and ghproxy.io are third-party services that Cam Box does not control. Files and their checksums both arrive through them, so they cannot be verified against GitHub. They are used only when GitHub does not respond, and never for Cam Box updates or USB drivers.",
   "settings_language": "Language",
+  "settings_motion": "Motion",
+  "settings_motion_desc": "Pages and popups move as they open.",
   "settings_network_title": "Network",
   "settings_qcom_driver_confirm_action": "Switch driver",
   "settings_qcom_driver_confirm_body": "The {mode} driver will be used for EDL connections. If it is missing, click Install to add it.",

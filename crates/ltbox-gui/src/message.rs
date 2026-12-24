@@ -162,7 +162,7 @@ pub(crate) enum Message {
     RefreshSystemTheme,
     /// 16 ms tick from the sidebar tween subscription: steps the Spatial and effects
     /// springs toward their targets. The subscription stops once the value has settled.
-    SidebarAnimTick,
+    SidebarAnimTick(iced::time::Instant),
     /// Dashboard rollback cell → open the `boot` / `vbmeta_system`
     /// floor breakdown. Only reachable in bootloader mode.
     RollbackDetailOpen,
@@ -659,6 +659,7 @@ pub(crate) enum RebootMsg {
 pub(crate) enum SettingsMsg {
     SetLanguage(Language),
     SetUseSystemFont(bool),
+    SetMotion(bool),
     /// Ask to switch the driver mode: opens the confirm dialog when the mode
     /// differs from the current one. Changes nothing else.
     RequestQcomDriverMode(ltbox_device::driver::QcomDriverMode),

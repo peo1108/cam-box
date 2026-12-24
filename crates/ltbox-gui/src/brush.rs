@@ -8,6 +8,7 @@
 
 use crate::paper;
 use crate::theme::{self, mix_color};
+use iced::advanced::renderer;
 use iced::advanced::svg::{self, Handle, Svg};
 use iced::widget::button::Style;
 use iced::{Background, Color, Rectangle, Renderer};
@@ -41,6 +42,9 @@ enum Shape {
     Stroke(u32, u32),
     /// The same stroke, fading in from left to right: the second pigment.
     Glaze(u32, u32),
+    /// A wide stroke across the page, thinning out behind the brush. `true`
+    /// for one that moves to the left.
+    Sweep(bool),
     /// Traces of single bristles, above and below the label.
     Streaks,
     /// The flat inside of an inked edge.
@@ -116,6 +120,17 @@ pub(crate) fn paint(
     }
 }
 
+/// The brush that paints a page in, `bounds` wide.
+pub(crate) fn sweep(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    clip: Rectangle,
+    left: bool,
+    color: Color,
+) {
+    draw(renderer, bounds, clip, Shape::Sweep(left), 0, color);
+}
+
 /// The paper of a popup: torn, taped down over another sheet, with scenery on
 /// it. `style` gives its colour, its line and its shadow.
 pub(crate) fn sheet(
@@ -132,16 +147,23 @@ pub(crate) fn sheet(
     };
     let art = crate::painting::sheet(dark);
     let line = |a| theme::with_alpha(style.border.color, a);
+    // iced blurs it on the graphics card. Blurring the torn outline itself took
+    // most of the time a popup needs to appear, and looks the same.
+    renderer::Renderer::fill_quad(
+        renderer,
+        renderer::Quad {
+            bounds: bounds.shrink(2.0),
+            border: iced::border::rounded(20),
+            shadow: style.shadow,
+            ..Default::default()
+        },
+        style.shadow.color,
+    );
     let mut draw = |shape, color, bounds| draw(renderer, bounds, clip, shape, seed, color);
     draw(
         Shape::Paper(Layer::Under),
         mix_color(face, style.border.color, 0.28),
         bounds,
-    );
-    draw(
-        Shape::Paper(Layer::Shadow),
-        style.shadow.color,
-        bounds + style.shadow.offset,
     );
     for (shape, color) in [
         (
@@ -215,6 +237,13 @@ fn render(key: Key) -> String {
             r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="{cw}" height="{ch}">{}</mask></defs><rect width="{cw}" height="{ch}" fill="url(#g)" mask="url(#m)"/>"##,
             stroke(w, h, left as f32, right as f32, &mut rng)
         ),
+        Shape::Sweep(left) => {
+            let (tail, head) = if left { (1, 0) } else { (0, 1) };
+            format!(
+                r##"<defs><linearGradient id="g" x1="{tail}" x2="{head}"><stop offset="0.1" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity=".75"/><stop offset="0.9" stop-color="#fff"/></linearGradient><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="{cw}" height="{ch}">{}</mask></defs><rect width="{cw}" height="{ch}" fill="url(#g)" mask="url(#m)"/>"##,
+                sweep_marks(w, h, &mut rng)
+            )
+        }
         Shape::Streaks => streaks(w, h, &mut rng),
         Shape::Patch(radius) => {
             let points = outline(w, h, radius as f32, 1.0, &mut rng);
@@ -273,6 +302,34 @@ fn stroke(w: f32, h: f32, left: f32, right: f32, rng: &mut Rng) -> String {
         let end = PAD + w + rng.range(-1.0, 3.0);
         let y = PAD + h * rng.range(0.25, 0.75);
         bristle(&mut out, (end - 16.0, end), y, 0.0, rng.range(0.7, 1.4));
+    }
+    out
+}
+
+/// Solid down the middle; the ends wander together, as hairs in a clump do.
+fn sweep_marks(w: f32, h: f32, rng: &mut Rng) -> String {
+    let mut out = String::new();
+    let (p1, p2, p3, p4) = (rng.next(), rng.next(), rng.next(), rng.next());
+    let count = (h / 7.0).ceil().max(1.0);
+    for i in 0..count as u32 {
+        let y = (i as f32 + 0.5) * h / count;
+        let wave = |a: f32, b: f32| {
+            0.6 * (TAU * (y / 210.0 + a)).sin() + 0.4 * (TAU * (y / 67.0 + b)).sin()
+        };
+        let x0 = PAD + w * (0.20 + 0.10 * wave(p1, p2) + rng.range(-0.05, 0.05));
+        let x1 = PAD + w * (0.78 + 0.10 * wave(p3, p4) + rng.range(-0.05, 0.05));
+        bristle(
+            &mut out,
+            (x0, x1),
+            PAD + y,
+            rng.range(-3.0, 3.0),
+            rng.range(8.0, 12.0),
+        );
+        // A few hairs that stray from the clump.
+        if rng.next() < 0.3 {
+            let end = x1 + w * rng.range(0.02, 0.10);
+            bristle(&mut out, (x1, end), PAD + y, 0.0, rng.range(1.0, 2.2));
+        }
     }
     out
 }
@@ -558,6 +615,8 @@ mod tests {
                 Shape::Stroke(0, 20),
                 Shape::Glaze(0, 20),
                 Shape::Streaks,
+                Shape::Sweep(false),
+                Shape::Sweep(true),
                 Shape::Patch(12),
                 Shape::Ink(0),
                 Shape::Ink(20),

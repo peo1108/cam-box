@@ -173,6 +173,9 @@ pub struct PersistedSettings {
     /// effect on the next application launch.
     #[serde(default)]
     pub use_system_font: bool,
+    /// Entrances of pages and popups, and moving indicators. On by default.
+    #[serde(default = "default_motion")]
+    pub motion: bool,
     /// Legacy flag kept for upgrade compatibility. `theme` is the
     /// source of truth for new saves.
     #[serde(default)]
@@ -269,6 +272,10 @@ fn default_remember_edl_loader() -> bool {
     true
 }
 
+fn default_motion() -> bool {
+    true
+}
+
 fn default_theme() -> String {
     String::new()
 }
@@ -307,6 +314,7 @@ impl Default for PersistedSettings {
             retired_accent: None,
             sidebar_pinned: None,
             use_system_font: false,
+            motion: default_motion(),
             dark_mode: true,
             recent_paths: RecentPaths::default(),
             remember_edl_loader: default_remember_edl_loader(),

@@ -61,6 +61,7 @@ mod stdout_tap;
 mod theme;
 mod theme_detect;
 mod transfer_meter;
+mod transition;
 mod translations;
 mod update;
 mod view;

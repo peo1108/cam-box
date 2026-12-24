@@ -1420,6 +1420,8 @@
   "settings_github_relay_desc": "GitHub에 연결할 수 없을 때 중계 서버 사용",
   "settings_github_relay_help": "gh-proxy.com, gh-proxy.org, ghproxy.io는 Cam Box가 관리하지 않는 제3자 서비스입니다. 파일과 체크섬이 모두 이 서비스를 거쳐 오므로 GitHub 원본과 대조해 검증할 수 없습니다. GitHub가 응답하지 않을 때에만 사용하며, Cam Box 업데이트와 USB 드라이버에는 사용하지 않습니다.",
   "settings_language": "언어",
+  "settings_motion": "전환 효과",
+  "settings_motion_desc": "페이지와 팝업을 열 때 전환 효과를 표시합니다.",
   "settings_network_title": "네트워크",
   "settings_qcom_driver_confirm_action": "드라이버 전환",
   "settings_qcom_driver_confirm_body": "EDL 연결에 {mode} 드라이버를 사용합니다. 설치되어 있지 않으면 설치를 눌러 설치하세요.",

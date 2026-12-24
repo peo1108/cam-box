@@ -207,15 +207,9 @@ fn m3_dialog_layers(inner: Element<'_, Message>) -> Element<'_, Message> {
             },
         )
     });
-    let scrim = container(Space::new().width(Length::Fill).height(Length::Fill))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        // M3 modal scrim: the `scrim` role at 32%.
-        .style(|t: &Theme| container::Style {
-            background: Some(with_alpha(pal_of(t).scrim, 0.32).into()),
-            ..Default::default()
-        });
-    let centered = container(card)
+    // M3 modal scrim: the `scrim` role at 32%.
+    let scrim = crate::transition::dim(0.32);
+    let centered = container(crate::transition::unroll(card))
         .width(Length::Fill)
         .height(Length::Fill)
         .center_x(Length::Fill)

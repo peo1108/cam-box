@@ -1420,6 +1420,8 @@
   "settings_github_relay_desc": "Использовать ретранслятор, когда GitHub недоступен",
   "settings_github_relay_help": "gh-proxy.com, gh-proxy.org и ghproxy.io являются сторонними сервисами, которые Cam Box не контролирует. Через них проходят и файлы, и их контрольные суммы, поэтому сверить их с GitHub невозможно. Они используются только когда GitHub не отвечает, и никогда не применяются для обновлений Cam Box и драйверов USB.",
   "settings_language": "Язык",
+  "settings_motion": "Анимация",
+  "settings_motion_desc": "Страницы и окна открываются с анимацией.",
   "settings_network_title": "Сеть",
   "settings_qcom_driver_confirm_action": "Переключить драйвер",
   "settings_qcom_driver_confirm_body": "Для подключений EDL будет использоваться драйвер Qualcomm USB. Режим: {mode}. Если он не установлен, нажмите «Установить», чтобы установить его.",

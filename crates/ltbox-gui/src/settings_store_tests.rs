@@ -30,6 +30,7 @@ fn save_to_path_creates_and_overwrites_valid_json_without_siblings() {
     let first = PersistedSettings {
         language: "ko".to_string(),
         sidebar_pinned: Some(false),
+        motion: false,
         theme: "light".to_string(),
         ..PersistedSettings::default()
     };
@@ -39,6 +40,7 @@ fn save_to_path_creates_and_overwrites_valid_json_without_siblings() {
         serde_json::from_slice(&fs::read(&path).expect("initial settings bytes")).unwrap();
     assert_eq!(stored.language, "ko");
     assert_eq!(stored.sidebar_pinned, Some(false));
+    assert!(!stored.motion);
     assert_eq!(stored.theme, "light");
     assert_only_settings_file(root.path(), &path);
 

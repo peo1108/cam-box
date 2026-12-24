@@ -1420,6 +1420,8 @@
   "settings_github_relay_desc": "无法连接 GitHub 时使用中转服务",
   "settings_github_relay_help": "gh-proxy.com、gh-proxy.org 和 ghproxy.io 是不受 Cam Box 控制的第三方服务。文件及其校验值都经由这些服务传输，因此无法与 GitHub 上的原始内容核对。仅在 GitHub 无响应时使用，且不用于 Cam Box 更新和 USB 驱动。",
   "settings_language": "语言",
+  "settings_motion": "动画",
+  "settings_motion_desc": "打开页面和弹窗时显示动画。",
   "settings_network_title": "网络",
   "settings_qcom_driver_confirm_action": "切换驱动",
   "settings_qcom_driver_confirm_body": "EDL 连接将使用{mode}驱动。若尚未安装，请点击“安装”安装。",

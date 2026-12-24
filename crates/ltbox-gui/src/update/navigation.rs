@@ -20,9 +20,6 @@ impl App {
             self.bump_picker_epoch();
             self.konabess.reset();
         }
-        if self.current_view != v {
-            self.page_reveal.start();
-        }
         self.current_view = v;
         // Entry resets skip busy and in-progress wizards so a sidebar bounce keeps
         // state and picks (and never kicks a running flash back to step 0).
@@ -183,7 +180,16 @@ impl App {
         Task::none()
     }
 
-    pub(super) fn sidebar_anim_tick(&mut self) -> Task<Message> {
+    pub(super) fn sidebar_anim_tick(&mut self, now: iced::time::Instant) -> Task<Message> {
+        // Screens refresh at different rates; the wave moves at one speed. A
+        // long gap is a wave that rested, or a stalled window: one plain step.
+        const FRAME: f32 = 0.016;
+        let dt = self
+            .sidebar_last_tick
+            .replace(now)
+            .map(|last| now.saturating_duration_since(last).as_secs_f32())
+            .filter(|dt| *dt < 0.1)
+            .map_or(FRAME, |dt| dt.min(2.0 * FRAME));
         // Expanded has no hover drawer. Clear compact hover state
         // inherited across a resize, then let the same spring settle
         // invisibly to its compact-collapsed resting value.
@@ -196,12 +202,11 @@ impl App {
             if dy.abs() < 0.35 || theme_detect::reduced_motion() {
                 self.sidebar_y = self.sidebar_target_y;
             } else {
-                self.sidebar_y += dy * 0.54;
+                self.sidebar_y += dy * (1.0 - 0.46f32.powf(dt / FRAME));
             }
         }
         const STIFFNESS: f32 = 680.0;
         let damping = 2.0 * 0.8 * STIFFNESS.sqrt();
-        const DT: f32 = 0.016;
         let target = self.sidebar_anim_target();
         let label_target = f32::from(self.sidebar_expanded);
         if theme_detect::reduced_motion() {
@@ -215,9 +220,9 @@ impl App {
         // Unlike spatial motion, opacity cannot overshoot.
         let offset = self.sidebar_label_alpha - label_target;
         let c = self.sidebar_label_velocity + 40.0 * offset;
-        let decay = (-40.0 * DT).exp();
-        self.sidebar_label_alpha = (label_target + (offset + c * DT) * decay).clamp(0.0, 1.0);
-        self.sidebar_label_velocity = (self.sidebar_label_velocity - 40.0 * c * DT) * decay;
+        let decay = (-40.0 * dt).exp();
+        self.sidebar_label_alpha = (label_target + (offset + c * dt) * decay).clamp(0.0, 1.0);
+        self.sidebar_label_velocity = (self.sidebar_label_velocity - 40.0 * c * dt) * decay;
         if (self.sidebar_label_alpha - label_target).abs() < 0.001
             && self.sidebar_label_velocity.abs() < 0.05
         {
@@ -227,8 +232,8 @@ impl App {
         let displacement = target - self.sidebar_anim;
         let force = displacement * STIFFNESS;
         let damp = -self.sidebar_velocity * damping;
-        self.sidebar_velocity += (force + damp) * DT;
-        let next = self.sidebar_anim + self.sidebar_velocity * DT;
+        self.sidebar_velocity += (force + damp) * dt;
+        let next = self.sidebar_anim + self.sidebar_velocity * dt;
         // Settle only when displacement AND velocity are near zero, tested on this
         // tick's new value: `subscription` stops ticking on the same condition, so
         // testing the old value would leave the rail a hair off zero and the

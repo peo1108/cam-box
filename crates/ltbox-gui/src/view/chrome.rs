@@ -39,22 +39,9 @@ impl App {
             main = main.push(self.title_bar());
             main = main.push(widget::rule::horizontal(SHELL_RULE_WIDTH).style(bar_rule_style));
         }
-        let alpha = 0.55 * (1.0 - self.page_reveal.amount());
-        let mut page = widget::Stack::new()
-            .push(self.content())
+        let page = container(crate::transition::page(self.content(), self.place()))
             .width(Length::Fill)
             .height(Length::Fill);
-        if alpha > 0.0 {
-            page = page.push(
-                container(Space::new())
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .style(move |t| container::Style {
-                        background: Some(with_alpha(pal_of(t).background, alpha).into()),
-                        ..Default::default()
-                    }),
-            );
-        }
         let row_area: Element<'_, Message> = match self.sidebar_layout() {
             WindowSizeClass::Expanded => row![self.sidebar(), page]
                 .width(Length::Fill)
@@ -635,6 +622,38 @@ impl App {
                 .width(SIDEBAR_EXPANDED_WIDTH)
                 .height(Length::Fill)
                 .into()
+        }
+    }
+
+    /// Which page is shown and how far into it the user is.
+    fn place(&self) -> crate::transition::Place {
+        let (wizard, step) = match self.current_view {
+            View::Root => (0, self.root.step_index()),
+            View::Flash if self.firmware_mode == FirmwareMode::Backup => {
+                (1, self.firmware_backup.step_index())
+            }
+            View::Flash => (0, self.flash.step_index()),
+            View::SystemUpdate => (0, self.sysupdate.step_index()),
+            View::Unroot => (0, self.unroot.step_index()),
+            View::KonaBess => (0, self.konabess.step_index()),
+            View::Advanced => match self.advanced_wizard_open {
+                AdvancedWizardOpen::FlashParts => (1, self.flash_parts.step_index()),
+                AdvancedWizardOpen::DumpParts => (2, self.dump_parts.step_index()),
+                AdvancedWizardOpen::DumpPhys => (3, self.dump_phys.step_index()),
+                AdvancedWizardOpen::FlashPhys => (4, self.flash_phys.step_index()),
+                AdvancedWizardOpen::SimpleFlash => (5, self.simple_flash.step_index()),
+                AdvancedWizardOpen::None
+                    if self.adv_wizard.action.is_some() && !self.adv_needs_country =>
+                {
+                    (6, self.adv_wizard.step_index())
+                }
+                AdvancedWizardOpen::None => (0, 0),
+            },
+            _ => (0, 0),
+        };
+        crate::transition::Place {
+            flow: (self.current_view as u8, wizard),
+            step,
         }
     }
 
@@ -1326,7 +1345,7 @@ impl App {
             },
             false,
         );
-        container(pill)
+        container(crate::transition::stroke(pill))
             .width(Length::Fill)
             .height(Length::Fill)
             .padding(iced::Padding {

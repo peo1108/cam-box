@@ -1118,14 +1118,17 @@ fn the_whole_sidebar_fits_the_smallest_window() {
 #[test]
 fn sidebar_motion_settles_after_reversing_direction() {
     let mut app = App::default();
+    let mut now = std::time::Instant::now();
     app.window_size.0 = 900.0;
     let _ = app.update(Message::SidebarHover(90.0));
     for _ in 0..4 {
-        let _ = app.update(Message::SidebarAnimTick);
+        now += std::time::Duration::from_millis(7);
+        let _ = app.update(Message::SidebarAnimTick(now));
     }
     let _ = app.update(Message::SidebarHoverExit);
     for _ in 0..300 {
-        let _ = app.update(Message::SidebarAnimTick);
+        now += std::time::Duration::from_millis(7);
+        let _ = app.update(Message::SidebarAnimTick(now));
         assert!((0.0..=1.0).contains(&app.sidebar_label_alpha));
     }
     assert_eq!(app.sidebar_anim, 0.0);

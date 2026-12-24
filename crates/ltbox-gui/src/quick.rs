@@ -157,7 +157,6 @@ impl App {
             if self.quick.take().is_some() {
                 return Task::none();
             }
-            self.popup_reveal.start();
             self.quick = Some(Palette::default());
             return operation::focus(INPUT);
         }
@@ -327,22 +326,13 @@ impl App {
                 theme::elevation(3, theme::is_dark(t)),
             )
         });
-        let reveal = self.popup_reveal.amount();
-        let backdrop = widget::mouse_area(
-            container(Space::new())
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .style(move |t| container::Style {
-                    background: Some(with_alpha(pal_of(t).scrim, 0.28 * reveal).into()),
-                    ..Default::default()
-                }),
-        )
-        .on_press(Message::Quick(Action::Close));
+        let backdrop = widget::mouse_area(crate::transition::dim(0.28))
+            .on_press(Message::Quick(Action::Close));
         widget::opaque(widget::stack![
             backdrop,
-            container(widget::opaque(card))
+            container(widget::opaque(crate::transition::unroll(card)))
                 .center_x(Length::Fill)
-                .padding(iced::Padding::default().top(80.0 + 16.0 * reveal))
+                .padding(iced::Padding::default().top(96.0))
         ])
     }
 }

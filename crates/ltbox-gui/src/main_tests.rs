@@ -835,7 +835,14 @@ fn sidebar_sections_follow_the_workflow() {
             Some("nav_section_root"),
             &[View::Root, View::Unroot, View::KonaBess],
         ),
-        (Some("nav_section_device"), &[View::Apps]),
+        (
+            Some("nav_section_device"),
+            if cfg!(windows) {
+                &[View::Apps, View::Mirror]
+            } else {
+                &[View::Apps]
+            },
+        ),
         (
             Some("nav_section_tools"),
             &[View::Reboot, View::Advanced, View::Settings, View::About],
@@ -852,6 +859,7 @@ fn sidebar_sections_follow_the_workflow() {
         | View::Unroot
         | View::KonaBess
         | View::Apps
+        | View::Mirror
         | View::Reboot
         | View::Advanced
         | View::Settings
@@ -863,6 +871,7 @@ fn sidebar_sections_follow_the_workflow() {
             View::Unroot,
             View::KonaBess,
             View::Apps,
+            View::Mirror,
             View::Reboot,
             View::Advanced,
             View::Settings,
@@ -875,7 +884,8 @@ fn sidebar_sections_follow_the_workflow() {
             .flat_map(|section| section.items)
             .filter(|item| **item == view)
             .count();
-        assert_eq!(count, 1, "{view:?}");
+        let listed = view != View::Mirror || cfg!(windows);
+        assert_eq!(count, usize::from(listed), "{view:?}");
     }
 }
 

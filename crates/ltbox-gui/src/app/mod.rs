@@ -142,6 +142,7 @@ pub(crate) struct App {
     /// `AdvWizOpenRegionTarget`.
     pub(crate) region_target_popup_open: bool,
     pub(crate) apps: AppsState,
+    pub(crate) mirror: MirrorPageState,
     /// Staging slot for the Reboot confirm popup.
     pub(crate) reboot_confirm_target: Option<RebootTarget>,
     /// True while the current tracked Reboot operation is waiting for EDL.
@@ -396,6 +397,7 @@ impl Default for App {
             country_popup_draft: CountryAction::Unset,
             adv_needs_country: false,
             region_target_popup_open: false,
+            mirror: MirrorPageState::new(persisted.device_tools.mirror_options()),
             apps: AppsState::new(
                 persisted.device_tools.apps_hide_system,
                 persisted.device_tools.apps_bloat_only,

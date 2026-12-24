@@ -52,6 +52,7 @@ pub(crate) const VALID_SCENES: &[&str] = &[
     "view:konabess",
     "view:konabess-table",
     "view:apps",
+    "view:mirror",
     "view:reboot",
     "view:reboot-wait",
     "view:advanced",
@@ -172,6 +173,7 @@ impl Scene {
             "view:konabess" => Some(Self::View(View::KonaBess)),
             "view:konabess-table" => Some(Self::KonaBessTable),
             "view:apps" => Some(Self::View(View::Apps)),
+            "view:mirror" => Some(Self::View(View::Mirror)),
             "view:reboot" => Some(Self::View(View::Reboot)),
             "view:reboot-wait" => Some(Self::RebootWait),
             "view:advanced" => Some(Self::View(View::Advanced)),
@@ -369,6 +371,11 @@ pub(crate) fn initialize(app: &mut App) {
     match scene {
         Scene::Wizard { flow, step } => apply_wizard_scene(app, flow, step),
         Scene::View(View::Apps) => apply_apps_scene(app),
+        Scene::View(View::Mirror) => {
+            app.current_view = View::Mirror;
+            // Start needs the serial of the shown tablet.
+            app.device.serial = "DEMO0001".to_string();
+        }
         Scene::View(view) => app.current_view = view,
         Scene::KonaBessTable => apply_konabess_table_scene(app),
         Scene::RebootWait => apply_reboot_wait_scene(app),
@@ -985,6 +992,7 @@ pub(crate) fn blocks_device_action(app: &App, message: &Message) -> bool {
                 | Message::SimpleFlash(_)
                 | Message::Reboot(_)
                 | Message::Apps(AppsMsg::Scan | AppsMsg::Confirm)
+                | Message::Mirror(MirrorMsg::Start)
                 | Message::ConfirmCloseSoftwareFix
                 | Message::KillAdbServer
                 | Message::InstallDrivers
@@ -1071,6 +1079,7 @@ mod tests {
             (Scene::parse("view:sysupdate").unwrap(), View::SystemUpdate),
             (Scene::parse("view:konabess").unwrap(), View::KonaBess),
             (Scene::parse("view:apps").unwrap(), View::Apps),
+            (Scene::parse("view:mirror").unwrap(), View::Mirror),
             (Scene::parse("view:reboot").unwrap(), View::Reboot),
             (Scene::parse("view:advanced").unwrap(), View::Advanced),
             (Scene::parse("view:settings").unwrap(), View::Settings),
@@ -1113,6 +1122,7 @@ mod tests {
                     assert!(app.adv_wizard.action.is_none());
                 }
                 View::Apps => assert!(app.apps.confirm.is_none()),
+                View::Mirror => assert!(app.mirror.stop.is_none()),
                 View::Reboot => assert!(app.reboot_confirm_target.is_none()),
                 View::Settings | View::About => {}
                 View::Dashboard | View::Flash => unreachable!(),

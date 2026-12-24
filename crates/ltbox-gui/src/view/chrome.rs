@@ -633,6 +633,10 @@ impl App {
             return self.view_apps();
         }
 
+        if self.current_view == View::Mirror {
+            return self.view_mirror();
+        }
+
         // Reboot cards need Fill height; scrollable would force Shrink
         // and collapse them.
         if self.current_view == View::Reboot {
@@ -789,9 +793,13 @@ impl App {
             .align_y(iced::Alignment::Center);
         if self.operation.is_running() {
             status_row = status_row.push(
-                text(self.t("status_working").to_string())
-                    .size(12)
-                    .style(accent_style),
+                text(if self.operation.view() == Some(View::Mirror) {
+                    self.busy_operation_label()
+                } else {
+                    self.t("status_working").to_string()
+                })
+                .size(12)
+                .style(accent_style),
             );
         }
         status_row = status_row.push(Space::new().width(Length::Fill));

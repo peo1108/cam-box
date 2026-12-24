@@ -5,6 +5,7 @@ pub(crate) mod apps;
 pub(crate) mod edl_transition;
 pub(crate) mod flash;
 pub(crate) mod konabess;
+pub(crate) mod mirror;
 pub(crate) mod reboot;
 pub(crate) mod root;
 mod root_backup;

@@ -142,7 +142,12 @@ impl App {
             View::Unroot => self.unroot.is_in_exec(),
             View::KonaBess => self.konabess.is_in_exec(),
             View::Advanced => self.advanced_inline_exec_surface_active(),
-            View::Dashboard | View::Apps | View::Reboot | View::Settings | View::About => false,
+            View::Dashboard
+            | View::Apps
+            | View::Mirror
+            | View::Reboot
+            | View::Settings
+            | View::About => false,
         }
     }
 
@@ -222,6 +227,9 @@ impl App {
             // Temp-file cleanup holds the busy lock only against racing device
             // ops and shows its own in-button state, so no dialog.
             && !self.cleaning_temp
+            // The Mirror page shows the session, and the rest of the app stays
+            // readable beside the mirrored screen.
+            && self.operation.view() != Some(View::Mirror)
             && self.current_view != View::Dashboard
             && !self.blocking_popup_open()
             && !self.current_view_has_inline_exec_surface()
@@ -252,6 +260,9 @@ impl App {
     }
 
     pub(crate) fn busy_operation_label(&self) -> String {
+        if self.operation.view() == Some(View::Mirror) {
+            return self.t("mirror_operation").to_string();
+        }
         if self.operation.view() == Some(View::Advanced)
             && let Some(label) = self.advanced_operation_label()
         {

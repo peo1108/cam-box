@@ -5,9 +5,9 @@ use crate::{
     AblAnalysisReport, AdvAction, AppsAction, AppsApplied, AppsTab, ConfirmField, ConnectionStatus,
     DataMode, DevicePollResult, DeviceRegion, DumpPartsScanResult, Family, FirmwareIdentity,
     FlashPartsScanResult, FlashRowKey, FlashTarget, GpuCellKey, Language, ManualRollbackEditor,
-    NightlySource, PackageEntry, PartsSortColumn, PickerTarget, Provider, RebootTarget,
-    RescueRegion, RollbackSetting, RootMode, SkrootFlavor, SysUpdateAction, ThemeChoice, ThemeSeed,
-    UnrootType, VerChoice, View,
+    MirrorState, MirrorToggle, NightlySource, PackageEntry, PartsSortColumn, PickerTarget,
+    Provider, RebootTarget, RescueRegion, RollbackSetting, RootMode, SkrootFlavor, SysUpdateAction,
+    ThemeChoice, ThemeSeed, UnrootType, VerChoice, View,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -232,6 +232,7 @@ pub(crate) enum Message {
     SimpleFlash(SimpleFlashMsg),
     Reboot(RebootMsg),
     Apps(AppsMsg),
+    Mirror(MirrorMsg),
     DeviceChoice(DeviceChoiceMsg),
     Settings(SettingsMsg),
     /// Window resized — carries the new logical size from
@@ -566,6 +567,18 @@ pub(crate) enum AppsMsg {
     Dismiss,
     Confirm,
     Applied(AppsApplied),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum MirrorMsg {
+    Size(Option<u32>),
+    Bitrate(u32),
+    Fps(Option<u32>),
+    Toggle(MirrorToggle, bool),
+    Start,
+    Stop,
+    State(MirrorState),
+    Finished(Result<(), String>),
 }
 
 #[derive(Debug, Clone)]

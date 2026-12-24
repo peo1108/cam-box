@@ -376,6 +376,17 @@ impl Message {
                 | AppsMsg::Dismiss
                 | AppsMsg::Confirm,
             ) => UpdatePolicy::Block,
+            Self::Mirror(MirrorMsg::State(..) | MirrorMsg::Finished(..)) => {
+                UpdatePolicy::Completion
+            }
+            Self::Mirror(MirrorMsg::Stop) => UpdatePolicy::Allow,
+            Self::Mirror(
+                MirrorMsg::Size(..)
+                | MirrorMsg::Bitrate(..)
+                | MirrorMsg::Fps(..)
+                | MirrorMsg::Toggle(..)
+                | MirrorMsg::Start,
+            ) => UpdatePolicy::Block,
             Self::Reboot(RebootMsg::RebootDone) => UpdatePolicy::Completion,
             Self::Reboot(
                 RebootMsg::RebootRequest(..)

@@ -9,6 +9,7 @@ pub(crate) mod components;
 mod dashboard;
 mod flash;
 mod konabess;
+mod mirror;
 mod parts;
 mod popups;
 mod reboot;

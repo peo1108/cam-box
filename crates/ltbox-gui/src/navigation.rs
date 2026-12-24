@@ -12,6 +12,7 @@ pub(crate) enum View {
     Unroot,
     KonaBess,
     Apps,
+    Mirror,
     Reboot,
     Advanced,
     Settings,
@@ -28,6 +29,7 @@ impl View {
             Self::Unroot => "nav_unroot",
             Self::KonaBess => "nav_konabess",
             Self::Apps => "nav_apps",
+            Self::Mirror => "nav_mirror",
             Self::Reboot => "nav_reboot",
             Self::Advanced => "nav_advanced",
             Self::Settings => "nav_settings",
@@ -52,6 +54,7 @@ impl View {
             Self::Unroot => icon::nav_unroot(),
             Self::KonaBess => icon::nav_konabess(),
             Self::Apps => icon::nav_apps(),
+            Self::Mirror => icon::nav_mirror(),
             Self::Reboot => icon::nav_reboot(),
             Self::Advanced => icon::nav_advanced(),
             Self::Settings => icon::nav_settings(),
@@ -81,7 +84,12 @@ pub(crate) const NAV_SECTIONS: &[NavSection] = &[
     },
     NavSection {
         title_key: Some("nav_section_device"),
-        items: &[View::Apps],
+        // Mirroring runs on Windows only.
+        items: if cfg!(windows) {
+            &[View::Apps, View::Mirror]
+        } else {
+            &[View::Apps]
+        },
     },
     NavSection {
         title_key: Some("nav_section_tools"),

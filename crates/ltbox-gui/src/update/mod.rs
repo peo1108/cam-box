@@ -17,6 +17,7 @@ mod device_poll_gate;
 mod flash;
 mod konabess;
 mod lookup;
+mod mirror;
 mod navigation;
 mod reboot;
 mod root;
@@ -1092,6 +1093,7 @@ impl App {
             // Simple Firmware Flash: stock-equivalent, no checks.
             Message::SimpleFlash(m) => return self.update_simple_flash(m),
             Message::Apps(m) => return self.update_apps(m),
+            Message::Mirror(m) => return self.update_mirror(m),
             Message::Reboot(m) => {
                 match &m {
                     RebootMsg::RebootTo(target) => {

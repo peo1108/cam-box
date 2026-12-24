@@ -435,6 +435,16 @@ impl Message {
                 | AppsMsg::Dismiss
                 | AppsMsg::Applied(..),
             ) => PollPolicy::Immediate,
+            Self::Mirror(MirrorMsg::Start) => PollPolicy::Defer,
+            Self::Mirror(
+                MirrorMsg::Size(..)
+                | MirrorMsg::Bitrate(..)
+                | MirrorMsg::Fps(..)
+                | MirrorMsg::Toggle(..)
+                | MirrorMsg::Stop
+                | MirrorMsg::State(..)
+                | MirrorMsg::Finished(..),
+            ) => PollPolicy::Immediate,
             Self::Reboot(
                 RebootMsg::RebootConfirm
                 | RebootMsg::RebootTo(..)
@@ -677,6 +687,9 @@ mod tests {
                 false,
                 false,
             ),
+            (Mirror(MirrorMsg::Start), true, true),
+            (Mirror(MirrorMsg::Stop), false, false),
+            (Mirror(MirrorMsg::Finished(Ok(()))), false, false),
             (DeviceChoice(DeviceChoiceMsg::Cancel), true, false),
             (
                 Settings(SettingsMsg::SetQcomDriverMode(QcomDriverMode::Kernel)),

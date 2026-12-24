@@ -458,8 +458,8 @@ impl App {
             identity = identity.push(
                 column![
                     text(device_name)
-                        .size(theme::text_size::TITLE_MEDIUM)
-                        .font(theme::emphasis::medium()),
+                        .size(painting::heading_size(theme::text_size::TITLE_MEDIUM))
+                        .font(painting::heading_font()),
                     text(identity_detail).style(muted_style),
                 ]
                 .spacing(4.0)

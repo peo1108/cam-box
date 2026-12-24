@@ -327,6 +327,8 @@ impl App {
         .padding(16)
         .style(|t| container::Style {
             shadow: theme::elevation(3, theme::is_dark(t)),
+            // Opaque: it covers the page, so no painting may show through.
+            background: Some(pal_of(t).surface_container.into()),
             ..theme::surface_card_style(t, theme::SurfaceLevel::Default, theme::shape::LG)
         });
         let reveal = self.popup_reveal.amount();

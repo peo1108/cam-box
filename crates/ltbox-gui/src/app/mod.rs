@@ -622,6 +622,13 @@ impl App {
 
     pub(crate) fn sync_runtime_theme(&self) {
         theme::set_runtime_theme(self.theme_seed, self.dark_mode);
+        painting::set_display_face(
+            !self.use_system_font
+                && matches!(
+                    self.settings.language,
+                    Language::En | Language::Fr | Language::Vi
+                ),
+        );
     }
 
     /// Localized string. Falls back to English, then the key itself.

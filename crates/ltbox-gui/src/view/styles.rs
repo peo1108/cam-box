@@ -410,7 +410,7 @@ pub(crate) fn md_filled_btn_style(t: &Theme, status: button::Status) -> button::
     }
     let bg = mix_color(p.primary, p.on_primary, theme::state_alpha(status));
     button::Style {
-        background: Some(bg.into()),
+        background: Some(painting::wash(bg, p.tertiary, 0.35)),
         text_color: p.on_primary,
         border: iced::Border {
             radius: theme::button_radius(status).into(),
@@ -517,7 +517,7 @@ pub(crate) fn shell_rule_style(t: &Theme) -> iced::widget::rule::Style {
 pub(crate) fn panel_bg(t: &Theme) -> container::Style {
     let p = pal_of(t);
     container::Style {
-        background: Some(p.surface_container_low.into()),
+        background: Some(painting::paper(p.surface_container_low, painting::BAR).into()),
         ..Default::default()
     }
 }
@@ -580,8 +580,13 @@ pub(crate) fn expressive_choice_style(
         (true, false) => (p.primary_container, p.on_primary_container),
         (false, _) => (p.surface_container_low, p.on_surface),
     };
+    let fill = theme::mix_color(base, foreground, theme::state_alpha(status));
     button::Style {
-        background: Some(theme::mix_color(base, foreground, theme::state_alpha(status)).into()),
+        background: Some(if selected && !destructive {
+            painting::wash(fill, p.tertiary, 0.14)
+        } else {
+            painting::paper(fill, painting::CARD).into()
+        }),
         text_color: foreground,
         border: iced::Border {
             radius: if selected { 16.0 } else { 4.0 }.into(),
@@ -608,7 +613,7 @@ pub(crate) fn sel_card_btn_style_for(
     };
     let bg = theme::mix_color(base, p.on_surface, theme::state_alpha(status));
     button::Style {
-        background: Some(bg.into()),
+        background: Some(painting::paper(bg, painting::CARD).into()),
         text_color: if selected && destructive {
             p.on_error_container
         } else {

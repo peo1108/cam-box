@@ -138,7 +138,9 @@ impl canvas::Program<Message> for Wave {
                 );
             }
         }
-        frame.fill(&panel, p.surface_container_low);
+        // A raised wave covers page text, so it thickens to near-opaque.
+        let paper = painting::BAR + (0.97 - painting::BAR) * strength;
+        frame.fill(&panel, painting::paper(p.surface_container_low, paper));
         // The resting rail keeps its full rule; the line softens as the wave rises.
         frame.stroke(
             &edge,

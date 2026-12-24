@@ -162,7 +162,7 @@ pub struct PersistedSettings {
     /// the legacy `dark_mode` field below.
     #[serde(default = "default_theme")]
     pub theme: String,
-    /// Material color seed. Defaults to the original indigo palette.
+    /// Accent code. Defaults to the painted theme.
     #[serde(default = "default_theme_seed")]
     pub theme_seed: String,
     /// None preserves the automatic width-based layout of existing installs.
@@ -274,7 +274,7 @@ fn default_theme() -> String {
 }
 
 fn default_theme_seed() -> String {
-    "indigo".to_string()
+    "painted".to_string()
 }
 
 /// Default Qualcomm USB driver family.
@@ -567,7 +567,7 @@ mod tests {
         let s = PersistedSettings::default();
         assert_eq!(s.language, "en");
         assert_eq!(s.theme, "system");
-        assert_eq!(s.theme_seed, "indigo");
+        assert_eq!(s.theme_seed, "painted");
         assert!(!s.use_system_font);
         assert!(!s.dark_mode);
     }
@@ -617,7 +617,7 @@ mod tests {
         let s: PersistedSettings = serde_json::from_str(r#"{"dark_mode": true}"#).unwrap();
         assert_eq!(s.language, "en");
         assert_eq!(s.theme, "");
-        assert_eq!(s.theme_seed, "indigo");
+        assert_eq!(s.theme_seed, "painted");
         assert_eq!(s.qcom_driver_mode, default_qcom_driver_mode());
         assert!(!s.use_system_font);
         assert!(s.dark_mode);

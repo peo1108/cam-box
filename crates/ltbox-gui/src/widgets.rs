@@ -521,10 +521,7 @@ pub(crate) fn wizard_action_footer<'a>(
         .padding([0, 24])
         .width(Length::Fill)
         .height(Length::Fixed(WIZARD_ACTION_BAR_HEIGHT - 1.0))
-        .style(|t: &Theme| container::Style {
-            background: Some(pal_of(t).surface_container_low.into()),
-            ..Default::default()
-        }),
+        .style(|t: &Theme| panel_bg(t)),
     ]
     .width(Length::Fill)
     .height(Length::Fixed(WIZARD_ACTION_BAR_HEIGHT))

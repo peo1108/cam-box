@@ -340,7 +340,9 @@ pub const SLATE_DARK: Palette = Palette {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ThemeSeed {
+    /// A painting behind the window; see [`crate::painting`].
     #[default]
+    Painted,
     Indigo,
     Teal,
     Slate,
@@ -349,6 +351,7 @@ pub enum ThemeSeed {
 impl ThemeSeed {
     pub const fn label_key(self) -> &'static str {
         match self {
+            Self::Painted => "theme_seed_painted",
             Self::Indigo => "theme_seed_indigo",
             Self::Teal => "theme_seed_teal",
             Self::Slate => "theme_seed_slate",
@@ -357,6 +360,7 @@ impl ThemeSeed {
 
     pub const fn code(self) -> &'static str {
         match self {
+            Self::Painted => "painted",
             Self::Indigo => "indigo",
             Self::Teal => "teal",
             Self::Slate => "slate",
@@ -365,6 +369,7 @@ impl ThemeSeed {
 
     pub fn from_code(code: &str) -> Option<Self> {
         match code {
+            "painted" => Some(Self::Painted),
             "indigo" => Some(Self::Indigo),
             "teal" => Some(Self::Teal),
             "slate" => Some(Self::Slate),
@@ -376,8 +381,6 @@ impl ThemeSeed {
 #[derive(Debug, Clone, Copy)]
 struct RuntimeTheme {
     seed: ThemeSeed,
-    /// Read only via `runtime_dark`, whose sole consumer is macOS-gated.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     dark_mode: bool,
 }
 
@@ -403,15 +406,20 @@ fn runtime_theme() -> RuntimeTheme {
 }
 
 /// Current runtime dark-mode flag (kept in sync by `sync_runtime_theme`), for view code
-/// with no `&iced::Theme` in hand. Only the macOS About-view app-icon selection reads
-/// it, so it is dead on other targets.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+/// with no `&iced::Theme` in hand.
 pub fn runtime_dark() -> bool {
     runtime_theme().dark_mode
 }
 
+/// Accent currently in effect, for style code with no `App` in hand.
+pub fn runtime_seed() -> ThemeSeed {
+    runtime_theme().seed
+}
+
 pub fn palette_for(seed: ThemeSeed, dark_mode: bool) -> Palette {
     match (seed, dark_mode) {
+        (ThemeSeed::Painted, false) => crate::painting::WATERCOLOR,
+        (ThemeSeed::Painted, true) => crate::painting::STARRY_NIGHT,
         (ThemeSeed::Indigo, false) => LIGHT,
         (ThemeSeed::Indigo, true) => DARK,
         (ThemeSeed::Teal, false) => TEAL_LIGHT,
@@ -591,6 +599,8 @@ pub fn font_family_for_language(language_code: &str) -> &'static str {
     match language_code {
         "ja" => "Noto Sans JP",
         "zh" => "Noto Sans SC",
+        // Covers Latin and Vietnamese only.
+        "vi" | "en" | "fr" => "Baloo 2",
         _ => DEFAULT_FONT_FAMILY,
     }
 }
@@ -666,7 +676,7 @@ pub fn surface_card_style(
     use iced::widget::container;
     let p = active_palette_for(t);
     container::Style {
-        background: Some(level.bg(&p).into()),
+        background: Some(crate::painting::paper(level.bg(&p), crate::painting::CARD).into()),
         border: iced::Border {
             color: p.outline_variant,
             width: 1.0,
@@ -766,8 +776,13 @@ mod slate_seed_tests {
     }
 
     #[test]
-    fn slate_text_pairs_meet_aa_contrast_in_light_and_dark() {
-        for (mode, p) in [("light", SLATE_LIGHT), ("dark", SLATE_DARK)] {
+    fn text_pairs_meet_aa_contrast_in_light_and_dark() {
+        for (mode, p) in [
+            ("slate light", SLATE_LIGHT),
+            ("slate dark", SLATE_DARK),
+            ("watercolor", crate::painting::WATERCOLOR),
+            ("starry night", crate::painting::STARRY_NIGHT),
+        ] {
             let pairs = [
                 ("on_surface/surface", p.on_surface, p.surface),
                 (
@@ -797,6 +812,11 @@ mod slate_seed_tests {
                 ),
                 ("on_primary/primary", p.on_primary, p.primary),
                 (
+                    "on_warning_container/warning_container",
+                    p.on_warning_container,
+                    p.warning_container,
+                ),
+                (
                     "on_primary_container/primary_container",
                     p.on_primary_container,
                     p.primary_container,
@@ -819,13 +839,23 @@ mod slate_seed_tests {
     /// degrees of them, which is why it read as an error. A third of the hue
     /// circle apart keeps the accent container from reading as an error one.
     #[test]
-    fn slate_primary_container_is_clear_of_the_error_container() {
-        for (mode, p) in [("light", SLATE_LIGHT), ("dark", SLATE_DARK)] {
-            let distance = hue_distance(p.primary_container, p.error_container);
-            assert!(
-                distance >= 120.0,
-                "{mode}: primary_container is only {distance:.0} degrees from error_container"
-            );
+    fn accent_containers_are_clear_of_the_error_container() {
+        for (mode, p) in [
+            ("slate light", SLATE_LIGHT),
+            ("slate dark", SLATE_DARK),
+            ("watercolor", crate::painting::WATERCOLOR),
+            ("starry night", crate::painting::STARRY_NIGHT),
+        ] {
+            for (role, accent) in [
+                ("primary_container", p.primary_container),
+                ("secondary_container", p.secondary_container),
+            ] {
+                let distance = hue_distance(accent, p.error_container);
+                assert!(
+                    distance >= 120.0,
+                    "{mode}: {role} is only {distance:.0} degrees from error_container"
+                );
+            }
         }
         // The threshold rejects the retired Rose container.
         assert!(hue_distance(color!(0xFFD9E3), LIGHT.error_container) < 120.0);
@@ -842,12 +872,12 @@ mod slate_seed_tests {
     }
 
     #[test]
-    fn a_saved_rose_seed_starts_on_indigo() {
+    fn a_saved_rose_seed_starts_on_the_default() {
         assert_eq!(ThemeSeed::from_code("rose"), None);
         assert_eq!(ThemeSeed::from_code("slate"), Some(ThemeSeed::Slate));
         assert_eq!(ThemeSeed::Slate.code(), "slate");
         assert_eq!(ThemeSeed::Slate.label_key(), "theme_seed_slate");
-        assert_eq!(crate::app::startup_theme_seed("rose"), ThemeSeed::Indigo);
+        assert_eq!(crate::app::startup_theme_seed("rose"), ThemeSeed::Painted);
         assert_eq!(crate::app::startup_theme_seed("slate"), ThemeSeed::Slate);
     }
 }
@@ -875,6 +905,9 @@ mod font_family_tests {
             include_bytes!("../fonts/noto/NotoSansSC-Regular.subset.otf") as &[u8],
             include_bytes!("../fonts/noto/NotoSansSC-Medium.subset.otf") as &[u8],
             include_bytes!("../fonts/noto/NotoSansSC-Bold.subset.otf") as &[u8],
+            include_bytes!("../fonts/baloo/Baloo2-Regular.ttf") as &[u8],
+            include_bytes!("../fonts/baloo/Baloo2-Medium.ttf") as &[u8],
+            include_bytes!("../fonts/baloo/Baloo2-Bold.ttf") as &[u8],
         ] {
             db.load_font_data(bytes.to_vec());
         }
@@ -930,5 +963,7 @@ mod font_family_tests {
         assert_eq!(super::font_family_for_language("ko"), "Noto Sans KR");
         assert_eq!(super::font_family_for_language("ja"), "Noto Sans JP");
         assert_eq!(super::font_family_for_language("zh"), "Noto Sans SC");
+        assert_eq!(super::font_family_for_language("vi"), "Baloo 2");
+        assert_eq!(super::font_family_for_language("ru"), "Noto Sans KR");
     }
 }

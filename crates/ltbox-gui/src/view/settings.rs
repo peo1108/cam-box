@@ -154,7 +154,7 @@ fn settings_card(title: String, rows: Vec<Element<'static, Message>>) -> Element
         .style(|t: &Theme| {
             let p = pal_of(t);
             container::Style {
-                background: Some(p.surface_container.into()),
+                background: Some(painting::paper(p.surface_container, painting::CARD).into()),
                 border: iced::Border {
                     color: p.outline_variant,
                     width: 1.0,
@@ -380,16 +380,21 @@ impl App {
         );
 
         let seed_control = settings_segmented_control(
-            [ThemeSeed::Indigo, ThemeSeed::Teal, ThemeSeed::Slate]
-                .into_iter()
-                .map(|seed| {
-                    (
-                        self.t(seed.label_key()).to_string(),
-                        self.theme_seed == seed,
-                        Message::Settings(SettingsMsg::SetThemeSeed(seed)),
-                    )
-                })
-                .collect(),
+            [
+                ThemeSeed::Painted,
+                ThemeSeed::Indigo,
+                ThemeSeed::Teal,
+                ThemeSeed::Slate,
+            ]
+            .into_iter()
+            .map(|seed| {
+                (
+                    self.t(seed.label_key()).to_string(),
+                    self.theme_seed == seed,
+                    Message::Settings(SettingsMsg::SetThemeSeed(seed)),
+                )
+            })
+            .collect(),
             true,
         );
         let seed_row = settings_row(

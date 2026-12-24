@@ -99,7 +99,7 @@ pub(crate) fn wizard_step_bar(
                 // shell chrome, so it takes the body background rather than
                 // the surface the app bar and status bar share.
                 .style(|t: &Theme| container::Style {
-                    background: Some(pal_of(t).background.into()),
+                    background: Some(painting::paper(pal_of(t).background, 0.4).into()),
                     ..Default::default()
                 }),
             widget::rule::horizontal(1).style(shell_rule_style),
@@ -203,7 +203,7 @@ pub(crate) fn wizard_step_bar(
                 // shell chrome, so it takes the body background rather than
                 // the surface the app bar and status bar share.
                 .style(|t: &Theme| container::Style {
-                    background: Some(pal_of(t).background.into()),
+                    background: Some(painting::paper(pal_of(t).background, 0.4).into()),
                     ..Default::default()
                 }),
             widget::rule::horizontal(1).style(shell_rule_style),
@@ -249,8 +249,8 @@ fn large_top_app_bar_with_chip<'a>(
     // the bar, and a single line stays vertically centred beside the title.
     let mut content = row![
         text(title)
-            .size(theme::text_size::TITLE_LARGE)
-            .font(theme::emphasis::medium())
+            .size(painting::heading_size(theme::text_size::TITLE_LARGE))
+            .font(painting::heading_font())
             .line_height(28.0 / 22.0)
             .style(on_surface_style)
             .wrapping(iced::widget::text::Wrapping::None)
@@ -410,8 +410,8 @@ fn expanded_action_bar<'a>(
     trailing: Option<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let title = text(title)
-        .size(theme::text_size::TITLE_LARGE)
-        .font(theme::emphasis::medium())
+        .size(painting::heading_size(theme::text_size::TITLE_LARGE))
+        .font(painting::heading_font())
         .line_height(1.0)
         .style(on_surface_style)
         .wrapping(iced::widget::text::Wrapping::None);

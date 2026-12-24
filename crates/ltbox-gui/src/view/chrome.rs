@@ -41,7 +41,16 @@ impl App {
         }
         let alpha = 0.55 * (1.0 - self.page_reveal.amount());
         let mut page = widget::Stack::new()
-            .push(self.content())
+            .push(
+                container(self.content())
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .style(|t| container::Style {
+                        background: painting::active()
+                            .then(|| with_alpha(pal_of(t).background, painting::PAGE).into()),
+                        ..Default::default()
+                    }),
+            )
             .width(Length::Fill)
             .height(Length::Fill);
         if alpha > 0.0 {
@@ -100,6 +109,8 @@ impl App {
                 })
                 .into()
         };
+
+        let framed = painting::backdrop(framed);
 
         // Error banner below popups so the scrim dims the banner too.
         let mut layers: Vec<Element<'_, Message>> = vec![framed];
@@ -400,7 +411,9 @@ impl App {
                 container::Style::default()
             } else {
                 container::Style {
-                    background: Some(pal_of(t).surface_container_low.into()),
+                    background: Some(
+                        painting::paper(pal_of(t).surface_container_low, painting::BAR).into(),
+                    ),
                     ..Default::default()
                 }
             }

@@ -380,6 +380,20 @@ pub(crate) fn initialize(app: &mut App) {
     };
 
     app.demo_scene = Some(scene);
+    // `LTBOX_DEMO_THEME=<accent>:<light|dark>` overrides the saved appearance.
+    if let Ok(look) = std::env::var("LTBOX_DEMO_THEME")
+        && let Some((seed, mode)) = look.split_once(':')
+        && let Some(seed) = ThemeSeed::from_code(seed)
+    {
+        app.theme_seed = seed;
+        app.dark_mode = mode == "dark";
+        app.theme_choice = if app.dark_mode {
+            ThemeChoice::Dark
+        } else {
+            ThemeChoice::Light
+        };
+        app.sync_runtime_theme();
+    }
     app.driver_status = Some(match scene {
         Scene::DriversMissing => ltbox_device::driver::DriverStatus::Missing(vec!["qcserlib.inf"]),
         _ => ltbox_device::driver::DriverStatus::Present,

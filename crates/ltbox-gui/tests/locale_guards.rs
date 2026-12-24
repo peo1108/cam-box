@@ -684,7 +684,7 @@ fn every_localized_character_is_in_the_bundled_subset_for_its_locale() {
     // character only in Regular falls back to another face at medium or bold.
     let mut failures = Vec::new();
     for locale in locale_codes() {
-        let region = locale_family(&locale).trim_start_matches("Noto Sans ");
+        let family = locale_family(&locale);
         let mut used = BTreeSet::new();
         for value in load_locale(&locale).values() {
             used.extend(value.chars());
@@ -692,8 +692,11 @@ fn every_localized_character_is_in_the_bundled_subset_for_its_locale() {
         used.retain(|ch| !ch.is_whitespace() && !PLATFORM_FALLBACK_CHARS.contains(ch));
 
         for weight in ["Regular", "Medium", "Bold"] {
-            let face = format!("NotoSans{region}-{weight}.subset.otf");
-            let covered = subset_codepoints(&manifest_dir().join("fonts/noto").join(&face));
+            let face = match family.strip_prefix("Noto Sans ") {
+                Some(region) => format!("noto/NotoSans{region}-{weight}.subset.otf"),
+                None => format!("baloo/Baloo2-{weight}.ttf"),
+            };
+            let covered = subset_codepoints(&manifest_dir().join("fonts").join(&face));
             let missing = used
                 .iter()
                 .filter(|ch| !covered.contains(&(**ch as u32)))
@@ -980,6 +983,7 @@ const SYSUPDATE_LIST_ROWS: &[ListRowCopy] = &[
 
 const THEME_OPTIONS: &[CopySource] = &[key("theme_system"), key("theme_light"), key("theme_dark")];
 const THEME_SEED_OPTIONS: &[CopySource] = &[
+    key("theme_seed_painted"),
     key("theme_seed_indigo"),
     key("theme_seed_teal"),
     key("theme_seed_slate"),
@@ -1323,6 +1327,8 @@ fn load_bundled_locale_fonts() {
             include_bytes!("../fonts/noto/NotoSansJP-Medium.subset.otf").as_slice(),
             include_bytes!("../fonts/noto/NotoSansSC-Regular.subset.otf").as_slice(),
             include_bytes!("../fonts/noto/NotoSansSC-Medium.subset.otf").as_slice(),
+            include_bytes!("../fonts/baloo/Baloo2-Regular.ttf").as_slice(),
+            include_bytes!("../fonts/baloo/Baloo2-Medium.ttf").as_slice(),
         ] {
             font_system.load_font(std::borrow::Cow::Borrowed(bytes));
         }
@@ -1334,6 +1340,7 @@ fn locale_family(locale: &str) -> &'static str {
     match locale {
         "ja" => "Noto Sans JP",
         "zh" => "Noto Sans SC",
+        "vi" | "en" | "fr" => "Baloo 2",
         _ => "Noto Sans KR",
     }
 }

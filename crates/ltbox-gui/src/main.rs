@@ -42,6 +42,7 @@ mod motion;
 mod navigation;
 mod operation_execution;
 mod operation_phase;
+mod painting;
 mod pickers;
 mod platform_installers;
 mod poll_state;
@@ -452,6 +453,10 @@ fn main() -> iced::Result {
         include_bytes!("../fonts/noto/NotoSansSC-Regular.subset.otf") as &[u8],
         include_bytes!("../fonts/noto/NotoSansSC-Medium.subset.otf") as &[u8],
         include_bytes!("../fonts/noto/NotoSansSC-Bold.subset.otf") as &[u8],
+        // The UI face for Vietnamese, English and French, shared with Cam Kernel SU.
+        include_bytes!("../fonts/baloo/Baloo2-Regular.ttf") as &[u8],
+        include_bytes!("../fonts/baloo/Baloo2-Medium.ttf") as &[u8],
+        include_bytes!("../fonts/baloo/Baloo2-Bold.ttf") as &[u8],
         // Latin-only, for the few slots that want fixed-width digits and
         // letters: file paths and country codes. `iced::Font::MONOSPACE` names
         // a family the bundle does not carry, so it would fall through to
@@ -463,6 +468,9 @@ fn main() -> iced::Result {
     // Subset Lucide TTF generated at build time from `fonts/lucide.toml`,
     // registered as family "lucide" for the text-based icon widgets (`mod icon`).
     app = app.font(icon::FONT);
+    for bytes in painting::FONTS {
+        app = app.font(bytes);
+    }
     let result = app.run();
     settings_store::flush();
     result

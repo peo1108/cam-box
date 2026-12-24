@@ -49,6 +49,19 @@ File mới:
 | `crates/ltbox-gui/src/{demo.rs,main_tests.rs}` | Cảnh demo và test menu |
 | `crates/ltbox-gui/{lang/*.json,fonts/lucide.toml}` | Chuỗi giao diện và ba icon |
 
+## Giao diện tranh vẽ
+
+Màu nhấn **Tranh vẽ** là mặc định: chế độ sáng dùng tranh màu nước, chế độ tối dùng tranh đêm sao. Chọn màu nhấn khác thì nền trở lại như LTBox. Cấu hình đã lưu màu nhấn cũ được giữ nguyên.
+
+| File | Nội dung |
+|---|---|
+| `crates/ltbox-gui/src/painting.rs` | Bảng màu, độ trong của các lớp, phông tiêu đề, lớp tranh nền |
+| `crates/ltbox-gui/assets/paintings/` | Hai bức tranh và `paint.py` để vẽ lại |
+| `crates/ltbox-gui/fonts/baloo/` | Baloo 2, phông giao diện cho tiếng Việt, Anh và Pháp |
+| `crates/ltbox-gui/fonts/display/` | Charmonman (sáng) và Grechen Fuemen (tối), chỉ cho tên trang và tên máy |
+
+Các file của LTBox (`theme.rs`, `view/`, `widgets.rs`, `sidebar_wave.rs`, `quick.rs`) chỉ gọi hàm trong `painting.rs`, không đổi bố cục.
+
 ## Sao lưu firmware
 
 Công tắc Flash | Sao lưu ở trang Flash firmware. Bản lưu được Flash firmware và Flash firmware đơn giản nhận như firmware gốc. Thiết kế: [spec](superpowers/specs/2026-12-25-firmware-backup-design.md).

@@ -198,6 +198,9 @@ pub struct RootPipelineConfig {
     /// GKI mode → patch `boot.img` via `gki::patch_boot` instead of the
     /// Magisk/KSU ramdisk path.
     pub gki_mode: bool,
+    /// GKI mode with Cam's published kernel instead of a file: the canonical
+    /// model it is for ([`crate::cam_gki::supported_model`]).
+    pub cam_gki_model: Option<&'static str>,
     /// APatch: `.kpm` modules to embed.
     pub kpm_paths: Vec<PathBuf>,
     /// APatch: empty for default signature/UID auth, or an optional user key
@@ -488,6 +491,11 @@ pub fn provider_repo(provider: RootProvider) -> Option<&'static str> {
 pub fn stage_root_payload(cfg: &RootPipelineConfig) -> Result<()> {
     fs::create_dir_all(&cfg.work_dir)?;
     if cfg.gki_mode {
+        if let Some(model) = cfg.cam_gki_model {
+            let repo = provider_repo(RootProvider::CamKernelSU)
+                .ok_or_else(|| LtboxError::Patch("Cam provider repo missing".into()))?;
+            crate::cam_gki::stage(repo, cfg.release_tag.as_deref(), model, &cfg.work_dir)?;
+        }
         return Ok(());
     }
     match cfg.family {
@@ -677,59 +685,62 @@ pub fn build_patched_artifacts(
         stage_root_payload(cfg)?;
     }
 
-    let (patched_root_image, skroot_root_key) = if cfg.gki_mode {
-        // GKI: swap kernel blob from user's AnyKernel3 zip — no GitHub fetch.
-        let kernel_zip = cfg.gki_kernel_zip.as_ref().ok_or_else(|| {
-            LtboxError::Patch("GKI mode requires a custom kernel zip — none supplied".into())
-        })?;
-        live_tr!("GKI", "log_gki_kernel_zip", path = kernel_zip.display());
-        (gki::patch_boot(&cfg.work_dir, kernel_zip)?, None)
-    } else {
-        match cfg.family {
-            RootFamily::Magisk => {
-                live_tr!(
-                    "Magisk",
-                    "log_magisk_patching_image",
-                    image = stock_filename
-                );
-                (
-                    crate::magisk::patch_root_image(
-                        &cfg.work_dir,
-                        cfg.root_image_target,
-                        &cfg.preinit_device,
-                    )?,
-                    None,
-                )
+    let (patched_root_image, skroot_root_key) =
+        if let Some(model) = cfg.cam_gki_model.filter(|_| cfg.gki_mode) {
+            (crate::cam_gki::patch_boot(&cfg.work_dir, model)?, None)
+        } else if cfg.gki_mode {
+            // GKI: swap kernel blob from user's AnyKernel3 zip — no GitHub fetch.
+            let kernel_zip = cfg.gki_kernel_zip.as_ref().ok_or_else(|| {
+                LtboxError::Patch("GKI mode requires a custom kernel zip — none supplied".into())
+            })?;
+            live_tr!("GKI", "log_gki_kernel_zip", path = kernel_zip.display());
+            (gki::patch_boot(&cfg.work_dir, kernel_zip)?, None)
+        } else {
+            match cfg.family {
+                RootFamily::Magisk => {
+                    live_tr!(
+                        "Magisk",
+                        "log_magisk_patching_image",
+                        image = stock_filename
+                    );
+                    (
+                        crate::magisk::patch_root_image(
+                            &cfg.work_dir,
+                            cfg.root_image_target,
+                            &cfg.preinit_device,
+                        )?,
+                        None,
+                    )
+                }
+                RootFamily::KernelSU => {
+                    live_tr!("KSU", "log_ksu_patching_image", image = stock_filename);
+                    (
+                        crate::ksu::patch_root_image(
+                            &cfg.work_dir,
+                            cfg.root_image_target,
+                            cfg.provider.ksu_module_name(),
+                        )?,
+                        None,
+                    )
+                }
+                RootFamily::APatch => {
+                    live_tr!(
+                        "APatch",
+                        "log_apatch_patching_boot",
+                        kpm_count = cfg.kpm_paths.len(),
+                        superkey_len = cfg.superkey.len()
+                    );
+                    (
+                        crate::apatch::patch_boot(&cfg.work_dir, &cfg.kpm_paths, &cfg.superkey)?,
+                        None,
+                    )
+                }
+                RootFamily::Skroot => {
+                    let patched = skroot::patch_boot(&cfg.work_dir)?;
+                    (patched.image, Some(patched.root_key))
+                }
             }
-            RootFamily::KernelSU => {
-                live_tr!("KSU", "log_ksu_patching_image", image = stock_filename);
-                (
-                    crate::ksu::patch_root_image(
-                        &cfg.work_dir,
-                        cfg.root_image_target,
-                        cfg.provider.ksu_module_name(),
-                    )?,
-                    None,
-                )
-            }
-            RootFamily::APatch => {
-                live_tr!(
-                    "APatch",
-                    "log_apatch_patching_boot",
-                    kpm_count = cfg.kpm_paths.len(),
-                    superkey_len = cfg.superkey.len()
-                );
-                (
-                    crate::apatch::patch_boot(&cfg.work_dir, &cfg.kpm_paths, &cfg.superkey)?,
-                    None,
-                )
-            }
-            RootFamily::Skroot => {
-                let patched = skroot::patch_boot(&cfg.work_dir)?;
-                (patched.image, Some(patched.root_key))
-            }
-        }
-    };
+        };
 
     let final_root_image = cfg.output_dir.join(stock_filename);
     if final_root_image.exists() {
@@ -917,6 +928,7 @@ mod root_target_tests {
             kernel_version: None,
             kernel_gki_branch: None,
             gki_mode: false,
+            cam_gki_model: None,
             kpm_paths: Vec::new(),
             superkey: String::new(),
             magisk_forks_apk: None,

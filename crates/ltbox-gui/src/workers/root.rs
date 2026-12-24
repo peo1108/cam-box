@@ -278,9 +278,24 @@ pub(crate) fn root_worker(
         return Err(tr_args!("model_unsupported", model = device_model.as_str()));
     }
     let family = family.ok_or_else(|| tr("err_root_family_missing"))?;
+    // Cam's published kernel, unless a kernel file was picked.
+    let cam_gki_model =
+        if is_gki_route && provider == Some(Provider::CamKernelSU) && file_path.is_none() {
+            Some(
+                ltbox_patch::cam_gki::supported_model(&device_model)
+                    .ok_or_else(|| tr_args!("model_unsupported", model = device_model.as_str()))?,
+            )
+        } else {
+            None
+        };
     let is_skroot_route = family == Family::Skroot;
     let (provider, version) =
         resolve_provider_version(is_gki_route, is_skroot_route, provider, version)?;
+    let provider = if cam_gki_model.is_some() {
+        Provider::CamKernelSU
+    } else {
+        provider
+    };
 
     use ltbox_patch::root_pipeline::{
         RootFamily, RootImageTarget, RootPipelineConfig, RootProvider, RootVersion,
@@ -438,6 +453,7 @@ pub(crate) fn root_worker(
             None
         },
         gki_mode: is_gki_route,
+        cam_gki_model,
         kpm_paths: kpm_paths.clone(),
         // APatch defaults to signature/UID authorization without a preset key.
         superkey: String::new(),
@@ -995,6 +1011,28 @@ mod tests {
                 PhaseReporter::from_labels(vec!["prepare".into()]),
             );
             assert_eq!(result.unwrap_err(), tr("err_root_loader_not_selected"));
+        }
+    }
+
+    #[test]
+    fn cam_gki_is_refused_on_a_model_without_a_kernel() {
+        let app = crate::App::default();
+        for (model, expected) in [
+            ("TB323FU", tr("err_root_loader_not_selected")),
+            ("TB324ZC", tr_args!("model_unsupported", model = "TB324ZC")),
+        ] {
+            let result = root_worker(
+                RootRequest {
+                    family: Some(Family::KernelSU),
+                    mode: Some(RootMode::Gki),
+                    provider: Some(Provider::CamKernelSU),
+                    device_model: model.into(),
+                    ..RootRequest::default()
+                },
+                app.live_labels(),
+                PhaseReporter::from_labels(vec!["prepare".into()]),
+            );
+            assert_eq!(result.unwrap_err(), expected);
         }
     }
 

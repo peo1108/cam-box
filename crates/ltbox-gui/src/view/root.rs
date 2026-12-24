@@ -605,20 +605,41 @@ impl App {
         } else {
             &["apk"]
         };
-        let mut content = column![
-            self.wizard_picker_row(
-                self.root.file_path.as_deref(),
-                PickerPathKind::File,
-                Some(Message::Root(RootMsg::RootSelectFile)),
-                None
-            ),
-            text(subtitle.to_string())
-                .size(theme::text_size::BODY_SMALL)
-                .style(muted_style),
-        ]
-        .spacing(6)
-        .padding(PICKER_BODY_PADDING)
-        .width(Length::Fill);
+        let mut content = column![].width(Length::Fill);
+        if self.root.is_gki() && ltbox_patch::cam_gki::supported_model(&self.device.model).is_some()
+        {
+            let cam = Provider::CamKernelSU;
+            content = content.push(wizard_list_option_card_recommended(
+                cam.icon_sized(self.wizard_list_icon(WIZARD_LIST_ICON_SIZE)),
+                self.t(cam.label_key()),
+                self.t("provider_cam_gki_desc"),
+                self.root.is_cam_gki(),
+                Some(Message::Root(RootMsg::RootProvider(cam))),
+                self.wizard_list_metrics(WIZARD_LIST_LABEL_SIZE, WIZARD_LIST_DESC_SIZE),
+                (
+                    self.t("root_recommended_label"),
+                    self.t("root_recommended_tip"),
+                ),
+            ));
+        }
+        let mut content = content
+            .push(
+                column![
+                    self.wizard_picker_row(
+                        self.root.file_path.as_deref(),
+                        PickerPathKind::File,
+                        Some(Message::Root(RootMsg::RootSelectFile)),
+                        None
+                    ),
+                    text(subtitle.to_string())
+                        .size(theme::text_size::BODY_SMALL)
+                        .style(muted_style),
+                ]
+                .spacing(6),
+            )
+            .spacing(6)
+            .padding(PICKER_BODY_PADDING)
+            .width(Length::Fill);
         if self.root.provider == Some(Provider::KernelSULocal) {
             for (label, path, module) in [
                 ("ksuinit", &self.root.ksuinit_path, false),
@@ -897,7 +918,15 @@ impl App {
             grid_rows.push(confirm_definition_row(self.t("root_step_mode"), &mode));
         }
 
-        if self.root.is_gki() {
+        if self.root.is_cam_gki() {
+            grid_rows.push(confirm_definition_row(
+                self.t("root_step_kernel"),
+                self.t(Provider::CamKernelSU.label_key()),
+            ));
+            if let Some(tag) = self.root.release_tag.as_deref() {
+                grid_rows.push(confirm_definition_row(self.t("root_confirm_release"), tag));
+            }
+        } else if self.root.is_gki() {
             let path = self.root.file_path.clone().unwrap_or_else(|| dash.clone());
             trailing_rows.push(confirm_path_row(self.t("root_step_kernel"), &path));
         } else if self.root.is_local() {

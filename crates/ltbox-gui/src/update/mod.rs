@@ -693,7 +693,7 @@ impl App {
                 if let Some(p) = path {
                     self.remember_recent(self.picker_target.kind(), &p);
                     if self.picker_target == PickerTarget::RootFile {
-                        self.root.file_path = Some(p);
+                        self.root.set_file(p);
                     }
                 }
                 self.picker_target = PickerTarget::None;
@@ -716,7 +716,7 @@ impl App {
                 }
                 self.remember_recent(target.kind(), &path);
                 if target == PickerTarget::RootFile {
-                    self.root.file_path = Some(path);
+                    self.root.set_file(path);
                 }
             }
             Message::RecentFolderPicked(target, path) => {

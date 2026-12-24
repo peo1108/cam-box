@@ -81,11 +81,38 @@ impl RootWizard {
     pub(crate) fn is_gki(&self) -> bool {
         self.mode == Some(RootMode::Gki)
     }
+    /// GKI with Cam's published kernel; a picked file takes its place.
+    pub(crate) fn is_cam_gki(&self) -> bool {
+        self.is_gki() && self.provider == Some(Provider::CamKernelSU) && self.file_path.is_none()
+    }
+    /// Take a picked file: the GKI kernel, or a local provider's manager APK.
+    pub(crate) fn set_file(&mut self, path: String) {
+        self.file_path = Some(path);
+        if self.is_gki() {
+            self.provider = None;
+            self.release_tag = None;
+        }
+    }
     pub(crate) fn is_local(&self) -> bool {
         matches!(
             self.provider,
             Some(Provider::MagiskForks | Provider::KernelSULocal)
         )
+    }
+    /// Whether Next on the current step first asks which release to use.
+    pub(crate) fn picks_release(&self) -> bool {
+        match self.step {
+            RootStep::Provider => self.is_cam_gki(),
+            RootStep::Version => {
+                !self.is_gki() && !self.is_local() && self.version == Some(VerChoice::Stable)
+            }
+            RootStep::NightlySource => {
+                !self.is_gki()
+                    && !self.is_local()
+                    && self.nightly_source == Some(NightlySource::AutoDetect)
+            }
+            _ => false,
+        }
     }
     pub(crate) fn is_nightly(&self) -> bool {
         self.version == Some(VerChoice::Nightly)
@@ -206,7 +233,7 @@ impl Wizard for RootWizard {
             }
             RootStep::Provider => {
                 if self.is_gki() {
-                    self.file_path.is_some()
+                    self.file_path.is_some() || self.is_cam_gki()
                 } else {
                     self.provider.is_some()
                 }

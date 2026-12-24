@@ -59,6 +59,7 @@ pub(crate) const VALID_SCENES: &[&str] = &[
     "view:root-mode",
     "view:root-skroot-flavor",
     "view:root-provider",
+    "view:root-gki",
     "view:root-version",
     "view:root-nightly-source",
     "view:root-run-id",
@@ -120,6 +121,8 @@ pub(crate) enum RootScene {
     Mode,
     SkrootFlavor,
     Provider,
+    /// GKI kernel choice on a model Cam has a kernel for.
+    Gki,
     Version,
     NightlySource,
     RunIdPopup,
@@ -175,6 +178,7 @@ impl Scene {
             "view:root-mode" => Some(Self::Root(RootScene::Mode)),
             "view:root-skroot-flavor" => Some(Self::Root(RootScene::SkrootFlavor)),
             "view:root-provider" => Some(Self::Root(RootScene::Provider)),
+            "view:root-gki" => Some(Self::Root(RootScene::Gki)),
             "view:root-version" => Some(Self::Root(RootScene::Version)),
             "view:root-nightly-source" => Some(Self::Root(RootScene::NightlySource)),
             "view:root-run-id" => Some(Self::Root(RootScene::RunIdPopup)),
@@ -280,7 +284,12 @@ impl Scene {
 
         DevicePollResult {
             status: ConnectionStatus::Adb,
-            model: "TB520FU".to_string(),
+            model: if self == Self::Root(RootScene::Gki) {
+                "TB323FU"
+            } else {
+                "TB520FU"
+            }
+            .to_string(),
             android_version: "15".to_string(),
             slot: "_a".to_string(),
             firmware: "ZUXOS_1.5.10.186_ST_260408".to_string(),
@@ -558,6 +567,13 @@ fn apply_root_scene(app: &mut App, scene: RootScene) {
             step: RootStep::Provider,
             family: Some(Family::Magisk),
             provider: Some(Provider::Magisk),
+            ..RootWizard::default()
+        },
+        RootScene::Gki => RootWizard {
+            step: RootStep::Provider,
+            family: Some(Family::KernelSU),
+            mode: Some(RootMode::Gki),
+            provider: Some(Provider::CamKernelSU),
             ..RootWizard::default()
         },
         RootScene::Version => RootWizard {
@@ -1099,6 +1115,7 @@ mod tests {
             ("view:root-mode", View::Root),
             ("view:root-skroot-flavor", View::Root),
             ("view:root-provider", View::Root),
+            ("view:root-gki", View::Root),
             ("view:root-version", View::Root),
             ("view:root-nightly-source", View::Root),
             ("view:root-run-id", View::Root),
@@ -1139,6 +1156,10 @@ mod tests {
                     assert_eq!(app.root.step, RootStep::Provider);
                     assert_eq!(app.root.family, Some(Family::Magisk));
                     assert_eq!(app.root.provider, Some(Provider::Magisk));
+                }
+                Scene::Root(RootScene::Gki) => {
+                    assert_eq!(app.root.step, RootStep::Provider);
+                    assert!(app.root.is_cam_gki());
                 }
                 Scene::Root(RootScene::Version) => {
                     assert_eq!(app.root.step, RootStep::Version);

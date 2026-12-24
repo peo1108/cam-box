@@ -8,6 +8,7 @@ pub mod abl;
 pub mod apatch;
 pub mod avb;
 pub mod boot;
+pub mod cam_gki;
 pub mod country;
 pub mod ext4;
 pub mod gki;

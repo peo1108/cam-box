@@ -48,6 +48,17 @@ impl App {
             ));
             return false;
         }
+        if self.root.is_cam_gki()
+            && ltbox_patch::cam_gki::supported_model(&self.device.model).is_none()
+        {
+            self.root.provider = None;
+            self.root.step = RootStep::Provider;
+            self.error_msg = Some(tr_args!(
+                "model_unsupported",
+                model = self.device.model.as_str()
+            ));
+            return false;
+        }
         self.validate_loader_path(&self.root.folder_path.clone())
             .is_ok()
     }
@@ -181,6 +192,11 @@ impl App {
                 {
                     return Task::none();
                 }
+                if self.root.mode != Some(m) {
+                    // GKI offers only Cam or a file, so an LKM pick must not carry over.
+                    self.root.provider = None;
+                    self.root.release_tag = None;
+                }
                 self.root.mode = Some(m);
                 self.root.file_path = None;
                 self.root.ksuinit_path = None;
@@ -281,13 +297,7 @@ impl App {
                 if !self.root.can_next() {
                     return Task::none();
                 }
-                if (self.root.step == RootStep::Version
-                    && self.root.version == Some(VerChoice::Stable)
-                    || self.root.step == RootStep::NightlySource
-                        && self.root.nightly_source == Some(NightlySource::AutoDetect))
-                    && !self.root.is_local()
-                    && !self.root.is_gki()
-                {
+                if self.root.picks_release() {
                     if self.root.release_request.is_some() {
                         return Task::none();
                     }
@@ -423,12 +433,7 @@ impl App {
                 Task::none()
             }
             RootMsg::RootReleaseConfirm => {
-                if !self.root.release_popup_open
-                    || !(self.root.step == RootStep::Version
-                        && self.root.version == Some(VerChoice::Stable)
-                        || self.root.step == RootStep::NightlySource
-                            && self.root.nightly_source == Some(NightlySource::AutoDetect))
-                {
+                if !self.root.release_popup_open || !self.root.picks_release() {
                     return Task::none();
                 }
                 let Some(release) = self
@@ -590,6 +595,73 @@ impl App {
 #[cfg(test)]
 mod tests {
     use crate::*;
+
+    fn gki_app(model: &str) -> App {
+        let mut app = App {
+            root: RootWizard {
+                step: RootStep::Mode,
+                family: Some(Family::KernelSU),
+                mode: Some(RootMode::Lkm),
+                provider: Some(Provider::CamKernelSU),
+                ..RootWizard::default()
+            },
+            ..App::default()
+        };
+        app.device.model = model.into();
+        let _ = app.update_root(RootMsg::RootMode(RootMode::Gki));
+        app.root.step = RootStep::Provider;
+        app
+    }
+
+    #[test]
+    fn cam_gki_asks_for_a_release_and_needs_no_file() {
+        let mut app = gki_app("TB323FU");
+        // The LKM provider does not preselect the kernel.
+        assert!(!app.root.can_next());
+        let _ = app.update_root(RootMsg::RootProvider(Provider::CamKernelSU));
+        assert!(app.root.can_next());
+        let _ = app.update_root(RootMsg::RootNext);
+        assert!(app.root.release_popup_open);
+        assert_eq!(app.root.step, RootStep::Provider);
+        let request = app.root.release_request.unwrap();
+        let release = ltbox_core::github::PublishedRelease {
+            tag: "cam-v1.2.8".into(),
+            run_id: None,
+            prerelease: false,
+            published_at: String::new(),
+        };
+        let _ = app.update_root(RootMsg::RootReleasesLoaded(request, Ok(vec![release])));
+        let _ = app.update_root(RootMsg::RootReleaseConfirm);
+        assert_eq!(app.root.release_tag.as_deref(), Some("cam-v1.2.8"));
+        assert!(!app.root.release_popup_open);
+        assert_ne!(app.root.step, RootStep::Provider);
+    }
+
+    #[test]
+    fn gki_file_and_cam_kernel_replace_each_other() {
+        let mut app = gki_app("TB323FU");
+        let _ = app.update_root(RootMsg::RootProvider(Provider::CamKernelSU));
+        app.root.set_file("kernel.zip".into());
+        assert!(!app.root.is_cam_gki() && app.root.provider.is_none());
+        let _ = app.update_root(RootMsg::RootNext);
+        assert!(!app.root.release_popup_open);
+        assert_ne!(app.root.step, RootStep::Provider);
+
+        app.root.step = RootStep::Provider;
+        let _ = app.update_root(RootMsg::RootProvider(Provider::CamKernelSU));
+        assert!(app.root.is_cam_gki() && app.root.file_path.is_none());
+    }
+
+    #[test]
+    fn cam_gki_does_not_start_on_a_model_without_a_kernel() {
+        let mut app = gki_app("TB323FU");
+        let _ = app.update_root(RootMsg::RootProvider(Provider::CamKernelSU));
+        app.root.step = RootStep::Confirm;
+        app.device.model = "TB324ZC".into();
+        let _ = app.update_root(RootMsg::RootExecStart);
+        assert_eq!(app.root.step, RootStep::Provider);
+        assert!(app.root.provider.is_none() && app.error_msg.is_some());
+    }
 
     #[test]
     fn apatch_family_advances_without_superkey() {

@@ -80,6 +80,10 @@ pub(crate) const VALID_SCENES: &[&str] = &[
     "view:flash-parts-confirm",
     "view:dump-parts",
     "view:flash-confirm-no-device",
+    "view:backup",
+    "view:backup-check",
+    "view:backup-confirm",
+    "view:backup-running",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +122,8 @@ pub(crate) enum Scene {
     /// The `same:confirm` review with no tablet polled: Start disabled with
     /// its device reason.
     FlashConfirmNoDevice,
+    /// The Back up side of the Flash firmware page.
+    Backup(FirmwareBackupStep),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,6 +208,10 @@ impl Scene {
             "view:root-run-id" => Some(Self::Root(RootScene::RunIdPopup)),
             "view:root-kernel-version" => Some(Self::Root(RootScene::KernelVersionPopup)),
             "view:advanced-region-target" => Some(Self::AdvancedRegionTarget),
+            "view:backup" => Some(Self::Backup(FirmwareBackupStep::Loader)),
+            "view:backup-check" => Some(Self::Backup(FirmwareBackupStep::Check)),
+            "view:backup-confirm" => Some(Self::Backup(FirmwareBackupStep::Confirm)),
+            "view:backup-running" => Some(Self::Backup(FirmwareBackupStep::Execute)),
             "view:abl-analysis" => Some(Self::AblAnalysis),
             "view:sysupdate-rescue-loader" => {
                 Some(Self::SysUpdateRescue(SysUpdateRescueScene::Loader))
@@ -301,7 +311,8 @@ impl Scene {
             | Self::AdvancedRegionTarget
             | Self::AblAnalysis
             | Self::SysUpdateRescue(_)
-            | Self::PartitionTable(_) => {}
+            | Self::PartitionTable(_)
+            | Self::Backup(_) => {}
         }
 
         DevicePollResult {
@@ -405,6 +416,7 @@ pub(crate) fn initialize(app: &mut App) {
         Scene::AblAnalysis => apply_abl_analysis_scene(app),
         Scene::SysUpdateRescue(rescue_scene) => apply_sysupdate_rescue_scene(app, rescue_scene),
         Scene::PartitionTable(table) => apply_partition_table_scene(app, table),
+        Scene::Backup(step) => apply_backup_scene(app, step),
         Scene::FlashConfirmNoDevice => apply_wizard_scene(app, Flow::Same, WizardStep::Confirm),
         Scene::MultiDevice | Scene::MultiDeviceDialog | Scene::MultiDeviceChosen => {
             apply_multi_device_scene(app, scene);
@@ -437,6 +449,52 @@ fn apply_multi_device_scene(app: &mut App, scene: Scene) {
             }
         }
         _ => {}
+    }
+}
+
+/// The backup of a tablet that runs slot B after an update.
+fn apply_backup_scene(app: &mut App, step: FirmwareBackupStep) {
+    use ltbox_device::firmware_backup::{ActiveSlot, BackupPlan, ImageRead, MergeStatus};
+
+    app.current_view = View::Flash;
+    app.firmware_mode = FirmwareMode::Backup;
+    app.firmware_backup = FirmwareBackupWizard {
+        step,
+        loader_path: Some(LOADER_PATH.to_string()),
+        output_dir: Some(DUMP_OUTPUT_DIR.to_string()),
+        ..FirmwareBackupWizard::default()
+    };
+    if step == FirmwareBackupStep::Loader {
+        return;
+    }
+    let total_bytes = 21_800_000_000;
+    let read = ImageRead {
+        source: ltbox_device::edl::GptPartitionInfo {
+            lun: 0,
+            name: "super".to_string(),
+            start_sector: 6,
+            num_sectors: total_bytes / 4096,
+            size_bytes: total_bytes,
+        },
+        file: "super.img".to_string(),
+        private: false,
+    };
+    app.firmware_backup.entry_connection = Some(ConnectionStatus::Adb);
+    app.firmware_backup.scan = Some(BackupScan {
+        plan: BackupPlan {
+            active: ActiveSlot::B,
+            reads: vec![read; 92],
+            entries: Vec::new(),
+            unknown: vec!["vendor_extra".to_string()],
+            total_bytes,
+        },
+        merge: MergeStatus::Unknown,
+        free_bytes: Some(180_000_000_000),
+        model: Some(app.device.model.clone()),
+    });
+    if step == FirmwareBackupStep::Execute {
+        let phases = app.begin_phased_op(View::Flash, OperationPhaseKind::BackupFirmware);
+        let _ = phases.marker(2);
     }
 }
 

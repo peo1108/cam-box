@@ -68,6 +68,16 @@ fn done(detail: &str) -> StepOutcome {
     StepOutcome::Done(detail.into())
 }
 
+#[test]
+fn a_colon_is_never_left_without_a_detail() {
+    for colon in ["Read back:", "读回：", "Valeur relue :"] {
+        let text = with_detail(colon.into(), " ");
+        assert_eq!(text, format!("{colon} setup_no_output"));
+    }
+    assert_eq!(with_detail("Done.".into(), ""), "Done.");
+    assert_eq!(with_detail("Read back:".into(), " x\n"), "Read back: x");
+}
+
 // ----- runner -----
 
 const AUTO_OFF: &str = "cmd time_zone_detector set_auto_detection_enabled false";
@@ -204,6 +214,28 @@ fn a_connection_lost_while_debloating_stops_the_run() {
     assert_eq!(results[1].1, StepOutcome::NotRun);
 }
 
+#[test]
+fn an_empty_package_list_fails_debloat_and_the_run_goes_on() {
+    let mut sh = FakeShell::default();
+    scan_replies(&mut sh, "", "", "");
+    sh.reply("true", "");
+    time_replies(&mut sh, "Asia/Ho_Chi_Minh");
+    let results = run_plan(&mut sh, &plan(&[SetupStep::Debloat, SetupStep::Time]));
+    assert_failed_with(&results[0].1, "setup_debloat_scan");
+    assert_failed_with(&results[0].1, "no packages");
+    assert_eq!(results[1].1, done("Asia/Ho_Chi_Minh"));
+}
+
+#[test]
+fn a_scan_that_fails_on_a_dead_shell_is_a_lost_connection() {
+    let mut sh = FakeShell::default();
+    sh.fail("pm list packages -f --user 0");
+    sh.fail("true");
+    let results = run_plan(&mut sh, &plan(&[SetupStep::Debloat, SetupStep::Time]));
+    assert_failed_with(&results[0].1, "setup_connection_lost");
+    assert_eq!(results[1].1, StepOutcome::NotRun);
+}
+
 // ----- time -----
 
 #[test]
@@ -269,6 +301,14 @@ fn refresh_writes_both_rate_keys_and_locks_only_when_asked() {
         assert_eq!(
             commands(&sh),
             [PUT_PEAK, PUT_ALL, minimum, GET_PEAK, WAKE, ACTIVE]
+        );
+        assert_eq!(
+            sh.log[sh.log.len() - 3..],
+            [
+                Event::Shell(WAKE.into()),
+                Event::Pause(Duration::from_secs(2)),
+                Event::Shell(ACTIVE.into()),
+            ]
         );
     }
 }
@@ -570,6 +610,38 @@ fn laban_from_the_kit_is_installed_and_made_default() {
     sh.reply(LABAN_PATH, "package:/data/app/x/base.apk");
     keyboard_replies(&mut sh, IME);
     assert_eq!(one(&mut sh, &plan), done(IME));
+}
+
+#[test]
+fn a_rejected_laban_kit_is_a_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let apk = dir.path().join("base.apk");
+    fs::write(&apk, "x").unwrap();
+    let mut plan = plan(&[SetupStep::Laban]);
+    plan.laban_kit = Some(ApkSet {
+        apks: vec![apk],
+        obbs: Vec::new(),
+    });
+    let mut sh = FakeShell::default();
+    sh.reply(LABAN_PATH, "");
+    install_replies(&mut sh, "Failure [INSTALL_FAILED_NO_MATCHING_ABIS]");
+    assert_failed_with(&one(&mut sh, &plan), "INSTALL_FAILED_NO_MATCHING_ABIS");
+}
+
+#[test]
+fn laban_without_a_usable_keyboard_id_sets_nothing() {
+    for list in [
+        "com.zui.ime/.Ime",
+        "com.vng.inputmethod.labankey/.A$B",
+        "com.vng.inputmethod.labankey/.A;reboot",
+        "com.vng.inputmethod.labankey/.A B",
+    ] {
+        let mut sh = FakeShell::default();
+        sh.reply(LABAN_PATH, "package:/data/app/x/base.apk");
+        sh.reply(IME_LIST, list);
+        assert_failed_with(&one(&mut sh, &plan(&[SetupStep::Laban])), list);
+        assert_eq!(commands(&sh), [LABAN_PATH, IME_LIST]);
+    }
 }
 
 #[test]

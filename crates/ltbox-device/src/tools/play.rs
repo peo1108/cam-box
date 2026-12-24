@@ -212,6 +212,7 @@ pub(crate) fn play(
     // ZUI blocks Play until "Google Basic Services" is switched on, and that
     // screen can only be reached by hand from here.
     sh.shell("am start -n 'com.android.settings/.Settings$AppDashboardActivity'")?;
+    live_tr!("Setup", "setup_play_enable_services");
     Ok(StepOutcome::Done(version))
 }
 

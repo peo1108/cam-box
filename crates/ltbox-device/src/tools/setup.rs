@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use ltbox_core::i18n::tr;
+use ltbox_core::live_tr;
 
 use crate::adb::AdbError;
 use crate::tools::DeviceShell;
@@ -58,9 +59,15 @@ pub(crate) type StepResult = Result<StepOutcome, Lost>;
 
 /// A translated reason followed by what the device said, verbatim.
 pub(crate) fn reason(key: &str, detail: &str) -> String {
+    with_detail(tr(key), detail)
+}
+
+/// A `text` that introduces the detail with a colon says so when there is none.
+fn with_detail(text: String, detail: &str) -> String {
     match detail.trim() {
-        "" => tr(key),
-        detail => format!("{} {detail}", tr(key)),
+        "" if text.ends_with([':', '：']) => format!("{text} {}", tr("setup_no_output")),
+        "" => text,
+        detail => format!("{text} {detail}"),
     }
 }
 
@@ -126,7 +133,16 @@ fn run_step(
 }
 
 fn debloat(sh: &mut dyn DeviceShell) -> StepResult {
-    let targets: Vec<String> = scan(sh)?
+    let packages = match scan(sh) {
+        Ok(packages) => packages,
+        Err(e) => {
+            // `scan` also fails on an empty package list; only a shell that no
+            // longer answers is a lost connection.
+            sh.shell("true")?;
+            return Ok(failed("setup_debloat_scan", &e.to_string()));
+        }
+    };
+    let targets: Vec<String> = packages
         .into_iter()
         .filter(|p| p.state == PackageState::Installed && p.bloat.is_some() && !p.protected)
         .map(|p| p.name)
@@ -267,6 +283,7 @@ fn laban(sh: &mut dyn DeviceShell, kit: Option<&ApkSet>) -> StepResult {
             "am start -a android.intent.action.VIEW -p com.android.vending \
              -d 'market://details?id={LABAN}'"
         ))?;
+        live_tr!("Setup", "setup_laban_press_install");
         // 5 minutes for the user to press Install on the tablet.
         for _ in 0..100 {
             sh.pause(Duration::from_secs(3));

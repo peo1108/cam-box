@@ -138,8 +138,9 @@ fn ensure_package(
         return Ok(dir);
     }
     std::fs::create_dir_all(&tools)?;
+    remove_old_staging(&tools);
     let staging = tempfile::Builder::new()
-        .prefix(".scrcpy-")
+        .prefix(STAGING_PREFIX)
         .tempdir_in(&tools)?;
     let zip = staging.path().join("scrcpy.zip");
     download(&zip)?;
@@ -154,6 +155,26 @@ fn ensure_package(
     }
     std::fs::rename(&unpacked, &dir)?;
     Ok(dir)
+}
+
+const STAGING_PREFIX: &str = ".scrcpy-";
+
+/// An app closed during a download leaves its staging folder behind. Only real
+/// folders directly in `tools` count: an entry's own type does not follow a
+/// link. One that cannot be removed waits for the next download.
+fn remove_old_staging(tools: &Path) {
+    let Ok(entries) = std::fs::read_dir(tools) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let ours = entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(STAGING_PREFIX);
+        if ours && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 fn unpack(zip: &Path, into: &Path) -> Result<(), MirrorError> {
@@ -374,6 +395,48 @@ mod tests {
         let dir = install(root.path(), &zip, &sha256_of(&zip)).unwrap();
         assert_eq!(std::fs::read(dir.join("scrcpy.exe")).unwrap(), b"scrcpy");
         assert!(dir.join("adb.exe").is_file());
+    }
+
+    #[test]
+    fn the_next_download_removes_old_staging_folders_and_nothing_else() {
+        let root = tempfile::tempdir().unwrap();
+        let tools = root.path().join("tools");
+        let outside = root.path().join("outside");
+        for folder in [
+            tools.join(".scrcpy-old").join("unpacked"),
+            tools.join("scrcpy-3.0"),
+            tools.join(".scrcpy"),
+            root.path().join(".scrcpy-above"),
+            outside.clone(),
+        ] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        std::fs::write(tools.join(".scrcpy-file"), b"x").unwrap();
+        std::fs::write(outside.join("keep"), b"x").unwrap();
+        // A junction needs no privilege, unlike a symlink.
+        #[cfg(windows)]
+        assert!(
+            std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(tools.join(".scrcpy-link"))
+                .arg(&outside)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        let zip = release();
+        install(root.path(), &zip, &sha256_of(&zip)).unwrap();
+
+        let mut left = entries(&tools);
+        left.sort();
+        let mut want = vec![".scrcpy", ".scrcpy-file", "scrcpy-3.0", "scrcpy-4.0"];
+        if cfg!(windows) {
+            want.insert(2, ".scrcpy-link");
+        }
+        assert_eq!(left, want);
+        assert!(outside.join("keep").is_file(), "the link was not followed");
+        assert!(root.path().join(".scrcpy-above").is_dir());
     }
 
     #[test]

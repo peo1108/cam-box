@@ -183,7 +183,15 @@ impl Write for Transport {
                 self.responses = Cursor::new(ACK.to_vec());
             }
             "program" => {
-                let start = command.attribute("start_sector").unwrap().parse().unwrap();
+                let start = command.attribute("start_sector").unwrap();
+                // The programmer resolves disk-relative starts itself.
+                let start = match start.strip_prefix("NUM_DISK_SECTORS-") {
+                    Some(back) => {
+                        let back: u64 = back.trim_end_matches('.').parse().unwrap();
+                        (self.disk.len() / self.sector_size) as u64 - back
+                    }
+                    None => start.parse().unwrap(),
+                };
                 let sectors = command
                     .attribute("num_partition_sectors")
                     .unwrap()
@@ -1511,5 +1519,65 @@ fn root_batch_writes_vbmeta_system_on_lun0_after_init_boot_on_lun4() {
                 "usb={usb} vbmeta_system={vbs_len}B"
             );
         }
+    }
+}
+
+#[test]
+fn backup_xml_flashes_in_every_mode() {
+    use crate::firmware_backup::{ActiveSlot, XmlEntry, gpt, xml};
+    const SECTOR: usize = 512;
+    let dir = tempfile::tempdir().unwrap();
+    let disk = gpt::tests::disk(SECTOR, &[("boot_a", gpt::tests::REAL, 0)]);
+    let tables = gpt::build(gpt::tests::primary(&disk, SECTOR), SECTOR, ActiveSlot::A).unwrap();
+    let entry = |label: &str, start_sector, file: Option<&str>| XmlEntry {
+        label: label.into(),
+        lun: 4,
+        start_sector,
+        num_sectors: 2,
+        file: file.map(str::to_owned),
+    };
+    let entries = [
+        entry("boot_a", 64, Some("boot.img")),
+        entry("persist", 80, None),
+        entry("userdata", 96, None),
+    ];
+    std::fs::write(dir.path().join("boot.img"), [7; 2 * SECTOR]).unwrap();
+    std::fs::write(dir.path().join("gpt_main4.bin"), &tables.main).unwrap();
+    std::fs::write(dir.path().join("gpt_backup4.bin"), &tables.backup).unwrap();
+    std::fs::write(
+        dir.path().join("rawprogram4.xml"),
+        xml::rawprogram(4, SECTOR, &entries, &tables),
+    )
+    .unwrap();
+    let (sources, patches) =
+        crate::edl::collect_firmware_sources_for_flash(dir.path(), false).unwrap();
+    let writes = [
+        Event::Program(64, 2),
+        Event::Program(0, tables.main.len() / SECTOR),
+        Event::Program(
+            256 - tables.backup_from_end,
+            tables.backup_from_end as usize,
+        ),
+    ];
+    for (mode, erased) in [
+        (RawprogramMode::KeepData, None),
+        (RawprogramMode::Verbatim, None),
+        (RawprogramMode::Wipe, Some(Event::Erase(96, 2))),
+    ] {
+        let mut fixture = Fixture::new(SECTOR, false, None);
+        fixture
+            .session
+            .flash_rawprogram_sources(&sources, &patches, mode, None, || {})
+            .unwrap();
+        let events: Vec<_> = fixture
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| !matches!(e, Event::Payload(_)))
+            .cloned()
+            .collect();
+        let want: Vec<_> = erased.into_iter().chain(writes.clone()).collect();
+        assert_eq!(events, want, "{mode:?}");
     }
 }

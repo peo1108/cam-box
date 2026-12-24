@@ -12,6 +12,7 @@ thiserror = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
 qdl = { workspace = true }
+crc32fast = "1"
 gptman = { workspace = true }
 adb_client = { workspace = true }
 rusb = { workspace = true }

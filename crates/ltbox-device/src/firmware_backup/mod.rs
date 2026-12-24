@@ -4,6 +4,9 @@
 //! belongs, and what the rawprogram XMLs say. The flash modes always write and
 //! boot slot A, so a ROM running on slot B is planned as slot A firmware.
 
+pub mod gpt;
+pub mod xml;
+
 use crate::edl::GptPartitionInfo;
 use ltbox_core::partition_lun::strip_slot_suffix;
 use std::collections::{BTreeMap, BTreeSet};

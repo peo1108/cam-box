@@ -68,10 +68,11 @@ pub const STARRY_NIGHT: Palette = Palette {
     ..DARK
 };
 
-/// Opacity of the paper between the painting and a page's own content.
+/// The sun on a switch in the watercolor.
+pub const SUN: Color = color!(0xFFC94D);
+
+/// Opacity of the one sheet of paper between the painting and the window.
 pub const PAGE: f32 = 0.72;
-/// Opacity of the window bars and the sidebar.
-pub const BAR: f32 = 0.74;
 /// Opacity of cards. Dialogs are not cards here: they cover other text, so
 /// they stay opaque.
 pub const CARD: f32 = 0.78;
@@ -157,7 +158,13 @@ pub fn backdrop<'a, M: 'a>(content: Element<'a, M>) -> Element<'a, M> {
             .content_fit(iced::ContentFit::Cover)
             .width(Length::Fill)
             .height(Length::Fill),
-        content
+        iced::widget::container(content)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|t| iced::widget::container::Style {
+                background: Some(with_alpha(theme::active_palette_for(t).background, PAGE).into()),
+                ..Default::default()
+            })
     ]
     .into()
 }

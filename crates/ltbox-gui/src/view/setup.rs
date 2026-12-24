@@ -49,7 +49,7 @@ impl App {
             body = body.push(self.setup_step(step, idle, ready));
         }
 
-        let mut footer = column![widget::rule::horizontal(1).style(shell_rule_style)]
+        let mut footer = column![widget::rule::horizontal(1).style(bar_rule_style)]
             .spacing(8)
             .padding([0, 28]);
         if self.operation.view() == Some(View::Setup) {

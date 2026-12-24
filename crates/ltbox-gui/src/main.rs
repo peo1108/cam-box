@@ -17,6 +17,7 @@ mod icon {
 mod arb;
 mod arb_overlay;
 mod backup;
+mod brush;
 mod country_flags;
 #[cfg(feature = "demo")]
 mod demo;

@@ -443,7 +443,7 @@ fn action_button<'a>(
     )
     .height(Length::Fixed(M3_BUTTON_HEIGHT))
     .padding([0, 16])
-    .style(style);
+    .brush_style(style);
     let enabled = msg.is_some();
     if let Some(msg) = msg {
         action = action.on_press(msg);
@@ -510,7 +510,7 @@ pub(crate) fn wizard_action_footer<'a>(
     let trailing = trailing.into();
 
     column![
-        iced::widget::rule::horizontal(1).style(shell_rule_style),
+        iced::widget::rule::horizontal(1).style(bar_rule_style),
         container(
             row![leading, Space::new().width(Length::Fill), trailing]
                 .spacing(ACTION_BUTTON_SPACING)
@@ -562,7 +562,7 @@ fn m3_button<'a>(
         left: M3_BUTTON_H_PADDING,
     })
     .height(Length::Fixed(M3_BUTTON_HEIGHT))
-    .style(style)
+    .brush_style(style)
 }
 
 /// Interior padding of the Dashboard's hero device card. Sized against
@@ -770,7 +770,6 @@ impl App {
 pub(crate) const POWER_BUTTON_SIZE: f32 = 36.0;
 pub(crate) const NAV_BTN_HEIGHT: f32 = 40.0;
 pub(crate) const NAV_BTN_COLLAPSED_WIDTH: f32 = 56.0;
-pub(crate) const NAV_INDICATOR_COLLAPSED_HEIGHT: f32 = 32.0;
 /// Group heading in the labelled form, divider slot in the rail.
 pub(crate) const NAV_HEADER_HEIGHT: f32 = 24.0;
 pub(crate) const NAV_LIST_GAP: f32 = 1.0;
@@ -808,14 +807,15 @@ pub(crate) fn nav_btn<'a>(
 ) -> Element<'a, Message> {
     let width = wave.map(|(w, y)| w.span(y, NAV_BTN_HEIGHT) - 24.0);
     let lift = wave.map_or(0.0, |(w, y)| w.lift(y));
-    let icon_size = 24.0 + 2.0 * lift;
+    // No pill marks the open page: its icon is larger and takes the accent.
+    let icon_size = if active { 28.0 } else { 24.0 + 2.0 * lift };
     let alpha = label_alpha * width.map_or(1.0, |width| ((width - 150.0) / 28.0).clamp(0.0, 1.0));
     let icon = lucide_icon(view.nav_icon(), icon_size, move |t: &Theme| {
         let p = pal_of(t);
         if !enabled {
             with_alpha(p.on_surface, 0.38)
         } else if active {
-            p.on_surface
+            p.primary
         } else {
             theme::mix_color(p.on_surface_variant, p.primary, lift)
         }
@@ -832,18 +832,19 @@ pub(crate) fn nav_btn<'a>(
         .align_y(iced::Alignment::Center);
     if alpha > 0.0 {
         // Resolve the base text color (hover / disabled apply via the button style), then
-        // re-apply alpha so the glyph fades in step with the sidebar width tween. The active
-        // row sits on a `secondary_container` pill, so its label takes the matching on-color.
+        // re-apply alpha so the glyph fades in step with the sidebar width tween.
         let base_label_color = move |t: &Theme| -> iced::Color {
             let p = pal_of(t);
             if !enabled {
                 with_alpha(p.on_surface, 0.38)
+            } else if active {
+                p.primary
             } else {
                 p.on_surface
             }
         };
         let mut label_text = text(label.to_string())
-            .size(theme::text_size::BODY_MEDIUM)
+            .size(theme::text_size::BODY_SMALL)
             .height(Length::Fill)
             .align_y(iced::alignment::Vertical::Center);
         if (active || lift > 0.7) && enabled {
@@ -870,37 +871,6 @@ pub(crate) fn nav_btn<'a>(
 
     let item_width = width.map_or(Length::Fill, Length::Fixed);
     let item_height = NAV_BTN_HEIGHT;
-    let indicator_height = if wave.is_some() {
-        NAV_INDICATOR_COLLAPSED_HEIGHT + (NAV_BTN_HEIGHT - NAV_INDICATOR_COLLAPSED_HEIGHT) * lift
-    } else {
-        NAV_BTN_HEIGHT
-    };
-    let indicator: Element<'a, Message> = if active {
-        container(Space::new().width(Length::Fill).height(Length::Fill))
-            .width(item_width)
-            .height(Length::Fixed(indicator_height))
-            .style(|t: &Theme| container::Style {
-                background: Some(pal_of(t).secondary_container.into()),
-                border: iced::Border {
-                    radius: theme::shape::FULL.into(),
-                    ..Default::default()
-                },
-                ..Default::default()
-            })
-            .into()
-    } else {
-        Space::new()
-            .width(item_width)
-            .height(Length::Fixed(indicator_height))
-            .into()
-    };
-    let indicator_layer: Element<'a, Message> = container(indicator)
-        .width(item_width)
-        .height(Length::Fixed(item_height))
-        .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Center)
-        .into();
-
     let btn = button(content)
         .pill_ring()
         .padding(
@@ -930,7 +900,11 @@ pub(crate) fn nav_btn<'a>(
                 };
             }
             button::Style {
-                background: theme::state_layer_bg(status, p.on_surface).map(Into::into),
+                // The raised wave already answers the pointer.
+                background: wave
+                    .is_none()
+                    .then(|| theme::state_layer_bg(status, p.on_surface).map(Into::into))
+                    .flatten(),
                 text_color: if active {
                     p.on_surface
                 } else {
@@ -945,10 +919,7 @@ pub(crate) fn nav_btn<'a>(
     } else {
         btn.into()
     };
-    iced::widget::Stack::with_children(vec![indicator_layer, btn])
-        .width(item_width)
-        .height(Length::Fixed(item_height))
-        .into()
+    btn
 }
 
 // Device portrait handles — built once, cloned each render.

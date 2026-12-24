@@ -37,20 +37,11 @@ impl App {
             // Custom borderless title bar (Windows / Linux). macOS uses the
             // native system title bar, so skip the in-app one.
             main = main.push(self.title_bar());
-            main = main.push(widget::rule::horizontal(SHELL_RULE_WIDTH).style(shell_rule_style));
+            main = main.push(widget::rule::horizontal(SHELL_RULE_WIDTH).style(bar_rule_style));
         }
         let alpha = 0.55 * (1.0 - self.page_reveal.amount());
         let mut page = widget::Stack::new()
-            .push(
-                container(self.content())
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .style(|t| container::Style {
-                        background: painting::active()
-                            .then(|| with_alpha(pal_of(t).background, painting::PAGE).into()),
-                        ..Default::default()
-                    }),
-            )
+            .push(self.content())
             .width(Length::Fill)
             .height(Length::Fill);
         if alpha > 0.0 {
@@ -311,13 +302,23 @@ impl App {
                 .align_y(iced::Alignment::Center),
             )
             .padding([8, 12])
-            .width(Length::Fill)
             .into()
         };
 
-        let drag_area = iced::widget::mouse_area(title_content)
-            .on_press(Message::Window(WindowMsg::WindowDrag))
-            .on_double_click(Message::Window(WindowMsg::WindowToggleMaximize));
+        let drag = |content| {
+            iced::widget::mouse_area(content)
+                .on_press(Message::Window(WindowMsg::WindowDrag))
+                .on_double_click(Message::Window(WindowMsg::WindowToggleMaximize))
+        };
+        let mut bar = row![drag(title_content)];
+        if !hit_areas_only {
+            bar = bar.push(self.shell_tools()).push(drag(
+                Space::new()
+                    .width(Length::Fill)
+                    .height(TITLE_BAR_HEIGHT)
+                    .into(),
+            ));
+        }
 
         let btn_w = 46;
         let btn_h = TITLE_BAR_HEIGHT;
@@ -401,7 +402,9 @@ impl App {
             });
 
         container(
-            row![drag_area, minimize_btn, maximize_btn, close_btn,]
+            bar.push(minimize_btn)
+                .push(maximize_btn)
+                .push(close_btn)
                 .align_y(iced::Alignment::Center)
                 .height(btn_h),
         )
@@ -410,12 +413,7 @@ impl App {
             if hit_areas_only {
                 container::Style::default()
             } else {
-                container::Style {
-                    background: Some(
-                        painting::paper(pal_of(t).surface_container_low, painting::BAR).into(),
-                    ),
-                    ..Default::default()
-                }
+                panel_bg(t)
             }
         })
         .into()
@@ -526,6 +524,36 @@ impl App {
             .into()
     }
 
+    /// Pin the sidebar and open the quick search.
+    fn shell_tools(&self) -> Element<'_, Message> {
+        let (pin, tip) = if self.sidebar_layout() == WindowSizeClass::Expanded {
+            (icon::unpin_sidebar(), "sidebar_auto")
+        } else {
+            (icon::pin_sidebar(), "sidebar_pin")
+        };
+        let pin_button = button(
+            container(lucide_icon(pin, 15.0, |t| pal_of(t).on_surface_variant))
+                .center_x(28)
+                .center_y(28),
+        )
+        .padding(0)
+        .style(m3_standard_icon_button_style)
+        .on_press(Message::ToggleSidebarPin);
+        row![
+            widget::tooltip(
+                pin_button,
+                container(text(self.t(tip).to_string()).size(12))
+                    .padding([6, 10])
+                    .style(|t| theme::tooltip_style(t, theme::shape::SM)),
+                widget::tooltip::Position::Bottom
+            ),
+            self.quick_button(),
+        ]
+        .spacing(4)
+        .align_y(iced::Alignment::Center)
+        .into()
+    }
+
     pub(crate) fn sidebar(&self) -> Element<'_, Message> {
         let wave =
             (self.sidebar_layout() == WindowSizeClass::Compact).then_some(sidebar_wave::Wave {
@@ -571,9 +599,11 @@ impl App {
             .height(Length::Fill)
             .into();
 
-        let show_tools = wave.is_none_or(|w| {
-            w.span(sidebar_wave::TOOLS_Y, POWER_BUTTON_SIZE) >= sidebar_wave::TOOLS_WIDTH
-        });
+        // The custom title bar has them; there they never cover the page title.
+        let show_tools = crate::SYSTEM_WINDOW_CHROME
+            && wave.is_none_or(|w| {
+                w.span(sidebar_wave::TOOLS_Y, POWER_BUTTON_SIZE) >= sidebar_wave::TOOLS_WIDTH
+            });
         let power = container(self.power_button(false))
             .padding(iced::Padding::default().top(NAV_LIST_PADDING))
             .center_x(SIDEBAR_RAIL_WIDTH);
@@ -585,40 +615,8 @@ impl App {
             })
             .align_y(iced::Alignment::Center);
         if show_tools {
-            let pinned = wave.is_none();
-            let pin = if pinned {
-                icon::unpin_sidebar()
-            } else {
-                icon::pin_sidebar()
-            };
-            let tip = if pinned {
-                "sidebar_auto"
-            } else {
-                "sidebar_pin"
-            };
-            let pin_button = button(
-                container(lucide_icon(pin, 17.0, |t| pal_of(t).on_surface_variant))
-                    .center_x(32)
-                    .center_y(32),
-            )
-            .padding(0)
-            .style(m3_standard_icon_button_style)
-            .on_press(Message::ToggleSidebarPin);
             tools = tools.push(Space::new().width(Length::Fill)).push(
-                container(
-                    row![
-                        self.quick_button(),
-                        widget::tooltip(
-                            pin_button,
-                            container(text(self.t(tip).to_string()).size(12))
-                                .padding([6, 10])
-                                .style(|t| theme::tooltip_style(t, theme::shape::SM)),
-                            widget::tooltip::Position::Bottom
-                        )
-                    ]
-                    .spacing(4),
-                )
-                .padding(
+                container(self.shell_tools()).padding(
                     iced::Padding::default()
                         .top(8)
                         .right(if wave.is_some() { 8 } else { 12 }),
@@ -640,11 +638,8 @@ impl App {
                 .on_exit(Message::SidebarHoverExit)
                 .into()
         } else {
-            let panel = container(items)
+            container(items)
                 .width(SIDEBAR_EXPANDED_WIDTH)
-                .height(Length::Fill)
-                .style(panel_bg);
-            row![panel, widget::rule::vertical(1).style(shell_rule_style)]
                 .height(Length::Fill)
                 .into()
         }
@@ -875,7 +870,7 @@ impl App {
         // Top divider is an explicit 1 px rule so it meets the sidebar's right
         // divider as a single line per direction (M3: one divider per shared edge).
         column![
-            widget::rule::horizontal(SHELL_RULE_WIDTH).style(shell_rule_style),
+            widget::rule::horizontal(SHELL_RULE_WIDTH).style(bar_rule_style),
             container(status_row)
                 .height(STATUS_BAR_HEIGHT)
                 .padding([4, 20])
@@ -1105,7 +1100,7 @@ impl App {
         )
         .padding([10, 18])
         .height(40)
-        .style(banner_filled_btn_style)
+        .brush_style(banner_filled_btn_style)
         .on_press(Message::CloseDriverRestartRecommended);
 
         let body = row![
@@ -1195,7 +1190,7 @@ impl App {
             let mut btn = button(btn_label_text)
                 .padding([10, 18])
                 .height(40)
-                .style(banner_filled_btn_style);
+                .brush_style(banner_filled_btn_style);
             // Offline → the fetch can only fail, so disable + explain on hover.
             if !installing && !offline {
                 btn = btn.on_press(Message::InstallDrivers);
@@ -1258,7 +1253,7 @@ impl App {
         )
         .padding([10, 18])
         .height(40)
-        .style(banner_filled_btn_style);
+        .brush_style(banner_filled_btn_style);
         if !installing && !offline {
             update_btn = update_btn.on_press(Message::InstallDrivers);
         }

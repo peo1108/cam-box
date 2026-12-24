@@ -352,7 +352,7 @@ impl App {
         let mut body = body
             .push(kit_header)
             .push(kit)
-            .push(widget::rule::horizontal(1).style(shell_rule_style))
+            .push(widget::rule::horizontal(1).style(bar_rule_style))
             .push(files_header)
             .push(queue);
         if !state.install_results.is_empty() {

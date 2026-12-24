@@ -106,7 +106,7 @@ fn dashboard_quick_action<'a>(
     .on_press_maybe(enabled.then_some(message))
     .height(Length::Fixed(38.0))
     .padding([0.0, 13.0])
-    .style(dashboard_quick_action_style)
+    .brush_style(dashboard_quick_action_style)
     .into()
 }
 
@@ -128,7 +128,7 @@ impl App {
                     .then_some(Message::ForceCloseSoftwareFix),
             )
             .padding([10.0, 18.0])
-            .style(banner_filled_btn_style);
+            .brush_style(banner_filled_btn_style);
         let mut body_copy = column![
             text(self.t("dash_software_fix_desc").to_string())
                 .size(theme::text_size::BODY_MEDIUM)
@@ -191,7 +191,7 @@ impl App {
             )
             .padding([10.0, 18.0])
             .height(Length::Fixed(40.0))
-            .style(banner_filled_btn_style)
+            .brush_style(banner_filled_btn_style)
             .into()
         });
         Some(self.message_banner_with_trailing(
@@ -306,7 +306,7 @@ impl App {
             .on_press(Message::KillAdbServer)
             .padding([10.0, 18.0])
             .height(Length::Fixed(40.0))
-            .style(banner_filled_btn_style);
+            .brush_style(banner_filled_btn_style);
             banners.push(self.message_banner_with_trailing(
                 BannerSeverity::Warning,
                 icon::banner_warning(),

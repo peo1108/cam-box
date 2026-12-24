@@ -259,6 +259,7 @@ pub(crate) fn m3_settings_switch_style(t: &Theme, status: toggler::Status) -> to
 
 pub(crate) fn m3_checkbox_style(t: &Theme, status: checkbox::Status) -> checkbox::Style {
     let p = pal_of(t);
+    let radius = if painting::active() { 5.0 } else { 2.0 };
     let is_checked = match status {
         checkbox::Status::Active { is_checked }
         | checkbox::Status::Hovered { is_checked }
@@ -273,7 +274,7 @@ pub(crate) fn m3_checkbox_style(t: &Theme, status: checkbox::Status) -> checkbox
             border: iced::Border {
                 color: with_alpha(p.on_surface, 0.38),
                 width: 2.0,
-                radius: 2.0.into(),
+                radius: radius.into(),
             },
             text_color: Some(with_alpha(p.on_surface, 0.38)),
         };
@@ -303,7 +304,7 @@ pub(crate) fn m3_checkbox_style(t: &Theme, status: checkbox::Status) -> checkbox
                 p.outline
             },
             width: 2.0,
-            radius: 2.0.into(),
+            radius: radius.into(),
         },
         text_color: Some(p.on_surface),
     }
@@ -511,13 +512,24 @@ pub(crate) fn shell_rule_style(t: &Theme) -> iced::widget::rule::Style {
     }
 }
 
-/// Border-less surface fill for the sidebar / status-bar shell panels. Each
+/// Divider between a bar and what it borders. The painted theme has none; the
+/// rule keeps its space, so nothing moves.
+pub(crate) fn bar_rule_style(t: &Theme) -> iced::widget::rule::Style {
+    let mut style = shell_rule_style(t);
+    if painting::active() {
+        style.color = iced::Color::TRANSPARENT;
+    }
+    style
+}
+
+/// Border-less surface fill for the shell and page bars. Clear in the painted
+/// theme, where the picture runs through them without a break. Each
 /// shared edge carries exactly one divider, an explicit `Rule` widget, so
 /// adjacent 1-px borders do not double up at the corners.
 pub(crate) fn panel_bg(t: &Theme) -> container::Style {
     let p = pal_of(t);
     container::Style {
-        background: Some(painting::paper(p.surface_container_low, painting::BAR).into()),
+        background: (!painting::active()).then(|| p.surface_container_low.into()),
         ..Default::default()
     }
 }

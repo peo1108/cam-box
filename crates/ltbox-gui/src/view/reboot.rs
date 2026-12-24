@@ -160,7 +160,7 @@ impl App {
                 .center_y(POWER_BUTTON_SIZE),
         )
         .padding(0)
-        .style(|t: &Theme, status| {
+        .brush_style(|t: &Theme, status| {
             let p = pal_of(t);
             let bg = match status {
                 widget::button::Status::Hovered | widget::button::Status::Pressed => {

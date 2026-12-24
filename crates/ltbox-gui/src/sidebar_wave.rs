@@ -1,4 +1,4 @@
-//! The paint, pointer boundary and item widths share one curve in rail-local pixels.
+//! The mist, pointer boundary and item widths share one curve in rail-local pixels.
 use crate::*;
 use iced::{Point, Rectangle, Renderer, Theme, mouse, widget::canvas};
 
@@ -7,6 +7,10 @@ const REACH: f32 = 136.0;
 pub(crate) const WIDTH: f32 = SIDEBAR_RAIL_WIDTH + REACH + 16.0;
 /// Room for the power, quick search and pin buttons at the crest of the wave.
 pub(crate) const TOOLS_WIDTH: f32 = 204.0;
+/// Opacity of one mist layer, and how many are stacked.
+/// Many faint layers would round to a pink cast on the 8-bit surface.
+const MIST: f32 = 0.25;
+const MIST_LAYERS: u8 = 6;
 pub(crate) const TOOLS_Y: f32 = NAV_LIST_PADDING + POWER_BUTTON_SIZE * 0.5;
 
 #[derive(Clone, Copy)]
@@ -100,54 +104,32 @@ impl canvas::Program<Message> for Wave {
     ) -> Vec<canvas::Geometry> {
         let p = pal_of(theme);
         let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let h = bounds.height;
-        let crest = self.center;
-        let trace = |path: &mut canvas::path::Builder| {
-            path.move_to(Point::new(self.edge(0.0), 0.0));
-            if self.amount > 0.0 {
-                let mut y = (crest - RADIUS).max(0.0);
-                while y < (crest + RADIUS).min(h) {
-                    if y > 0.0 {
-                        path.line_to(Point::new(self.edge(y), y));
-                    }
+        let strength = self.amount.clamp(0.0, 1.0);
+        if strength == 0.0 {
+            // At rest the icons sit straight on the page: no panel, no edge.
+            return vec![frame.into_geometry()];
+        }
+        // Nested shapes add up to a mist that is thickest under the labels and
+        // gone at the pointer boundary, so the raised wave has no edge either.
+        let top = (self.center - RADIUS).max(0.0);
+        let bottom = (self.center + RADIUS).min(bounds.height);
+        let layer = with_alpha(p.background, MIST * strength);
+        for step in 1..=MIST_LAYERS {
+            let scale = 0.55 + 0.45 * f32::from(step) / f32::from(MIST_LAYERS);
+            let mist = canvas::Path::new(|path| {
+                path.move_to(Point::new(0.0, top));
+                let mut y = top;
+                while y < bottom {
+                    let reach =
+                        (SIDEBAR_RAIL_WIDTH + REACH) * self.profile((y - self.center).abs());
+                    path.line_to(Point::new(reach * scale, y));
                     y += 2.0;
                 }
-            }
-            path.line_to(Point::new(self.edge(h), h));
-        };
-        let edge = canvas::Path::new(trace);
-        let panel = canvas::Path::new(|path| {
-            trace(path);
-            path.line_to(Point::new(0.0, h));
-            path.line_to(Point::new(0.0, 0.0));
-            path.close();
-        });
-        let strength = self.amount.clamp(0.0, 1.0);
-        if strength > 0.0 {
-            let shadow = if theme::is_dark(theme) {
-                iced::Color::BLACK
-            } else {
-                p.primary
-            };
-            for (width, alpha) in [(24.0, 0.010), (15.0, 0.014), (8.0, 0.018), (4.0, 0.020)] {
-                frame.stroke(
-                    &edge,
-                    canvas::Stroke::default()
-                        .with_width(width)
-                        .with_color(with_alpha(shadow, strength * alpha)),
-                );
-            }
+                path.line_to(Point::new(0.0, bottom));
+                path.close();
+            });
+            frame.fill(&mist, layer);
         }
-        // A raised wave covers page text, so it thickens to near-opaque.
-        let paper = painting::BAR + (0.97 - painting::BAR) * strength;
-        frame.fill(&panel, painting::paper(p.surface_container_low, paper));
-        // The resting rail keeps its full rule; the line softens as the wave rises.
-        frame.stroke(
-            &edge,
-            canvas::Stroke::default()
-                .with_width(1.0)
-                .with_color(with_alpha(p.outline_variant, 1.0 - 0.6 * strength)),
-        );
         vec![frame.into_geometry()]
     }
 }

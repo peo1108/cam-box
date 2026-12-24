@@ -219,29 +219,25 @@ impl App {
         };
         widget::tooltip(
             button(
-                row![
-                    lucide_icon(icon::quick_search(), 16.0, |t| pal_of(t).on_surface_variant),
-                    text(key).size(11).style(muted_style)
-                ]
-                .spacing(6)
-                .align_y(iced::Alignment::Center),
+                container(
+                    row![
+                        lucide_icon(icon::quick_search(), 15.0, |t| pal_of(t).on_surface_variant),
+                        text(key).size(11).style(muted_style)
+                    ]
+                    .spacing(6)
+                    .align_y(iced::Alignment::Center),
+                )
+                .center_y(28),
             )
-            .padding([6, 9])
-            .height(32)
+            .padding([0, 9])
+            .height(28)
             .on_press(Message::Quick(Action::Toggle))
             .style(|t, status| {
                 let p = pal_of(t);
                 button::Style {
-                    background: Some(
-                        theme::mix_color(
-                            p.surface_container_high,
-                            p.on_surface,
-                            theme::state_alpha(status),
-                        )
-                        .into(),
-                    ),
+                    background: theme::state_layer_bg(status, p.on_surface).map(Into::into),
                     border: iced::Border {
-                        radius: 16.0.into(),
+                        radius: 14.0.into(),
                         ..Default::default()
                     },
                     ..Default::default()

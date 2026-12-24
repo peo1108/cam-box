@@ -9,6 +9,25 @@ pub(crate) struct Button<'a, M = Message> {
     inner: iced::widget::Button<'a, M>,
     action: Option<M>,
     pill: bool,
+    painted: Painted,
+}
+
+/// Style a control resolved while drawing, left here for the brush. Empty for
+/// a control that iced draws itself.
+type Painted = std::rc::Rc<std::cell::Cell<Option<Style>>>;
+
+/// Hand `style` to the brush in the painted theme. iced then draws the content
+/// alone: the brush adds the background and the edge.
+fn to_brush(painted: &Painted, style: Style) -> Style {
+    if !crate::painting::active() {
+        painted.set(None);
+        return style;
+    }
+    painted.set(Some(style));
+    Style {
+        text_color: style.text_color,
+        ..Default::default()
+    }
 }
 
 /// Where the focus ring is drawn relative to the control.
@@ -63,6 +82,7 @@ pub fn button<'a>(content: impl Into<Element<'a, Message>>) -> Button<'a> {
         inner: iced::widget::button(content),
         action: None,
         pill: false,
+        painted: Painted::default(),
     }
 }
 
@@ -93,6 +113,11 @@ impl<'a> Button<'a> {
         self.inner = self.inner.style(style);
         self
     }
+    /// [`style`](Self::style), drawn with a brush in the painted theme.
+    pub fn brush_style(self, style: impl Fn(&Theme, Status) -> Style + 'a) -> Self {
+        let painted = self.painted.clone();
+        self.style(move |t, status| to_brush(&painted, style(t, status)))
+    }
     /// The style draws a full pill, so the focus ring takes its round ends.
     pub fn pill_ring(mut self) -> Self {
         self.pill = true;
@@ -113,8 +138,46 @@ impl<'a> From<Button<'a>> for Element<'a, Message> {
             } else {
                 Ring::Inset
             },
+            painted: button.painted,
         })
     }
+}
+
+/// A container whose background and edge are drawn with a brush in the painted
+/// theme, over anything in it that is a brush stroke itself.
+pub fn brush_frame<'a>(
+    content: iced::widget::Container<'a, Message>,
+    style: impl Fn(&Theme) -> iced::widget::container::Style + 'a,
+) -> Element<'a, Message> {
+    let painted = Painted::default();
+    let slot = painted.clone();
+    let content = content.style(move |t| {
+        let style = style(t);
+        let brushed = to_brush(
+            &slot,
+            Style {
+                background: style.background,
+                border: style.border,
+                shadow: style.shadow,
+                ..Default::default()
+            },
+        );
+        iced::widget::container::Style {
+            background: brushed.background,
+            border: brushed.border,
+            shadow: brushed.shadow,
+            ..style
+        }
+    });
+    Element::new(Interaction {
+        inner: content.into(),
+        action: None,
+        inert: false,
+        read_only: false,
+        cycle: None,
+        ring: Ring::Inset,
+        painted,
+    })
 }
 
 /// Also used for native checkboxes; their pointer behavior stays native.
@@ -129,6 +192,7 @@ pub fn actionable<'a>(
         read_only: false,
         cycle: None,
         ring: Ring::Outset,
+        painted: Painted::default(),
     })
 }
 
@@ -141,6 +205,7 @@ pub fn scope(inner: Element<'_, Message>, enabled: bool) -> Element<'_, Message>
         read_only: false,
         cycle: None,
         ring: Ring::Inset,
+        painted: Painted::default(),
     })
 }
 
@@ -194,6 +259,7 @@ struct Interaction<'a> {
     read_only: bool,
     cycle: Option<(String, Message)>,
     ring: Ring,
+    painted: Painted,
 }
 
 /// Keep native cursor, drag selection and copy while rejecting edit events.
@@ -205,6 +271,7 @@ pub fn read_only<'a>(inner: impl Into<Element<'a, Message>>) -> Element<'a, Mess
         read_only: true,
         cycle: None,
         ring: Ring::Inset,
+        painted: Painted::default(),
     })
 }
 
@@ -260,6 +327,7 @@ pub fn cycle<'a, T: PartialEq + Clone>(
         read_only: false,
         cycle: Some((id, previous)),
         ring: Ring::Inset,
+        painted: Painted::default(),
     })
 }
 
@@ -598,6 +666,20 @@ impl Widget<Message, Theme, Renderer> for Interaction<'_> {
         );
         OBSCURED_DEPTH.set(obscured);
         let state = tree.state.downcast_ref::<State>();
+        // Within a layer iced draws images over quads and under text, so the
+        // paint lands behind the label although it is drawn after it.
+        if let Some(style) = self.painted.get() {
+            use std::hash::{Hash as _, Hasher as _};
+            let mut hasher = std::hash::DefaultHasher::new();
+            state.key.hash(&mut hasher);
+            crate::brush::paint(
+                renderer,
+                layout.bounds(),
+                *viewport,
+                &style,
+                hasher.finish(),
+            );
+        }
         if obscured == 0
             && !self.inert
             && let Some((start, at)) = state.ripple
@@ -635,31 +717,34 @@ impl Widget<Message, Theme, Renderer> for Interaction<'_> {
         ) {
             use iced::advanced::Renderer as _;
             let (bounds, radius) = ring_geometry(layout.bounds(), self.ring);
-            // Contrasting backing keeps the ring visible on filled actions too.
-            renderer.fill_quad(
-                renderer::Quad {
-                    bounds,
-                    border: iced::Border {
-                        color: pal_of(theme).surface,
-                        width: 5.0,
-                        radius: radius.into(),
+            // Its own layer: brush strokes would cover it in this one.
+            renderer.with_layer(*viewport, |renderer| {
+                // Contrasting backing keeps the ring visible on filled actions too.
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds,
+                        border: iced::Border {
+                            color: pal_of(theme).surface,
+                            width: 5.0,
+                            radius: radius.into(),
+                        },
+                        ..Default::default()
                     },
-                    ..Default::default()
-                },
-                iced::Color::TRANSPARENT,
-            );
-            renderer.fill_quad(
-                renderer::Quad {
-                    bounds,
-                    border: iced::Border {
-                        color: pal_of(theme).primary,
-                        width: 3.0,
-                        radius: radius.into(),
+                    iced::Color::TRANSPARENT,
+                );
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds,
+                        border: iced::Border {
+                            color: pal_of(theme).primary,
+                            width: 3.0,
+                            radius: radius.into(),
+                        },
+                        ..Default::default()
                     },
-                    ..Default::default()
-                },
-                iced::Color::TRANSPARENT,
-            );
+                    iced::Color::TRANSPARENT,
+                );
+            });
         }
     }
     fn mouse_interaction(

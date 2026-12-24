@@ -16,6 +16,9 @@ fn settings_switch(
     selected: bool,
     on_toggle: impl Fn(bool) -> Message,
 ) -> Element<'static, Message> {
+    if painting::active() {
+        return painted_switch(selected, on_toggle);
+    }
     let thumb_size = if selected { 24.0 } else { 16.0 };
     let thumb = container(Space::new())
         .width(thumb_size)
@@ -63,6 +66,75 @@ fn settings_switch(
             }
         });
     button(track)
+        .padding(8)
+        .height(48.0)
+        .width(68.0)
+        .on_press(on_toggle(!selected))
+        .style(|t: &Theme, status| button::Style {
+            background: theme::state_layer_bg(status, pal_of(t).on_surface).map(Into::into),
+            border: iced::Border {
+                radius: theme::shape::FULL.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// [`settings_switch`] of the painted theme: a sun or a star crossing a brushed
+/// strip of sky. Off, the strip and the thumb are ink outlines.
+fn painted_switch(
+    selected: bool,
+    on_toggle: impl Fn(bool) -> Message,
+) -> Element<'static, Message> {
+    let track = button::brush_frame(
+        container(Space::new()).width(52.0).height(32.0),
+        move |t: &Theme| {
+            let p = pal_of(t);
+            // The star is the accent colour at night, so the sky cannot be.
+            let sky = if theme::is_dark(t) {
+                painting::wash(p.primary_container, p.tertiary, 0.25)
+            } else {
+                painting::wash(p.primary, p.tertiary, 0.5)
+            };
+            container::Style {
+                background: Some(if selected {
+                    sky
+                } else {
+                    p.surface_container_high.into()
+                }),
+                border: iced::Border {
+                    color: p.outline,
+                    width: if selected { 0.0 } else { 1.0 },
+                    radius: theme::shape::FULL.into(),
+                },
+                ..Default::default()
+            }
+        },
+    );
+    let size = if selected { 26.0 } else { 20.0 };
+    let thumb = container(
+        widget::svg(crate::brush::switch_thumb(selected))
+            .width(size)
+            .height(size)
+            .style(move |t: &Theme, _| widget::svg::Style {
+                color: Some(match (selected, theme::is_dark(t)) {
+                    (true, true) => pal_of(t).primary,
+                    (true, false) => painting::SUN,
+                    (false, _) => pal_of(t).on_surface_variant,
+                }),
+            }),
+    )
+    .width(52.0)
+    .height(32.0)
+    .padding([0.0, if selected { 3.0 } else { 6.0 }])
+    .align_x(if selected {
+        iced::alignment::Horizontal::Right
+    } else {
+        iced::alignment::Horizontal::Left
+    })
+    .center_y(32.0);
+    button(widget::stack![track, thumb])
         .padding(8)
         .height(48.0)
         .width(68.0)
@@ -169,7 +241,9 @@ fn settings_card(title: String, rows: Vec<Element<'static, Message>>) -> Element
 fn segment_divider_style(t: &Theme, enabled: bool) -> widget::rule::Style {
     let p = pal_of(t);
     widget::rule::Style {
-        color: if enabled {
+        color: if painting::active() {
+            iced::Color::TRANSPARENT
+        } else if enabled {
             p.outline
         } else {
             with_alpha(p.on_surface, 0.12)
@@ -225,16 +299,17 @@ pub(super) fn settings_segmented_control(
                 .on_press_maybe(enabled.then_some(message))
                 .padding(0)
                 .height(segment_height)
-                .style(move |t: &Theme, status| {
+                .brush_style(move |t: &Theme, status| {
                     m3_segment_button_style(t, status, selected, radius)
                 }),
         );
     }
 
-    container(segments)
-        .height(Length::Fixed(height))
-        .padding(border_width)
-        .style(move |t: &Theme| container::Style {
+    button::brush_frame(
+        container(segments)
+            .height(Length::Fixed(height))
+            .padding(border_width),
+        move |t: &Theme| container::Style {
             border: iced::Border {
                 color: if enabled {
                     pal_of(t).outline
@@ -245,8 +320,8 @@ pub(super) fn settings_segmented_control(
                 radius: theme::shape::FULL.into(),
             },
             ..Default::default()
-        })
-        .into()
+        },
+    )
 }
 
 fn settings_action_style(
@@ -303,7 +378,7 @@ fn settings_text_action(label: String, message: Option<Message>) -> Element<'sta
     let mut action = button(content)
         .padding(0)
         .height(Length::Fixed(SETTINGS_CONTROL_HEIGHT))
-        .style(move |t: &Theme, status| settings_action_style(t, status, enabled, false));
+        .brush_style(move |t: &Theme, status| settings_action_style(t, status, enabled, false));
     if let Some(message) = message {
         action = action.on_press(message);
     }

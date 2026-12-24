@@ -56,11 +56,12 @@ Màu nhấn **Tranh vẽ** là mặc định: chế độ sáng dùng tranh màu
 | File | Nội dung |
 |---|---|
 | `crates/ltbox-gui/src/painting.rs` | Bảng màu, độ trong của các lớp, phông tiêu đề, lớp tranh nền |
+| `crates/ltbox-gui/src/brush.rs` | Nét cọ của nút, thanh chọn và công tắc (mặt trời, ngôi sao), sinh bằng SVG theo kích thước |
 | `crates/ltbox-gui/assets/paintings/` | Hai bức tranh và `paint.py` để vẽ lại |
 | `crates/ltbox-gui/fonts/baloo/` | Baloo 2, phông giao diện cho tiếng Việt, Anh và Pháp |
 | `crates/ltbox-gui/fonts/display/` | Charmonman (sáng) và Grechen Fuemen (tối), chỉ cho tên trang và tên máy |
 
-Các file của LTBox (`theme.rs`, `view/`, `widgets.rs`, `sidebar_wave.rs`, `quick.rs`) chỉ gọi hàm trong `painting.rs`, không đổi bố cục.
+Các file của LTBox (`theme.rs`, `view/`, `widgets.rs`, `sidebar_wave.rs`, `quick.rs`, `focus_button.rs`) chỉ gọi hàm trong `painting.rs` và `brush.rs`, không đổi bố cục.
 
 ## Sao lưu firmware
 

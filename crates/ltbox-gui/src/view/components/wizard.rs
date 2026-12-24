@@ -99,10 +99,10 @@ pub(crate) fn wizard_step_bar(
                 // shell chrome, so it takes the body background rather than
                 // the surface the app bar and status bar share.
                 .style(|t: &Theme| container::Style {
-                    background: Some(painting::paper(pal_of(t).background, 0.4).into()),
+                    background: Some(painting::paper(pal_of(t).background, 0.0).into()),
                     ..Default::default()
                 }),
-            widget::rule::horizontal(1).style(shell_rule_style),
+            widget::rule::horizontal(1).style(bar_rule_style),
         ]
         .height(Length::Fixed(COMPACT_WIZARD_STEP_BAR_HEIGHT + 1.0))
         .into();
@@ -203,10 +203,10 @@ pub(crate) fn wizard_step_bar(
                 // shell chrome, so it takes the body background rather than
                 // the surface the app bar and status bar share.
                 .style(|t: &Theme| container::Style {
-                    background: Some(painting::paper(pal_of(t).background, 0.4).into()),
+                    background: Some(painting::paper(pal_of(t).background, 0.0).into()),
                     ..Default::default()
                 }),
-            widget::rule::horizontal(1).style(shell_rule_style),
+            widget::rule::horizontal(1).style(bar_rule_style),
         ]
         .height(Length::Fixed(WIZARD_STEP_BAR_HEIGHT + 1.0))
         .into()
@@ -295,7 +295,7 @@ fn large_top_app_bar_with_chip<'a>(
         .padding(padding)
         .align_x(iced::Alignment::Start)
         .style(|t: &Theme| panel_bg(t)),
-        widget::rule::horizontal(1).style(shell_rule_style),
+        widget::rule::horizontal(1).style(bar_rule_style),
     ]
     .into()
 }
@@ -397,7 +397,7 @@ pub(crate) fn wizard_action_bar_with_trailing<'a>(
                 .width(Length::Fill)
                 .padding([8, 24])
                 .style(|t: &Theme| panel_bg(t)),
-            widget::rule::horizontal(1).style(shell_rule_style),
+            widget::rule::horizontal(1).style(bar_rule_style),
         ]
         .into();
     }
@@ -441,7 +441,7 @@ fn expanded_action_bar<'a>(
             .padding([0, 24])
             .align_y(iced::alignment::Vertical::Center)
             .style(|t: &Theme| panel_bg(t)),
-        widget::rule::horizontal(1).style(shell_rule_style),
+        widget::rule::horizontal(1).style(bar_rule_style),
     ]
     .into()
 }

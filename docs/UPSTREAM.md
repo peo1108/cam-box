@@ -69,7 +69,7 @@ Merge không báo xung đột vẫn có thể làm hỏng các điểm này.
 - `Provider::CamKernelSU` đứng đầu nhóm KernelSU và là mục duy nhất được khuyên dùng.
 
 **GKI** (`crates/ltbox-patch/src/cam_gki.rs`)
-- `cam_gki_model` có giá trị thì `stage_root_payload` tải kernel Cam, `stage_root_manager_apk` tải Manager, và `build_patched_artifacts` gọi `cam_gki::patch_boot`.
+- `cam_gki` có giá trị thì `stage_root_payload` tải kernel Cam, `stage_root_manager_apk` tải Manager, và `build_patched_artifacts` gọi `cam_gki::patch_boot`.
 - `boot` không khớp bản gốc thì phải dừng trước khi ghi.
 - Bước AVB sau đó không được làm đổi ảnh: với GBL chỉ gọi `preserve_stock_vbmeta`. LTBox sửa bước này thì chạy lại test so ảnh ở mục 5.
 - LTBox bỏ GBL hoặc `gki_root` của TB323FU hoặc TB324ZC thì phải xem lại cả luồng.

@@ -10,6 +10,8 @@ pub struct DeviceToolsSettings {
     pub apps_hide_system: bool,
     pub apps_bloat_only: bool,
     pub apps_keep_data: bool,
+    pub apps_replace: bool,
+    pub apps_grant: bool,
 }
 
 impl Default for DeviceToolsSettings {
@@ -18,6 +20,8 @@ impl Default for DeviceToolsSettings {
             apps_hide_system: true,
             apps_bloat_only: false,
             apps_keep_data: false,
+            apps_replace: true,
+            apps_grant: false,
         }
     }
 }
@@ -28,6 +32,8 @@ impl App {
             apps_hide_system: self.apps.hide_system,
             apps_bloat_only: self.apps.bloat_only,
             apps_keep_data: self.apps.keep_data,
+            apps_replace: self.apps.flags.replace,
+            apps_grant: self.apps.flags.grant,
         }
     }
 }

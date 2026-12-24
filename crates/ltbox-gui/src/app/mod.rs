@@ -396,11 +396,7 @@ impl Default for App {
             country_popup_draft: CountryAction::Unset,
             adv_needs_country: false,
             region_target_popup_open: false,
-            apps: AppsState::new(
-                persisted.device_tools.apps_hide_system,
-                persisted.device_tools.apps_bloat_only,
-                persisted.device_tools.apps_keep_data,
-            ),
+            apps: AppsState::new(&persisted.device_tools),
             reboot_confirm_target: None,
             reboot_wait_transition: false,
             reboot_wait_dialog_open: false,
@@ -776,6 +772,9 @@ impl App {
                 }
                 iced::Event::Window(iced::window::Event::Resized(size)) => {
                     Some(Message::WindowResized(size.width, size.height))
+                }
+                iced::Event::Window(iced::window::Event::FileDropped(path)) => {
+                    Some(Message::FilesDropped(path))
                 }
                 iced::Event::Window(iced::window::Event::CloseRequested) => {
                     Some(Message::Window(WindowMsg::WindowClose))

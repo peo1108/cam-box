@@ -422,7 +422,9 @@ impl Message {
                 | DeviceChoiceMsg::Confirm
                 | DeviceChoiceMsg::Cancel,
             ) => PollPolicy::Defer,
-            Self::Apps(AppsMsg::Scan | AppsMsg::Confirm) => PollPolicy::Defer,
+            Self::Apps(
+                AppsMsg::Scan | AppsMsg::Confirm | AppsMsg::InstallKit | AppsMsg::InstallFiles,
+            ) => PollPolicy::Defer,
             Self::Apps(
                 AppsMsg::Tab(..)
                 | AppsMsg::Scanned(..)
@@ -433,8 +435,22 @@ impl Message {
                 | AppsMsg::KeepData(..)
                 | AppsMsg::Request(..)
                 | AppsMsg::Dismiss
-                | AppsMsg::Applied(..),
-            ) => PollPolicy::Immediate,
+                | AppsMsg::Applied(..)
+                | AppsMsg::RefreshKit
+                | AppsMsg::KitLoaded(..)
+                | AppsMsg::OpenKitFolder
+                | AppsMsg::ToggleKit(..)
+                | AppsMsg::PickFiles
+                | AppsMsg::FilesPicked(..)
+                | AppsMsg::RemoveFile(..)
+                | AppsMsg::ClearFiles
+                | AppsMsg::Replace(..)
+                | AppsMsg::Downgrade(..)
+                | AppsMsg::Grant(..)
+                | AppsMsg::TestOnly(..)
+                | AppsMsg::Installed(..),
+            )
+            | Self::FilesDropped(..) => PollPolicy::Immediate,
             Self::Reboot(
                 RebootMsg::RebootConfirm
                 | RebootMsg::RebootTo(..)
@@ -671,6 +687,19 @@ mod tests {
             (Reboot(RebootMsg::RebootDone), false, false),
             (Apps(AppsMsg::Scan), true, true),
             (Apps(AppsMsg::Confirm), true, true),
+            (Apps(AppsMsg::InstallKit), true, true),
+            (Apps(AppsMsg::InstallFiles), true, true),
+            (Apps(AppsMsg::KitLoaded(Vec::new())), false, false),
+            (
+                Apps(AppsMsg::Installed(AppsInstalled {
+                    items: Vec::new(),
+                    results: Vec::new(),
+                    connection_lost: false,
+                })),
+                false,
+                false,
+            ),
+            (FilesDropped("a.apk".into()), false, true),
             (Apps(AppsMsg::Dismiss), false, true),
             (
                 Apps(AppsMsg::Scanned(String::new(), Vec::new())),

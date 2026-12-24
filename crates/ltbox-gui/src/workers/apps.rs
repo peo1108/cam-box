@@ -1,12 +1,21 @@
-//! Apps-page workers: scan and apply over ADB. Each runs on a blocking thread.
+//! Apps-page workers: install, scan and apply over ADB. Each runs on a blocking thread.
 
 use std::path::{Path, PathBuf};
 
 use ltbox_core::{i18n::tr, tr_args};
 use ltbox_device::adb::{AdbError, AdbManager};
+use ltbox_device::tools::install::install_batch;
 use ltbox_device::tools::packages::{apply, scan};
 
-use crate::{AppsApplied, PackageAction, PackageEntry, PackageOutcome, outcome_text};
+use crate::{
+    AppsApplied, AppsInstalled, InstallFlags, InstallItem, InstallOutcome, PackageAction,
+    PackageEntry, PackageOutcome, install_outcome_text, outcome_text,
+};
+
+/// The app kit: one subfolder per app.
+pub(crate) fn apps_dir() -> PathBuf {
+    ltbox_core::app_paths::auto_output_root().join("apps")
+}
 
 /// Connect to the tablet whose serial the caller showed the user, and to no
 /// other one.
@@ -73,6 +82,48 @@ pub(crate) fn apps_apply_worker(
         report,
         rescan,
     })
+}
+
+pub(crate) fn apps_install_worker(
+    serial: &str,
+    items: Vec<InstallItem>,
+    flags: InstallFlags,
+) -> Result<AppsInstalled, String> {
+    let mut adb = connect_expected(serial)?;
+    let total = items.len();
+    let scratch = ltbox_core::app_paths::work_dir_for("apps");
+    let results = install_batch(
+        &mut adb,
+        &items,
+        flags,
+        &scratch,
+        &mut |n, name, outcome| match outcome {
+            None => ltbox_core::live!(
+                "[Apps] {}",
+                tr_args!("log_apps_installing", n = n + 1, total = total, name = name)
+            ),
+            Some(outcome) => ltbox_core::live!(
+                "[Apps] {}",
+                tr_args!(
+                    "log_apps_item",
+                    package = name,
+                    result = install_outcome_text(outcome)
+                )
+            ),
+        },
+    );
+    let connection_lost = connection_lost(&results, || adb.shell("true").is_ok());
+    Ok(AppsInstalled {
+        items,
+        results,
+        connection_lost,
+    })
+}
+
+fn connection_lost(results: &[(String, InstallOutcome)], alive: impl FnOnce() -> bool) -> bool {
+    let any = |wanted: fn(&InstallOutcome) -> bool| results.iter().any(|(_, o)| wanted(o));
+    any(|o| *o == InstallOutcome::NotRun)
+        || (any(|o| matches!(o, InstallOutcome::Failed(_))) && !alive())
 }
 
 /// The names a removal took away, including the ones it could only disable, so
@@ -159,5 +210,22 @@ mod tests {
             let text = error.to_string();
             assert_eq!(check_probe(Err(error)), Err(text));
         }
+    }
+
+    #[test]
+    fn a_connection_counts_as_lost_only_when_the_run_or_the_probe_says_so() {
+        use InstallOutcome::*;
+        let results = |outcomes: &[InstallOutcome]| -> Vec<(String, InstallOutcome)> {
+            outcomes.iter().map(|o| ("a".into(), o.clone())).collect()
+        };
+        let unprobed = || -> bool { panic!("no probe needed") };
+        assert!(!connection_lost(&results(&[Done]), unprobed));
+        assert!(connection_lost(
+            &results(&[Failed("x".into()), NotRun]),
+            unprobed
+        ));
+        // The last item gives no NotRun behind it, so ask the tablet.
+        assert!(connection_lost(&results(&[Failed("x".into())]), || false));
+        assert!(!connection_lost(&results(&[Failed("x".into())]), || true));
     }
 }

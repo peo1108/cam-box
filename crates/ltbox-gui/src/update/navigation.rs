@@ -74,6 +74,9 @@ impl App {
             self.dump_phys = DumpPhysWizard::default();
             self.simple_flash = SimpleFlashWizard::default();
         }
+        if v == View::Apps && self.apps.tab == AppsTab::Install {
+            return self.load_app_kit();
+        }
         // Settings entry: rescan removable temp files so the cleanup button
         // reflects the disk.
         if v == View::Settings && !self.cleaning_temp {

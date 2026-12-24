@@ -560,7 +560,7 @@ impl App {
         let metrics = self.wizard_list_metrics(WIZARD_LIST_LABEL_SIZE, WIZARD_LIST_DESC_SIZE);
         let card = |p: Provider, selected: bool| -> Element<'static, Message> {
             let sub = p.desc_key().map(|k| self.t(k)).unwrap_or("");
-            if p == Provider::KernelSU {
+            if p.is_recommended() {
                 wizard_list_option_card_recommended(
                     p.icon_sized(icon_size),
                     self.t(p.label_key()),

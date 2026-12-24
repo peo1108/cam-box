@@ -658,12 +658,11 @@ mod tests {
     }
 
     #[test]
-    fn cam_is_offered_in_the_kernelsu_family() {
-        assert!(
-            Family::KernelSU
-                .providers()
-                .contains(&Provider::CamKernelSU)
-        );
+    fn cam_leads_the_kernelsu_family_as_its_only_recommendation() {
+        let providers = Family::KernelSU.providers();
+        assert_eq!(providers.first(), Some(&Provider::CamKernelSU));
+        let recommended: Vec<_> = providers.iter().filter(|p| p.is_recommended()).collect();
+        assert_eq!(recommended, [&Provider::CamKernelSU]);
     }
 
     #[test]

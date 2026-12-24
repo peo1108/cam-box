@@ -33,10 +33,10 @@ impl Family {
         match self {
             Self::Magisk => &[Provider::Magisk, Provider::MagiskForks],
             Self::KernelSU => &[
+                Provider::CamKernelSU,
                 Provider::KernelSU,
                 Provider::KernelSUNext,
                 Provider::BakaSU,
-                Provider::CamKernelSU,
                 Provider::KernelSULocal,
             ],
             Self::APatch => &[Provider::APatch],
@@ -56,6 +56,10 @@ pub(crate) enum Provider {
     APatch,
 }
 impl Provider {
+    /// Whether the provider step marks this choice as recommended.
+    pub(crate) fn is_recommended(self) -> bool {
+        self == Self::CamKernelSU
+    }
     pub(crate) fn label_key(&self) -> &'static str {
         match self {
             Self::Magisk => "provider_magisk",

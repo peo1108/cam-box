@@ -2,24 +2,26 @@
 
 use ltbox_core::i18n::tr;
 use ltbox_core::tr_args;
+use ltbox_device::tools::DeviceShell;
 use ltbox_device::tools::install::{ApkSet, KitApp, read_kit};
-use ltbox_device::tools::packages::{PackageState, scan};
-use ltbox_device::tools::setup::{HttpApkFetcher, run, supported_rates};
+use ltbox_device::tools::packages::{PackageOutcome, scan};
+use ltbox_device::tools::setup::{
+    ApkFetcher, HttpApkFetcher, SetupReport, is_junk, run, supported_rates,
+};
 
 use crate::{
-    SetupDevice, SetupPlan, SetupRun, SetupStep, StepOutcome, apps_dir, connect_expected,
-    setup_outcome_text, setup_step_key,
+    RemovedList, SetupDevice, SetupPlan, SetupRun, SetupStep, StepOutcome, TABLET_CHANGED,
+    apps_dir, connect_to, setup_outcome_text, setup_step_key,
 };
 
 pub(crate) fn setup_probe_worker(serial: &str) -> Result<SetupDevice, String> {
-    let mut adb = connect_expected(serial)?;
+    let mut adb = connect_to(serial, TABLET_CHANGED)?;
     let rates = supported_rates(&mut adb);
-    // The same choice the debloat step makes.
     let bloat = scan(&mut adb)
         .map(|packages| {
             packages
                 .into_iter()
-                .filter(|p| p.state == PackageState::Installed && !p.protected)
+                .filter(is_junk)
                 .filter_map(|p| p.bloat.map(|label| format!("{label} ({})", p.name)))
                 .collect()
         })
@@ -39,9 +41,32 @@ pub(crate) fn add_laban_kit(plan: &mut SetupPlan, kit: Vec<KitApp>) {
 }
 
 pub(crate) fn setup_run_worker(serial: String, mut plan: SetupPlan) -> Result<SetupRun, String> {
-    let mut adb = connect_expected(&serial)?;
+    let mut adb = connect_to(&serial, TABLET_CHANGED)?;
     add_laban_kit(&mut plan, read_kit(&apps_dir()));
-    let outcomes = run(&mut adb, &plan, &HttpApkFetcher, &mut |step, outcome| {
+    let mut removed = RemovedList::new();
+    let report = run_on(&mut adb, &serial, &plan, &HttpApkFetcher, &mut removed);
+    if let Some(path) = &removed.saved {
+        ltbox_core::live!(
+            "[Apps] {}",
+            tr_args!("log_apps_list_saved", path = path.display())
+        );
+    }
+    Ok(SetupRun {
+        serial,
+        outcomes: report.steps,
+        connection_lost: report.connection_lost,
+    })
+}
+
+/// The run itself, on any shell.
+fn run_on(
+    sh: &mut dyn DeviceShell,
+    serial: &str,
+    plan: &SetupPlan,
+    fetch: &dyn ApkFetcher,
+    removed: &mut RemovedList,
+) -> SetupReport {
+    let mut on_step = |step: SetupStep, outcome: &StepOutcome| {
         ltbox_core::live!(
             "[Setup] {}",
             tr_args!(
@@ -50,43 +75,84 @@ pub(crate) fn setup_run_worker(serial: String, mut plan: SetupPlan) -> Result<Se
                 result = setup_outcome_text(outcome)
             )
         );
-    });
-    let connection_lost = connection_lost(&outcomes, || adb.shell("true").is_ok());
-    Ok(SetupRun {
-        serial,
-        outcomes,
-        connection_lost,
-    })
-}
-
-/// Only the last step has no `NotRun` behind it to show a loss, so ask the
-/// tablet. A failed last step never rebooted it.
-fn connection_lost(outcomes: &[(SetupStep, StepOutcome)], alive: impl FnOnce() -> bool) -> bool {
-    outcomes.iter().any(|(_, o)| *o == StepOutcome::NotRun)
-        || (matches!(outcomes.last(), Some((_, StepOutcome::Failed(_)))) && !alive())
+    };
+    let mut on_package = |name: &str, outcome: &PackageOutcome| removed.note(name, outcome);
+    run(sh, serial, plan, fetch, &mut on_step, &mut on_package)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    use ltbox_device::adb::AdbError;
+
     use super::*;
 
+    /// A tablet "SER" with two junk apps, which notes what `list` holds when
+    /// the second one is removed.
+    struct Tablet {
+        list: PathBuf,
+        seen: String,
+    }
+
+    impl DeviceShell for Tablet {
+        fn shell(&mut self, cmd: &str) -> Result<String, AdbError> {
+            Ok(match cmd {
+                "pm list packages -f --user 0" => {
+                    "package:/a=com.zui.game\npackage:/a=com.zui.video".into()
+                }
+                "pm uninstall -k --user 0 com.zui.game" => "Success".into(),
+                "pm uninstall -k --user 0 com.zui.video" => {
+                    let file = std::fs::read_dir(&self.list)
+                        .ok()
+                        .and_then(|mut d| d.next());
+                    if let Some(file) = file {
+                        self.seen = std::fs::read_to_string(file.unwrap().path()).unwrap();
+                    }
+                    "Success".into()
+                }
+                "getprop ro.serialno" => "SER".into(),
+                _ => String::new(),
+            })
+        }
+
+        fn push_file(&mut self, _: &std::path::Path, _: &str) -> Result<(), AdbError> {
+            unreachable!("nothing is pushed")
+        }
+
+        fn pause(&mut self, _: Duration) {}
+
+        fn connection_serial(&self) -> Option<String> {
+            Some("SER".into())
+        }
+    }
+
     #[test]
-    fn a_connection_counts_as_lost_only_when_the_run_or_the_probe_says_so() {
-        use SetupStep::{Language, Time};
-        let done = || StepOutcome::Done(String::new());
-        let failed = || StepOutcome::Failed("x".into());
-        let unprobed = || -> bool { panic!("no probe needed") };
-        assert!(!connection_lost(&[(Time, done())], unprobed));
-        // A finished Language step has rebooted the tablet, so nothing is asked.
-        assert!(!connection_lost(
-            &[(Time, failed()), (Language, done())],
-            unprobed
-        ));
-        assert!(connection_lost(
-            &[(Time, failed()), (Language, StepOutcome::NotRun)],
-            unprobed
-        ));
-        assert!(connection_lost(&[(Time, failed())], || false));
-        assert!(!connection_lost(&[(Time, failed())], || true));
+    fn debloat_saves_each_removed_name_as_it_happens() {
+        let _app = crate::App::default(); // installs the translator
+        let dir = tempfile::tempdir().unwrap();
+        let list = dir.path().join("debloat");
+        let mut tablet = Tablet {
+            list: list.clone(),
+            seen: String::new(),
+        };
+        let mut removed = RemovedList::in_dir(list);
+        let plan = SetupPlan {
+            steps: [SetupStep::Debloat].into(),
+            refresh_hz: 60,
+            lock_refresh: false,
+            locale: "vi-VN".into(),
+            persist_locale: false,
+            laban_kit: None,
+            downloads: PathBuf::new(),
+        };
+        let report = run_on(&mut tablet, "SER", &plan, &HttpApkFetcher, &mut removed);
+        assert!(!report.connection_lost);
+        assert_eq!(tablet.seen, "com.zui.game\n", "saved before the next one");
+        assert_eq!(
+            std::fs::read_to_string(removed.saved.unwrap()).unwrap(),
+            "com.zui.game\ncom.zui.video\n"
+        );
     }
 }

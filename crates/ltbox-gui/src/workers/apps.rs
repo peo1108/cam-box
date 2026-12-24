@@ -12,7 +12,7 @@ use crate::{
     PackageOutcome, install_outcome_text, outcome_text,
 };
 
-const INSTALL_OTHER_DEVICE: &str = "err_apps_install_other_device";
+pub(crate) const TABLET_CHANGED: &str = "err_tools_tablet_changed";
 
 /// The app kit: one subfolder per app.
 pub(crate) fn apps_dir() -> PathBuf {
@@ -26,7 +26,7 @@ pub(crate) fn connect_expected(serial: &str) -> Result<AdbManager, String> {
 }
 
 /// [`connect_expected`] with the caller's words for another tablet.
-fn connect_to(serial: &str, other_key: &str) -> Result<AdbManager, String> {
+pub(crate) fn connect_to(serial: &str, other_key: &str) -> Result<AdbManager, String> {
     let mut adb = AdbManager::new();
     check_probe(adb.check_device())?;
     check_serial(adb.serial(), serial, other_key)?;
@@ -94,7 +94,7 @@ pub(crate) fn apps_install_worker(
     items: Vec<InstallItem>,
     flags: InstallFlags,
 ) -> Result<AppsInstalled, String> {
-    let mut adb = connect_to(serial, INSTALL_OTHER_DEVICE)?;
+    let mut adb = connect_to(serial, TABLET_CHANGED)?;
     let total = items.len();
     let scratch = ltbox_core::app_paths::work_dir_for("apps");
     let report = install_batch(
@@ -135,22 +135,26 @@ fn check_serial(found: Option<&str>, expected: &str, other_key: &str) -> Result<
 /// The names a removal took away, including the ones it could only disable, so
 /// they can be restored later. Each is written as it happens, so a crash keeps
 /// it. Outside `outputs`, which the temp-file cleanup deletes.
-struct RemovedList {
+pub(crate) struct RemovedList {
     dir: PathBuf,
     stamp: String,
-    saved: Option<PathBuf>,
+    pub(crate) saved: Option<PathBuf>,
 }
 
 impl RemovedList {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
+        Self::in_dir(ltbox_core::app_paths::auto_output_root().join("debloat"))
+    }
+
+    pub(crate) fn in_dir(dir: PathBuf) -> Self {
         Self {
-            dir: ltbox_core::app_paths::auto_output_root().join("debloat"),
+            dir,
             stamp: chrono::Local::now().format("%Y%m%d_%H%M%S").to_string(),
             saved: None,
         }
     }
 
-    fn note(&mut self, name: &str, outcome: &PackageOutcome) {
+    pub(crate) fn note(&mut self, name: &str, outcome: &PackageOutcome) {
         if !matches!(outcome, PackageOutcome::Removed | PackageOutcome::Disabled) {
             return;
         }
@@ -221,7 +225,7 @@ mod tests {
     #[test]
     fn another_tablet_is_worded_for_the_tab_that_asked() {
         let _app = crate::App::default(); // installs the translator
-        for key in ["err_tools_other_device", INSTALL_OTHER_DEVICE] {
+        for key in ["err_tools_other_device", TABLET_CHANGED] {
             assert_eq!(check_serial(Some("A"), "A", key), Ok(()));
             assert_eq!(check_serial(Some("B"), "A", key), Err(tr(key)));
         }

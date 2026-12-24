@@ -18,6 +18,7 @@ impl App {
     pub(crate) fn setup_needs_probe(&self) -> bool {
         self.current_view == View::Setup
             && self.setup_block_reason().is_none()
+            && self.setup.confirm.is_none()
             && self.device.serial != self.setup.probed_serial
     }
 
@@ -67,6 +68,7 @@ impl App {
         let serial = self.device.serial.clone();
         self.setup.probed_serial.clone_from(&serial);
         self.setup.probe_failed = false;
+        self.setup.probing = true;
         self.begin_silent_op(View::Setup);
         Task::perform(
             async move {
@@ -82,20 +84,24 @@ impl App {
     }
 
     fn finish_setup_probe(&mut self, probe: SetupProbe) {
+        self.setup.probing = false;
         let current = self.is_current_tablet(&probe.serial);
+        // Retried on the next visit, not on every poll.
         match probe.result {
             Ok(device) => {
                 self.end_op();
                 if current {
+                    self.setup.probe_failed = device.bloat.is_err();
                     self.setup.rates = device.rates;
                     self.setup.bloat = Some(device.bloat);
                 }
             }
             Err(error) => {
                 self.fail_op();
-                // Retried on the next visit, not on every poll.
-                self.setup.probe_failed = current;
-                self.report_operation_error(Some(View::Setup), error);
+                if current {
+                    self.setup.probe_failed = true;
+                    self.report_operation_error(Some(View::Setup), error);
+                }
             }
         }
         self.flush_exec_done_log();
@@ -126,7 +132,7 @@ impl App {
             return Task::none();
         };
         if self.device.serial != serial {
-            self.error_msg = Some(self.t("err_tools_other_device").to_string());
+            self.error_msg = Some(self.t("err_tools_tablet_changed").to_string());
             return Task::none();
         }
         for step in &steps {
@@ -490,5 +496,153 @@ mod tests {
         assert!(app.operation.is_running() && !app.operation.result_running());
         app.end_op();
         assert_eq!(app.operation_error.as_deref(), Some("flash failed"));
+    }
+
+    fn failed_probe(serial: &str) -> SetupMsg {
+        SetupMsg::Probed(SetupProbe {
+            serial: serial.into(),
+            result: Err("boom".into()),
+        })
+    }
+
+    #[test]
+    fn a_failed_probe_of_the_previous_tablet_raises_nothing() {
+        let mut app = connected();
+        app.current_view = View::Setup;
+        send(&mut app, SetupMsg::Probe);
+        poll(&mut app, ConnectionStatus::Adb, "B");
+        send(&mut app, failed_probe("A"));
+        assert!(!app.operation.is_running());
+        assert_eq!(app.error_msg, None);
+        assert!(app.setup_needs_probe());
+    }
+
+    #[test]
+    fn an_unreadable_app_list_is_read_again_on_the_next_visit() {
+        let mut app = connected();
+        app.current_view = View::Setup;
+        send(&mut app, SetupMsg::Probe);
+        send(
+            &mut app,
+            SetupMsg::Probed(SetupProbe {
+                serial: "A".into(),
+                result: Ok(SetupDevice {
+                    rates: vec![60],
+                    bloat: Err("boom".into()),
+                }),
+            }),
+        );
+        assert!(!app.setup_needs_probe(), "not on every poll");
+        drop(app.update(Message::Navigate(View::Setup)));
+        assert!(app.setup_needs_probe());
+    }
+
+    #[test]
+    fn no_probe_starts_under_the_confirm_dialog() {
+        let mut app = connected();
+        app.current_view = View::Setup;
+        send(&mut app, SetupMsg::Request(None));
+        assert!(app.setup.confirm.is_some());
+        assert!(!app.setup_needs_probe());
+        assert_eq!(send(&mut app, SetupMsg::Probe), 0);
+        assert!(!app.operation.is_running());
+        send(&mut app, SetupMsg::Dismiss);
+        assert!(app.setup_needs_probe());
+    }
+
+    #[test]
+    fn a_device_poll_starts_the_probe() {
+        let mut app = connected();
+        app.startup_disclaimer_open = false;
+        app.current_view = View::Setup;
+        let polled = app.update(Message::DevicePolled(DevicePollResult {
+            status: ConnectionStatus::Adb,
+            serial: "A".into(),
+            ..DevicePollResult::default()
+        }));
+        assert!(polled.units() > 0);
+    }
+
+    #[test]
+    fn a_probe_shows_that_it_is_reading_and_no_older_line() {
+        let mut app = connected();
+        app.current_view = View::Setup;
+        app.log_push("[Flash] earlier work");
+        let unread = app.setup_bloat_note();
+        assert_eq!(unread.as_deref(), Some(app.t("setup_bloat_unread")));
+        send(&mut app, SetupMsg::Probe);
+        assert_eq!(app.setup_footer_line(), None);
+        let reading = app.setup_bloat_note();
+        assert_eq!(reading.as_deref(), Some(app.t("setup_bloat_reading")));
+        // Nor the last failure, while a revisit reads again.
+        app.setup.bloat = Some(Err("boom".into()));
+        assert_eq!(app.setup_bloat_note(), reading);
+        send(&mut app, probed("A"));
+        assert_eq!(app.setup_bloat_note(), None);
+    }
+
+    #[test]
+    fn the_press_install_line_stays_until_its_step_reports() {
+        let mut app = connected();
+        app.begin_op(View::Setup);
+        let press = format!("[Setup] {}", tr("setup_laban_press_install"));
+        app.log_push(press.clone());
+        app.log_push("The operation is still running.");
+        assert_eq!(app.setup_footer_line(), Some(press.as_str()));
+        app.log_push("[Setup] Laban Key keyboard: Done");
+        app.log_push("later");
+        assert_eq!(app.setup_footer_line(), Some("later"));
+    }
+
+    #[test]
+    fn the_run_dialog_shows_on_every_page_but_setup() {
+        let mut app = connected();
+        app.current_view = View::Setup;
+        send(&mut app, SetupMsg::Request(None));
+        send(&mut app, SetupMsg::Confirm);
+        assert!(!app.should_show_busy_progress_dialog());
+        for view in [View::Flash, View::Root, View::Advanced, View::Apps] {
+            drop(app.update(Message::Navigate(view)));
+            assert!(app.should_show_busy_progress_dialog(), "{view:?}");
+        }
+        // A finished result on that page does not stand in for this run.
+        app.current_view = View::Flash;
+        app.flash.set_step(FlashStep::Flash);
+        assert!(app.current_view_has_inline_exec_surface());
+        assert!(app.should_show_busy_progress_dialog());
+
+        drop(app.update(Message::Navigate(View::Setup)));
+        assert_eq!(app.current_view, View::Setup);
+        assert!(!app.should_show_busy_progress_dialog());
+    }
+
+    #[test]
+    fn the_restart_note_and_the_locale_reason_show_only_when_they_apply() {
+        let mut app = connected();
+        for step in ALL {
+            send(&mut app, SetupMsg::Request(Some(step)));
+            let confirm = app.setup.confirm.take().unwrap();
+            let note = app.setup_confirm_note(&confirm);
+            assert_eq!(note.is_some(), step == Language, "{step:?}");
+        }
+        assert_eq!(app.setup_locale_reason(), None);
+        send(&mut app, SetupMsg::Locale(SetupLocale::Custom));
+        send(&mut app, SetupMsg::CustomLocale("vi VN".into()));
+        let reason = app.setup_locale_reason();
+        assert_eq!(reason.as_deref(), Some(app.t("setup_locale_rule")));
+        send(&mut app, SetupMsg::CustomLocale("vi-VN".into()));
+        assert_eq!(app.setup_locale_reason(), None);
+    }
+
+    #[test]
+    fn a_changed_tablet_at_confirm_does_not_ask_for_a_scan() {
+        let mut app = connected();
+        send(&mut app, SetupMsg::Request(None));
+        app.device.serial = "B".into();
+        send(&mut app, SetupMsg::Confirm);
+        assert_eq!(
+            app.error_msg.as_deref(),
+            Some(app.t("err_tools_tablet_changed"))
+        );
     }
 }

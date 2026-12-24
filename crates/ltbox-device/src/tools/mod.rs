@@ -18,6 +18,8 @@ pub trait DeviceShell {
     fn shell(&mut self, cmd: &str) -> Result<String, AdbError>;
     fn push_file(&mut self, local: &Path, remote: &str) -> Result<(), AdbError>;
     fn pause(&mut self, d: Duration);
+    /// The serial held for the current connection; `None` when there is none.
+    fn connection_serial(&self) -> Option<String>;
 }
 
 impl DeviceShell for AdbManager {
@@ -31,6 +33,89 @@ impl DeviceShell for AdbManager {
 
     fn pause(&mut self, d: Duration) {
         std::thread::sleep(d);
+    }
+
+    fn connection_serial(&self) -> Option<String> {
+        AdbManager::connection_serial(self).map(str::to_string)
+    }
+}
+
+/// Keeps a run on the tablet it started with. After an error the connection
+/// is reopened to whatever is attached, so nothing more is sent until that
+/// tablet has answered with its serial.
+pub(crate) struct SameTablet<'a> {
+    sh: &'a mut dyn DeviceShell,
+    serial: &'a str,
+    doubt: bool,
+    lost: bool,
+}
+
+impl<'a> SameTablet<'a> {
+    pub(crate) fn new(sh: &'a mut dyn DeviceShell, serial: &'a str) -> Self {
+        Self {
+            sh,
+            serial,
+            doubt: false,
+            lost: false,
+        }
+    }
+
+    /// Ask the tablet. A "no" is final.
+    pub(crate) fn answers(&mut self) -> bool {
+        if !self.lost {
+            let same = match self.sh.shell("getprop ro.serialno") {
+                // A tablet may not know its own serial; then it is the one the
+                // connection was opened as.
+                Ok(reply) if reply.trim().is_empty() => {
+                    self.sh.connection_serial().as_deref() == Some(self.serial)
+                }
+                Ok(reply) => reply.trim() == self.serial,
+                Err(_) => false,
+            };
+            self.lost = !same;
+            self.doubt = false;
+        }
+        !self.lost
+    }
+
+    pub(crate) fn lost(&self) -> bool {
+        self.lost
+    }
+
+    fn check_before_sending(&mut self) -> Result<(), AdbError> {
+        if self.lost || (self.doubt && !self.answers()) {
+            return Err(AdbError::Gone(ltbox_core::i18n::tr(
+                "err_tools_tablet_gone",
+            )));
+        }
+        Ok(())
+    }
+
+    fn note<T>(&mut self, result: Result<T, AdbError>) -> Result<T, AdbError> {
+        self.doubt |= result.is_err();
+        result
+    }
+}
+
+impl DeviceShell for SameTablet<'_> {
+    fn shell(&mut self, cmd: &str) -> Result<String, AdbError> {
+        self.check_before_sending()?;
+        let result = self.sh.shell(cmd);
+        self.note(result)
+    }
+
+    fn push_file(&mut self, local: &Path, remote: &str) -> Result<(), AdbError> {
+        self.check_before_sending()?;
+        let result = self.sh.push_file(local, remote);
+        self.note(result)
+    }
+
+    fn pause(&mut self, d: Duration) {
+        self.sh.pause(d);
+    }
+
+    fn connection_serial(&self) -> Option<String> {
+        self.sh.connection_serial()
     }
 }
 
@@ -58,6 +143,7 @@ pub(crate) struct FakeShell {
     replies:
         std::collections::HashMap<String, std::collections::VecDeque<Result<String, AdbError>>>,
     push_failures: Vec<String>,
+    pub(crate) serial: Option<String>,
     pub(crate) log: Vec<Event>,
 }
 
@@ -103,6 +189,10 @@ impl DeviceShell for FakeShell {
 
     fn pause(&mut self, d: Duration) {
         self.log.push(Event::Pause(d));
+    }
+
+    fn connection_serial(&self) -> Option<String> {
+        self.serial.clone()
     }
 }
 

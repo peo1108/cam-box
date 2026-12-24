@@ -101,6 +101,9 @@ impl App {
         if self.manual_rollback_editor.is_some() {
             layers.push(self.manual_rollback_popup_view());
         }
+        if let Some(confirm) = &self.apps.confirm {
+            layers.push(self.apps_confirm_popup(confirm));
+        }
         if let Some(t) = self.reboot_confirm_target {
             layers.push(self.reboot_confirm_popup(t));
         }
@@ -527,36 +530,21 @@ impl App {
             .padding(list_padding)
             // Keep compact items anchored while the panel shrinks on exit.
             .align_x(iced::Alignment::Start);
-        for &v in NAV_MAIN {
-            col = col.push(nav_btn(
-                v,
-                self.t(v.sidebar_label_key()),
-                self.current_view == v,
-                self.is_nav_enabled(v),
-                label_alpha,
-                collapsed,
-            ));
+        for section in NAV_SECTIONS {
+            if let Some(title_key) = section.title_key {
+                col = col.push(sec_hdr(self.t(title_key), label_alpha, collapsed));
+            }
+            for &v in section.items {
+                col = col.push(nav_btn(
+                    v,
+                    self.t(v.sidebar_label_key()),
+                    self.current_view == v,
+                    self.is_nav_enabled(v),
+                    label_alpha,
+                    collapsed,
+                ));
+            }
         }
-        col = col.push(sec_hdr(self.t("nav_section_tools"), label_alpha, collapsed));
-        for &v in NAV_TOOLS {
-            col = col.push(nav_btn(
-                v,
-                self.t(v.sidebar_label_key()),
-                self.current_view == v,
-                self.is_nav_enabled(v),
-                label_alpha,
-                collapsed,
-            ));
-        }
-        // About sits at the very bottom of the nav list.
-        col = col.push(nav_btn(
-            View::About,
-            self.t(View::About.sidebar_label_key()),
-            self.current_view == View::About,
-            self.is_nav_enabled(View::About),
-            label_alpha,
-            collapsed,
-        ));
 
         // M3: when the destination list is longer than the drawer, it scrolls
         // inside the drawer, including when keyboard focus reveals a destination.
@@ -638,6 +626,15 @@ impl App {
         // Settings uses the same full-width top app bar pattern as Advanced.
         if self.current_view == View::Settings {
             return self.view_settings();
+        }
+
+        // The package list scrolls inside the page.
+        if self.current_view == View::Apps {
+            return self.view_apps();
+        }
+
+        if self.current_view == View::Mirror {
+            return self.view_mirror();
         }
 
         // Reboot cards need Fill height; scrollable would force Shrink
@@ -796,9 +793,13 @@ impl App {
             .align_y(iced::Alignment::Center);
         if self.operation.is_running() {
             status_row = status_row.push(
-                text(self.t("status_working").to_string())
-                    .size(12)
-                    .style(accent_style),
+                text(if self.operation.view() == Some(View::Mirror) {
+                    self.busy_operation_label()
+                } else {
+                    self.t("status_working").to_string()
+                })
+                .size(12)
+                .style(accent_style),
             );
         }
         status_row = status_row.push(Space::new().width(Length::Fill));

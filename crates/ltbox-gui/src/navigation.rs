@@ -11,6 +11,8 @@ pub(crate) enum View {
     Root,
     Unroot,
     KonaBess,
+    Apps,
+    Mirror,
     Reboot,
     Advanced,
     Settings,
@@ -26,11 +28,19 @@ impl View {
             Self::Root => "nav_root",
             Self::Unroot => "nav_unroot",
             Self::KonaBess => "nav_konabess",
+            Self::Apps => "nav_apps",
+            Self::Mirror => "nav_mirror",
             Self::Reboot => "nav_reboot",
             Self::Advanced => "nav_advanced",
             Self::Settings => "nav_settings",
             Self::About => "nav_about",
         }
+    }
+
+    /// A device-tool page reports on itself. Its operations leave the result
+    /// of the last flash, root or update run as it was.
+    pub(crate) fn is_device_tool(&self) -> bool {
+        matches!(self, Self::Apps | Self::Mirror)
     }
 
     pub(crate) fn sidebar_label_key(&self) -> &'static str {
@@ -49,6 +59,8 @@ impl View {
             Self::Root => icon::nav_root(),
             Self::Unroot => icon::nav_unroot(),
             Self::KonaBess => icon::nav_konabess(),
+            Self::Apps => icon::nav_apps(),
+            Self::Mirror => icon::nav_mirror(),
             Self::Reboot => icon::nav_reboot(),
             Self::Advanced => icon::nav_advanced(),
             Self::Settings => icon::nav_settings(),
@@ -57,16 +69,39 @@ impl View {
     }
 }
 
-pub(crate) const NAV_MAIN: &[View] = &[
-    View::Dashboard,
-    View::Flash,
-    View::SystemUpdate,
-    View::Root,
-    View::Unroot,
-    View::KonaBess,
-    View::Reboot,
+pub(crate) struct NavSection {
+    /// `None` for the untitled group at the top.
+    pub(crate) title_key: Option<&'static str>,
+    pub(crate) items: &'static [View],
+}
+
+pub(crate) const NAV_SECTIONS: &[NavSection] = &[
+    NavSection {
+        title_key: None,
+        items: &[View::Dashboard],
+    },
+    NavSection {
+        title_key: Some("nav_section_firmware"),
+        items: &[View::Flash, View::SystemUpdate],
+    },
+    NavSection {
+        title_key: Some("nav_section_root"),
+        items: &[View::Root, View::Unroot, View::KonaBess],
+    },
+    NavSection {
+        title_key: Some("nav_section_device"),
+        // Mirroring runs on Windows only.
+        items: if cfg!(windows) {
+            &[View::Apps, View::Mirror]
+        } else {
+            &[View::Apps]
+        },
+    },
+    NavSection {
+        title_key: Some("nav_section_tools"),
+        items: &[View::Reboot, View::Advanced, View::Settings, View::About],
+    },
 ];
-pub(crate) const NAV_TOOLS: &[View] = &[View::Advanced, View::Settings];
 
 /// One-shot reboot target for the Reboot panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

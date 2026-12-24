@@ -21,7 +21,7 @@ impl App {
                 .map(|key| self.t(key).to_string())
                 .collect(),
         );
-        self.reset_operation_feedback();
+        self.reset_operation_feedback(view);
         self.operation.start(
             Some(view),
             OperationKind::Phased(kind),
@@ -51,12 +51,14 @@ impl App {
         self.clear_flash_progress();
     }
 
-    pub(crate) fn reset_operation_feedback(&mut self) {
+    pub(crate) fn reset_operation_feedback(&mut self, view: View) {
         self.error_msg = None;
-        self.operation_error = None;
-        // The root result banner belongs to the run that set it; a later
-        // operation replaces the result the Root exec screen shows.
-        self.root.manager_flash_warning = false;
+        // The result pages belong to the run that set them; a later operation
+        // replaces them, unless a device tool owns it.
+        if !view.is_device_tool() {
+            self.operation_error = None;
+            self.root.manager_flash_warning = false;
+        }
         self.clear_flash_progress();
         // Both operation entry points pass through here, the last moment the
         // model is reliably readable: re-enumeration into EDL can blank the
@@ -65,13 +67,23 @@ impl App {
     }
 
     pub(crate) fn begin_silent_op(&mut self, view: View) {
-        self.reset_operation_feedback();
+        self.reset_operation_feedback(view);
         self.operation
             .start(Some(view), OperationKind::Unphased, None);
     }
 
     pub(crate) fn end_silent_op(&mut self) {
         self.fail_op();
+    }
+
+    /// Show and log why the operation owned by `view` failed. A device tool's
+    /// failure stays off the result pages.
+    pub(crate) fn report_operation_error(&mut self, view: Option<View>, error: String) {
+        if !view.is_some_and(|view| view.is_device_tool()) {
+            self.operation_error = Some(error.clone());
+        }
+        self.error_msg = Some(error.clone());
+        self.log_push(ltbox_core::tr_args!("log_operation_error", error = error));
     }
 
     pub(crate) fn clear_flash_progress(&mut self) {
@@ -142,7 +154,12 @@ impl App {
             View::Unroot => self.unroot.is_in_exec(),
             View::KonaBess => self.konabess.is_in_exec(),
             View::Advanced => self.advanced_inline_exec_surface_active(),
-            View::Dashboard | View::Reboot | View::Settings | View::About => false,
+            View::Dashboard
+            | View::Apps
+            | View::Mirror
+            | View::Reboot
+            | View::Settings
+            | View::About => false,
         }
     }
 
@@ -163,6 +180,7 @@ impl App {
         self.country_popup_open
             || self.konabess.target_popup_open
             || self.reboot_confirm_target.is_some()
+            || self.apps.confirm.is_some()
             || self.sysupdate.rescue_region_popup_open
             || self.root.run_id_popup_open
             || self.root.kernel_version_popup_open
@@ -221,6 +239,9 @@ impl App {
             // Temp-file cleanup holds the busy lock only against racing device
             // ops and shows its own in-button state, so no dialog.
             && !self.cleaning_temp
+            // The Mirror page shows the session, and the rest of the app stays
+            // readable beside the mirrored screen.
+            && self.operation.view() != Some(View::Mirror)
             && self.current_view != View::Dashboard
             && !self.blocking_popup_open()
             && !self.current_view_has_inline_exec_surface()
@@ -251,6 +272,9 @@ impl App {
     }
 
     pub(crate) fn busy_operation_label(&self) -> String {
+        if self.operation.view() == Some(View::Mirror) {
+            return self.t("mirror_operation").to_string();
+        }
         if self.operation.view() == Some(View::Advanced)
             && let Some(label) = self.advanced_operation_label()
         {

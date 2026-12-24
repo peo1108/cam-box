@@ -290,7 +290,7 @@ impl App {
     }
 
     pub(crate) fn exec_status_copy(&self) -> (String, String) {
-        if self.operation.is_running() {
+        if self.operation.result_running() {
             (
                 self.t("exec_executing_title").to_string(),
                 self.t("exec_executing_subtitle").to_string(),
@@ -313,7 +313,7 @@ impl App {
     /// do-not-disconnect caution lives in the progress card. Parts that are
     /// not known are left out; `None` when nothing is known.
     pub(crate) fn exec_app_bar_subtitle(&self) -> Option<String> {
-        if !self.operation.is_running() {
+        if !self.operation.result_running() {
             return None;
         }
         let firmware_folder = match self.operation.phase_kind() {
@@ -362,7 +362,7 @@ impl App {
     fn exec_step_view_layout(&self) -> Element<'_, Message> {
         let (_, detail) = self.exec_status_copy();
         let is_error = self.operation_error.is_some();
-        let is_busy = self.operation.is_running();
+        let is_busy = self.operation.result_running();
         let phase_kind = self.operation.phase_kind();
         let current_phase = self.operation.current_step();
         let phase_percent = self

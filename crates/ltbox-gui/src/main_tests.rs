@@ -820,14 +820,73 @@ fn sidebar_animation_is_hover_driven_only_in_compact_layout() {
 }
 
 #[test]
-fn konabess_is_in_main_navigation_directly_after_unroot() {
-    let unroot = NAV_MAIN
+fn sidebar_sections_follow_the_workflow() {
+    let sections: Vec<(Option<&str>, &[View])> = NAV_SECTIONS
         .iter()
-        .position(|view| *view == View::Unroot)
-        .expect("Unroot is in main navigation");
-    assert_eq!(NAV_MAIN.get(unroot + 1), Some(&View::KonaBess));
-    assert_eq!(NAV_MAIN.get(unroot + 2), Some(&View::Reboot));
-    assert!(!NAV_TOOLS.contains(&View::KonaBess));
+        .map(|section| (section.title_key, section.items))
+        .collect();
+    let expected: &[(Option<&str>, &[View])] = &[
+        (None, &[View::Dashboard]),
+        (
+            Some("nav_section_firmware"),
+            &[View::Flash, View::SystemUpdate],
+        ),
+        (
+            Some("nav_section_root"),
+            &[View::Root, View::Unroot, View::KonaBess],
+        ),
+        (
+            Some("nav_section_device"),
+            if cfg!(windows) {
+                &[View::Apps, View::Mirror]
+            } else {
+                &[View::Apps]
+            },
+        ),
+        (
+            Some("nav_section_tools"),
+            &[View::Reboot, View::Advanced, View::Settings, View::About],
+        ),
+    ];
+    assert_eq!(sections, expected);
+
+    // Exhaustive, so a new view fails to compile here until it is listed.
+    let every_view = |view: View| match view {
+        View::Dashboard
+        | View::Flash
+        | View::SystemUpdate
+        | View::Root
+        | View::Unroot
+        | View::KonaBess
+        | View::Apps
+        | View::Mirror
+        | View::Reboot
+        | View::Advanced
+        | View::Settings
+        | View::About => [
+            View::Dashboard,
+            View::Flash,
+            View::SystemUpdate,
+            View::Root,
+            View::Unroot,
+            View::KonaBess,
+            View::Apps,
+            View::Mirror,
+            View::Reboot,
+            View::Advanced,
+            View::Settings,
+            View::About,
+        ],
+    };
+    for view in every_view(View::Dashboard) {
+        let count = NAV_SECTIONS
+            .iter()
+            .flat_map(|section| section.items)
+            .filter(|item| **item == view)
+            .count();
+        let listed = view != View::Mirror || cfg!(windows);
+        assert_eq!(count, usize::from(listed), "{view:?}");
+    }
 }
 
 #[test]

@@ -2,7 +2,7 @@ use super::*;
 use iced::widget::column;
 
 pub(crate) fn sec_hdr<'a>(label: &str, label_alpha: f32, collapsed: bool) -> Element<'a, Message> {
-    // Reserve the same vertical slot for the divider and label so the Tools
+    // Reserve the same vertical slot for the divider and label so the
     // destinations stay in place throughout the hover transition.
     const HEADER_HEIGHT: f32 = 40.0;
     if collapsed {

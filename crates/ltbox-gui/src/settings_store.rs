@@ -216,6 +216,8 @@ pub struct PersistedSettings {
     /// the advisory once.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dual_usb_advisory_dismissed_models: Vec<String>,
+    #[serde(default)]
+    pub device_tools: crate::device_tools_settings::DeviceToolsSettings,
 }
 
 fn default_language() -> String {
@@ -301,6 +303,7 @@ impl Default for PersistedSettings {
             window_size: None,
             qcom_driver_update_dismissed: false,
             dual_usb_advisory_dismissed_models: Vec::new(),
+            device_tools: Default::default(),
         }
     }
 }

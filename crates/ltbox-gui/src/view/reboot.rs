@@ -131,6 +131,13 @@ fn format_reboot_wait_elapsed(duration: std::time::Duration) -> String {
 }
 
 impl App {
+    /// Why no reboot card can be pressed right now, whatever the connection.
+    fn reboot_busy_reason(&self) -> Option<String> {
+        self.operation
+            .is_running()
+            .then(|| self.t("tools_reason_busy").to_string())
+    }
+
     pub(crate) fn view_reboot(&self) -> Element<'_, Message> {
         let conn = self.device.connection;
         let icon_size = self.wizard_list_icon(WIZARD_LIST_GLYPH_ICON_SIZE);
@@ -140,7 +147,9 @@ impl App {
         let current_transport = self.t(self.connection_label_key()).to_string();
         // With nothing attached every row would repeat the same reason; the
         // context line above states it once.
-        let show_reasons = conn != ConnectionStatus::None;
+        // While something runs, one line says why for all of them.
+        let busy = self.reboot_busy_reason();
+        let show_reasons = conn != ConnectionStatus::None && busy.is_none();
         let context = row![
             text(self.t("reboot_current_connection").to_string())
                 .size(theme::text_size::BODY_SMALL)
@@ -154,7 +163,7 @@ impl App {
         for &target in RebootTarget::all().iter() {
             let available = target.available_from(conn);
             let current = target.is_current_from(conn, self.device.fastboot_userspace);
-            let enabled = available && !current;
+            let enabled = available && !current && busy.is_none();
             let label = self.t(target.label_key()).to_string();
             let label_style = if enabled {
                 on_surface_style
@@ -221,7 +230,14 @@ impl App {
 
         // Same inset as the root list. The context line stays next to the
         // availability it explains.
-        let list = column![context, cards]
+        let busy_note = busy.map(|reason| {
+            text(reason)
+                .size(theme::text_size::BODY_SMALL)
+                .style(muted_style)
+        });
+        let list = column![context]
+            .push(busy_note)
+            .push(cards)
             .spacing(14.0)
             .padding([20.0, 28.0])
             .width(Length::Fill);
@@ -383,5 +399,21 @@ impl App {
             theme::DIALOG_WIDTH_SM,
             false,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::*;
+
+    #[test]
+    fn a_running_operation_disables_the_reboot_cards_with_the_busy_reason() {
+        let mut app = App::default();
+        assert_eq!(app.reboot_busy_reason(), None);
+        app.begin_silent_op(View::Mirror);
+        assert_eq!(
+            app.reboot_busy_reason(),
+            Some(app.t("tools_reason_busy").to_string())
+        );
     }
 }

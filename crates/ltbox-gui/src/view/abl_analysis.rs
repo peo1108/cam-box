@@ -14,7 +14,7 @@ impl App {
             .spacing(ACTION_BUTTON_SPACING)
             .align_y(iced::Alignment::Center)
             .height(Length::Fill);
-        if !self.operation.is_running() {
+        if !self.operation.result_running() {
             if self.adv_wizard.abl_report.is_some() {
                 actions = actions.push(wizard_secondary_action(
                     icon::fab_save_log(),

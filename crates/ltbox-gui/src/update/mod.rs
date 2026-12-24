@@ -12,10 +12,12 @@ mod poll_gate_tests;
 
 mod advanced;
 mod app_update;
+mod apps;
 mod device_poll_gate;
 mod flash;
 mod konabess;
 mod lookup;
+mod mirror;
 mod navigation;
 mod reboot;
 mod root;
@@ -232,6 +234,7 @@ impl App {
     fn forget_previous_device_state(&mut self) {
         // Dialogs that act on "the device" were opened for the previous one.
         self.reboot_confirm_target = None;
+        self.apps.forget_device();
         self.flash_serial_prompt = None;
         self.confirm_edit_field = None;
         // Pre-execution scans and probes read the previous device.
@@ -740,15 +743,14 @@ impl App {
                 // still known (`fail_op` clears it).
                 let e =
                     ltbox_core::i18n::format_template(&e, &[("work", self.busy_operation_label())]);
-                let reboot_wait_failed = self.operation.view() == Some(View::Reboot);
+                let view = self.operation.view();
+                let reboot_wait_failed = view == Some(View::Reboot);
                 self.fail_op();
                 if reboot_wait_failed {
                     self.reboot_wait_transition = false;
                     self.reboot_wait_dialog_open = false;
                 }
-                self.operation_error = Some(e.clone());
-                self.error_msg = Some(e.clone());
-                self.log_push(tr_args!("log_operation_error", error = e.to_string()));
+                self.report_operation_error(view, e);
             }
             Message::DismissError => self.error_msg = None,
             Message::DeviceChoice(message) => {
@@ -1089,6 +1091,8 @@ impl App {
             Message::FlashPhys(m) => return self.update_flash_phys(m),
             // Simple Firmware Flash: stock-equivalent, no checks.
             Message::SimpleFlash(m) => return self.update_simple_flash(m),
+            Message::Apps(m) => return self.update_apps(m),
+            Message::Mirror(m) => return self.update_mirror(m),
             Message::Reboot(m) => {
                 match &m {
                     RebootMsg::RebootTo(target) => {

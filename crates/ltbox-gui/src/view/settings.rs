@@ -180,7 +180,7 @@ fn segment_divider_style(t: &Theme, enabled: bool) -> widget::rule::Style {
     }
 }
 
-fn settings_segmented_control(
+pub(super) fn settings_segmented_control(
     options: Vec<(String, bool, Message)>,
     enabled: bool,
 ) -> Element<'static, Message> {

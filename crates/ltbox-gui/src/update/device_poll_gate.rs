@@ -422,6 +422,29 @@ impl Message {
                 | DeviceChoiceMsg::Confirm
                 | DeviceChoiceMsg::Cancel,
             ) => PollPolicy::Defer,
+            Self::Apps(AppsMsg::Scan | AppsMsg::Confirm) => PollPolicy::Defer,
+            Self::Apps(
+                AppsMsg::Tab(..)
+                | AppsMsg::Scanned(..)
+                | AppsMsg::Toggle(..)
+                | AppsMsg::Search(..)
+                | AppsMsg::BloatOnly(..)
+                | AppsMsg::HideSystem(..)
+                | AppsMsg::KeepData(..)
+                | AppsMsg::Request(..)
+                | AppsMsg::Dismiss
+                | AppsMsg::Applied(..),
+            ) => PollPolicy::Immediate,
+            Self::Mirror(MirrorMsg::Start) => PollPolicy::Defer,
+            Self::Mirror(
+                MirrorMsg::Size(..)
+                | MirrorMsg::Bitrate(..)
+                | MirrorMsg::Fps(..)
+                | MirrorMsg::Toggle(..)
+                | MirrorMsg::Stop
+                | MirrorMsg::State(..)
+                | MirrorMsg::Finished(..),
+            ) => PollPolicy::Immediate,
             Self::Reboot(
                 RebootMsg::RebootConfirm
                 | RebootMsg::RebootTo(..)
@@ -656,6 +679,17 @@ mod tests {
             ),
             (Reboot(RebootMsg::RebootConfirm), true, true),
             (Reboot(RebootMsg::RebootDone), false, false),
+            (Apps(AppsMsg::Scan), true, true),
+            (Apps(AppsMsg::Confirm), true, true),
+            (Apps(AppsMsg::Dismiss), false, true),
+            (
+                Apps(AppsMsg::Scanned(String::new(), Vec::new())),
+                false,
+                false,
+            ),
+            (Mirror(MirrorMsg::Start), true, true),
+            (Mirror(MirrorMsg::Stop), false, false),
+            (Mirror(MirrorMsg::Finished(Ok(()))), false, false),
             (DeviceChoice(DeviceChoiceMsg::Cancel), true, false),
             (
                 Settings(SettingsMsg::SetQcomDriverMode(QcomDriverMode::Kernel)),

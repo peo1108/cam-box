@@ -656,7 +656,7 @@ impl App {
             .align_y(iced::Alignment::Center)
             .height(Length::Fill);
 
-        if !self.operation.is_running() {
+        if !self.operation.result_running() {
             // StartOver returns to the Advanced grid; Start Over reopens this
             // tool at its image picker.
             actions = actions

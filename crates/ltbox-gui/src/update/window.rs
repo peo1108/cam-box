@@ -39,6 +39,11 @@ impl App {
                 if self.operation.direct_update.is_active() {
                     return Task::none();
                 }
+                // Mirroring can be ended at any time, so close once it has.
+                if self.operation.is_running() && self.operation.view() == Some(View::Mirror) {
+                    self.close_after_mirroring();
+                    return Task::none();
+                }
                 // Closing during any busy operation would tear it down
                 // mid-work: refuse with the progress dialog's "in progress"
                 // wording.

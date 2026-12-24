@@ -1,6 +1,5 @@
 //! System-update wizard view and steps, plus the shared exec-step view.
 
-use crate::focus_button::button;
 use crate::*;
 use iced::widget::{column, container, row, scrollable, text};
 use iced::{Element, Length, Theme};
@@ -386,7 +385,19 @@ impl App {
             },
             |kind| kind.progress_fraction(current_phase, phase_percent, !is_busy && !is_error),
         );
-        let progress_pct = (progress * 100.0).round() as u8;
+        let progress_pct = if is_busy || is_error {
+            (progress * 100.0).round().min(99.0) as u8
+        } else {
+            100
+        };
+        let firmware = matches!(
+            phase_kind,
+            Some(
+                OperationPhaseKind::Flash
+                    | OperationPhaseKind::SimpleFlash
+                    | OperationPhaseKind::BackupFirmware
+            )
+        );
         let current_step = self
             .operation
             .steps
@@ -447,11 +458,18 @@ impl App {
                     .style(muted_style),
             );
         }
-        if let Some(bytes) = write_progress.and_then(current_partition_size) {
+        if let Some(snapshot) = write_progress
+            && let Some(bytes) = current_partition_size(snapshot)
+        {
             now_copy = now_copy.push(
-                text(bytes)
-                    .size(theme::text_size::BODY_SMALL)
-                    .style(muted_style),
+                text(format!(
+                    "{} / {}  ·  {}%",
+                    format_bytes_auto(snapshot.completed_bytes),
+                    bytes,
+                    snapshot.percent.min(100)
+                ))
+                .size(theme::text_size::BODY_SMALL)
+                .style(muted_style),
             );
         }
         if is_error && let Some(error) = self.operation_error.as_deref() {
@@ -503,25 +521,53 @@ impl App {
                 ]
                 .spacing(2.0),
             )
-            .padding([10.0, 14.0])
+            .padding([10.0, 9.0])
             .width(Length::FillPortion(1))
         };
         // The Transferred cell exists only while there is a byte count to show.
-        let mut metric_cells = row![metric(
-            self.t("exec_metric_transport").to_string(),
-            transport
-        )]
-        .spacing(0)
-        .width(Length::Fill);
+        let narrow =
+            self.window_size.0 < 955.0 && self.sidebar_layout() == WindowSizeClass::Expanded;
+        let mut metric_cells = row![]
+            .spacing(0)
+            .align_y(iced::Alignment::Center)
+            .width(Length::Fill);
+        if !narrow || byte_progress.is_none() {
+            metric_cells = metric_cells.push(metric(
+                self.t("exec_metric_transport").to_string(),
+                transport,
+            ));
+        }
         if let Some(bytes) = byte_progress {
-            metric_cells = metric_cells
-                .push(metric_divider())
-                .push(metric(self.t("exec_metric_transferred").to_string(), bytes));
+            if !narrow {
+                metric_cells = metric_cells.push(metric_divider());
+            }
+            metric_cells =
+                metric_cells.push(metric(self.t("exec_metric_transferred").to_string(), bytes));
         }
         metric_cells = metric_cells.push(metric_divider()).push(metric(
             self.t("exec_metric_elapsed").to_string(),
             format_exec_duration(elapsed),
         ));
+        if write_progress.is_some()
+            && let Some((speed, eta)) = self.transfer.estimate()
+        {
+            let (speed_label, eta_label) = match phase_kind {
+                Some(OperationPhaseKind::BackupFirmware) => {
+                    (self.t("exec_read_speed"), self.t("exec_read_eta"))
+                }
+                _ => (self.t("exec_speed"), self.t("exec_eta")),
+            };
+            metric_cells = metric_cells.push(metric_divider()).push(metric(
+                speed_label.to_string(),
+                format!("{}/s", format_bytes_auto(speed)),
+            ));
+            // The overlay phase may still register additional writes.
+            if !(phase_kind == Some(OperationPhaseKind::Flash) && current_phase == 7) {
+                metric_cells = metric_cells
+                    .push(metric_divider())
+                    .push(metric(eta_label.to_string(), format_exec_duration(eta)));
+            }
+        }
         let metrics = container(metric_cells)
             .width(Length::Fill)
             .style(|t: &Theme| container::Style {
@@ -532,28 +578,37 @@ impl App {
                 },
                 ..Default::default()
             });
+        let complete = !is_busy && !is_error;
         let mut step_card_body = column![
             row![
                 now_copy,
-                text(format!("{progress_pct}%"))
-                    .size(theme::text_size::TITLE_MEDIUM)
-                    .font(theme::emphasis::medium()),
+                complete.then(crate::motion::success_tick),
+                column![
+                    firmware.then(|| text(self.t("exec_overall").to_string())
+                        .size(11)
+                        .style(muted_style)),
+                    text(format!("{progress_pct}%"))
+                        .size(if firmware {
+                            32.0
+                        } else {
+                            theme::text_size::TITLE_MEDIUM
+                        })
+                        .style(move |t| iced::widget::text::Style {
+                            color: Some(if is_error {
+                                pal_of(t).error
+                            } else if is_busy {
+                                pal_of(t).primary
+                            } else {
+                                pal_of(t).success
+                            })
+                        })
+                        .font(theme::emphasis::medium())
+                ]
+                .align_x(iced::Alignment::End),
             ]
             .spacing(16.0)
-            .align_y(iced::Alignment::Start),
-            iced::widget::progress_bar(0.0..=1.0, progress)
-                .girth(6)
-                .style(|t: &Theme| {
-                    let p = pal_of(t);
-                    iced::widget::progress_bar::Style {
-                        background: p.surface_container_highest.into(),
-                        bar: p.primary.into(),
-                        border: iced::Border {
-                            radius: theme::shape::FULL.into(),
-                            ..Default::default()
-                        },
-                    }
-                }),
+            .align_y(iced::Alignment::Center),
+            crate::motion::progress(progress, is_busy, is_error, firmware),
             metrics,
         ]
         .spacing(14.0)
@@ -583,7 +638,7 @@ impl App {
                 theme::surface_card_style(t, theme::SurfaceLevel::Default, theme::shape::MD)
             });
 
-        let operation_complete = !is_busy && !is_error;
+        let operation_complete = complete;
         let current_index = self
             .operation
             .current_step()
@@ -607,7 +662,7 @@ impl App {
                     .style(move |t: &Theme| {
                         let p = pal_of(t);
                         let color = match state {
-                            WizardStepState::Completed => p.on_primary,
+                            WizardStepState::Completed => p.on_success,
                             WizardStepState::Active if is_error => p.error,
                             WizardStepState::Active => p.primary,
                             WizardStepState::Upcoming => p.on_surface_variant,
@@ -622,7 +677,7 @@ impl App {
             .style(move |t: &Theme| {
                 let p = pal_of(t);
                 let (background, border_color) = match state {
-                    WizardStepState::Completed => (Some(p.primary.into()), p.primary),
+                    WizardStepState::Completed => (Some(p.success.into()), p.success),
                     WizardStepState::Active if is_error => (None, p.error),
                     WizardStepState::Active => (None, p.primary),
                     WizardStepState::Upcoming => (None, p.outline_variant),
@@ -662,14 +717,19 @@ impl App {
                     .align_y(iced::Alignment::Center),
             );
         }
-        // Expanded windows show the checklist as a side pane next to the log;
-        // compact windows show the log alone (see `details` below).
+        // Keep the firmware checklist visible beside the log on narrow windows too.
         let checklist_width = match self.window_size_class() {
             WindowSizeClass::Expanded => Length::Fixed(340.0),
             WindowSizeClass::Compact => Length::Fixed(260.0),
         };
         let checklist = container(
-            scrollable(checklist_rows)
+            scrollable(checklist_rows.padding(iced::Padding::default().right(8)))
+                .id("operation-checklist")
+                .direction(iced::widget::scrollable::Direction::Vertical(
+                    iced::widget::scrollable::Scrollbar::new()
+                        .width(4)
+                        .scroller_width(4),
+                ))
                 .style(m3_scrollable_style)
                 .width(Length::Fill)
                 .height(Length::Fill),
@@ -681,42 +741,18 @@ impl App {
             theme::surface_card_style(t, theme::SurfaceLevel::Default, theme::shape::MD)
         });
 
-        let save_action: Element<'_, Message> = button(
-            text(self.t("btn_save").to_string())
-                .size(theme::text_size::BODY_SMALL)
-                .font(theme::emphasis::medium()),
-        )
-        .on_press(Message::SaveLog)
-        .padding([6.0, 10.0])
-        .style(md_text_btn_style)
-        .into();
-        let editor = iced::widget::text_editor(&self.log_editor)
-            .on_action(Message::LogEditorAction)
-            .size(11.0)
-            .height(Length::Fill)
-            .padding(iced::Padding {
-                top: 0.0,
-                right: 16.0,
-                bottom: 10.0,
-                left: 16.0,
-            })
-            .style(m3_log_text_editor_style);
-        let log_card = m3_log_text_field_with_action(
-            self.t("dash_log").to_string(),
-            Some(save_action),
-            editor.into(),
-        );
-        let details: Element<'_, Message> = match self.window_size_class() {
-            WindowSizeClass::Expanded => row![checklist, log_card]
-                .spacing(24.0)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .align_y(iced::Alignment::Start)
-                .into(),
-            // One pane at compact; the step position moves into the card
-            // heading.
-            WindowSizeClass::Compact => log_card,
-        };
+        let log_card = self.terminal_card(false);
+        let details: Element<'_, Message> =
+            if firmware || self.window_size_class() == WindowSizeClass::Expanded {
+                row![checklist, log_card]
+                    .spacing(14.0)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .align_y(iced::Alignment::Start)
+                    .into()
+            } else {
+                log_card
+            };
 
         let backup_result = self.current_view == View::Flash
             && self.firmware_mode == FirmwareMode::Backup

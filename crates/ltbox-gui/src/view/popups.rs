@@ -1823,17 +1823,7 @@ impl App {
 
     /// Full-viewport log popup; replaces the wizard body while open.
     pub(crate) fn log_popup_view(&self) -> Element<'_, Message> {
-        let editor = iced::widget::text_editor(&self.log_editor)
-            .on_action(Message::LogEditorAction)
-            .size(11)
-            .height(Length::Fill)
-            .padding(iced::Padding {
-                top: 0.0,
-                right: 16.0,
-                bottom: 10.0,
-                left: 16.0,
-            })
-            .style(m3_log_text_editor_style);
+        let editor = self.terminal_editor();
         let body = column![
             row![
                 text(self.t("log_popup_title").to_string())
@@ -1844,7 +1834,11 @@ impl App {
             .spacing(8)
             .align_y(iced::Alignment::Center),
             widget::rule::horizontal(1).style(shell_rule_style),
-            m3_log_text_field(self.t("dash_log").to_string(), editor.into()),
+            m3_log_text_field_with_action(
+                self.t("dash_log").to_string(),
+                Some(self.log_copy_button()),
+                editor
+            ),
         ]
         .spacing(12)
         .padding(20)

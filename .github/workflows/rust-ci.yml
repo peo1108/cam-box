@@ -1,6 +1,6 @@
 name: Rust CI
 
-# Windows binaries are cross-built; Windows, Linux, and macOS tests run natively.
+# Windows binaries are cross-built. Native macOS jobs run on manual dispatch.
 # Only pull requests cancel a running run. A started push run on main or a tag
 # finishes, so its main caches get saved; a newer push still replaces a run
 # that is only pending.
@@ -483,6 +483,7 @@ jobs:
 
 
   build-macos:
+    if: github.event_name == 'workflow_dispatch'
     needs: release-version
     name: Build macos_universal
     # Reserve Apple Silicon capacity for native tests. Xcode 26 on Intel
@@ -584,6 +585,7 @@ jobs:
 
 
   test-macos:
+    if: github.event_name == 'workflow_dispatch'
     # Exercise both architectures natively. Use the macOS 15 Apple Silicon
     # image to avoid the macOS 26 arm64 queue.
     name: Test macos_${{ matrix.arch }}
@@ -806,8 +808,8 @@ jobs:
 
   release:
     name: Draft GitHub Release
-    needs: [release-version, fmt-clippy, cargo-deny, build-windows, build-linux, build-macos, test, test-linux, test-macos]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release-version, fmt-clippy, cargo-deny, build-windows, build-linux, test, test-linux]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -831,6 +833,7 @@ jobs:
           draft: true
           prerelease: false
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             artifacts/**/CamBox-win_x86_64-*.zip
             artifacts/**/CamBox-win_x86_64-*.zip.sha256
@@ -840,5 +843,3 @@ jobs:
             artifacts/**/CamBox-linux_x86_64-*.tar.gz.sha256
             artifacts/**/CamBox-linux_arm64-*.tar.gz
             artifacts/**/CamBox-linux_arm64-*.tar.gz.sha256
-            artifacts/**/CamBox-macos_universal-*.tar.gz
-            artifacts/**/CamBox-macos_universal-*.tar.gz.sha256

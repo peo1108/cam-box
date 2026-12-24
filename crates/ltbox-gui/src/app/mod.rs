@@ -96,9 +96,6 @@ pub(crate) struct App {
     pub(crate) use_system_font: bool,
     pub(crate) settings: SettingsState,
     pub(crate) translations: Translations,
-    /// Per-launch disclaimer gate. It is deliberately absent from persisted settings.
-    pub(crate) startup_disclaimer_open: bool,
-    pub(crate) startup_disclaimer_checked: bool,
     /// Session-only open state for the About screen's license inventory.
     pub(crate) about_licenses_open: bool,
     pub(crate) help_dialog: Option<(String, String)>,
@@ -144,6 +141,8 @@ pub(crate) struct App {
     pub(crate) setup: SetupState,
     pub(crate) apps: AppsState,
     pub(crate) mirror: MirrorPageState,
+    pub(crate) reboot_menu_open: bool,
+    pub(crate) reboot_slot_page_open: bool,
     /// Staging slot for the Reboot confirm popup.
     pub(crate) reboot_confirm_target: Option<RebootTarget>,
     /// True while the current tracked Reboot operation is waiting for EDL.
@@ -181,9 +180,17 @@ pub(crate) struct App {
     pub(crate) toast_generation: u64,
     /// Compact-sidebar hover state — true when the mouse is over the rail.
     pub(crate) sidebar_expanded: bool,
-    /// Compact overlay tween progress, nominally [0.0, 1.0] (the spring may
-    /// overshoot). Width = lerp(SIDEBAR_RAIL_WIDTH, SIDEBAR_EXPANDED_WIDTH, anim);
-    /// Expanded layout ignores it. Driven by a spring (see `SidebarAnimTick`).
+    pub(crate) sidebar_pinned: Option<bool>,
+    pub(crate) quick: Option<quick::Palette>,
+    pub(crate) transfer: transfer_meter::Meter,
+    pub(crate) page_reveal: motion::Reveal,
+    pub(crate) popup_reveal: motion::Reveal,
+    pub(crate) first_poll_done: bool,
+    pub(crate) checklist_step: Option<usize>,
+    /// Vertical position of the wave and the pointer, relative to the rail.
+    pub(crate) sidebar_y: f32,
+    pub(crate) sidebar_target_y: f32,
+    /// Amplitude of the local bulge, driven by SidebarAnimTick.
     pub(crate) sidebar_anim: f32,
     /// Spring velocity for `sidebar_anim`. Settling needs displacement AND velocity
     /// near zero so the subscription doesn't stop mid-overshoot.
@@ -214,6 +221,12 @@ pub(crate) struct App {
     /// Model name (upper-case) → loader path, populated only by uploads that
     /// actually completed. Mirrors `settings_store::remembered_edl_loaders`.
     pub(crate) remembered_edl_loaders: std::collections::BTreeMap<String, String>,
+    /// Last supported model identified, to pick a loader for a device in EDL,
+    /// which reports none. Persisted.
+    pub(crate) last_device_model: Option<String>,
+    /// Folder with one `<MODEL>/` loader folder per model, used when nothing is
+    /// remembered. `None` in tests, so they never read this PC's library.
+    pub(crate) loader_library: Option<std::path::PathBuf>,
     /// Model the running operation belongs to, captured before the device
     /// re-enumerates into EDL (which can blank `device.model`). The loader an
     /// operation uploads is credited to this, not to whatever is connected when
@@ -235,6 +248,7 @@ pub(crate) struct App {
     /// — batched to keep a long pbr flash from crashing wgpu.
     pub(crate) log_editor: iced::widget::text_editor::Content,
     pub(crate) log_dirty: bool,
+    pub(crate) log_collapsed: bool,
     pub(crate) image_info_log: String,
     pub(crate) image_info_log_editor: iced::widget::text_editor::Content,
     pub(crate) pending_log_save_source: LogSaveSource,
@@ -379,8 +393,6 @@ impl Default for App {
             use_system_font: persisted.use_system_font,
             settings: SettingsState { language: lang },
             translations,
-            startup_disclaimer_open: true,
-            startup_disclaimer_checked: false,
             about_licenses_open: false,
             help_dialog: None,
             root: RootWizard::default(),
@@ -404,6 +416,8 @@ impl Default for App {
             mirror: MirrorPageState::new(persisted.device_tools.mirror_options()),
             setup: SetupState::new(&persisted.device_tools),
             apps: AppsState::new(&persisted.device_tools),
+            reboot_menu_open: false,
+            reboot_slot_page_open: false,
             reboot_confirm_target: None,
             reboot_wait_transition: false,
             reboot_wait_dialog_open: false,
@@ -423,6 +437,15 @@ impl Default for App {
             toast_msg: None,
             toast_generation: 0,
             sidebar_expanded: false,
+            sidebar_pinned: persisted.sidebar_pinned,
+            quick: None,
+            transfer: Default::default(),
+            page_reveal: Default::default(),
+            popup_reveal: Default::default(),
+            first_poll_done: false,
+            checklist_step: None,
+            sidebar_y: 0.0,
+            sidebar_target_y: 0.0,
             sidebar_anim: 0.0,
             sidebar_velocity: 0.0,
             sidebar_label_alpha: 0.0,
@@ -443,6 +466,8 @@ impl Default for App {
             github_relay_allowed: persisted.github_relay_allowed,
             skip_model_check: persisted.skip_model_check,
             remembered_edl_loaders: persisted.remembered_edl_loaders.clone(),
+            last_device_model: persisted.last_device_model.clone(),
+            loader_library: (!cfg!(test)).then(ltbox_core::app_paths::loader_library_root),
             loader_memory_model: None,
             qcom_driver_mode,
             pending_qcom_driver_mode: None,
@@ -452,6 +477,7 @@ impl Default for App {
             log_history: log_history::LogHistory::with_initial(&ready_log),
             log_editor: iced::widget::text_editor::Content::with_text(&ready_log),
             log_dirty: false,
+            log_collapsed: false,
             image_info_log: String::new(),
             image_info_log_editor: iced::widget::text_editor::Content::with_text(""),
             pending_log_save_source: LogSaveSource::Main,
@@ -700,6 +726,7 @@ impl App {
             language: self.settings.language.code().to_string(),
             theme: self.theme_choice.code().to_string(),
             theme_seed: self.theme_seed.code().to_string(),
+            sidebar_pinned: self.sidebar_pinned,
             use_system_font: self.use_system_font,
             // Legacy field kept readable by older builds.
             dark_mode: self.dark_mode,
@@ -708,6 +735,7 @@ impl App {
             github_relay_allowed: self.github_relay_allowed,
             skip_model_check: self.skip_model_check,
             remembered_edl_loaders: self.remembered_edl_loaders.clone(),
+            last_device_model: self.last_device_model.clone(),
             qcom_driver_mode: self.qcom_driver_mode.code().to_string(),
             window_size: Some(self.window_restore_size),
             device_tools: self.device_tools_settings(),
@@ -753,25 +781,58 @@ impl App {
         // Once both state and spring are settled, no 16 ms subscription runs.
         let sidebar_target = self.sidebar_anim_target();
         let sidebar_hover_settled =
-            self.window_size_class() == WindowSizeClass::Compact || !self.sidebar_expanded;
+            self.sidebar_layout() == WindowSizeClass::Compact || !self.sidebar_expanded;
         let sidebar_settled = (self.sidebar_anim - sidebar_target).abs() < 0.001
             && self.sidebar_velocity.abs() < 0.05
             && (self.sidebar_label_alpha - f32::from(self.sidebar_expanded)).abs() < 0.001
             && self.sidebar_label_velocity.abs() < 0.05
+            && (!self.sidebar_expanded || self.sidebar_y == self.sidebar_target_y)
             && sidebar_hover_settled;
-        if !sidebar_settled {
+        if !sidebar_settled || self.page_reveal.amount() < 1.0 || self.popup_reveal.amount() < 1.0 {
             subs.push(
                 iced::time::every(std::time::Duration::from_millis(16))
                     .map(|_| Message::SidebarAnimTick),
             );
         }
+        if self.quick.is_some() {
+            subs.push(iced::event::listen_with(|event, _, _| {
+                use iced::keyboard::{Event, Key, key::Named};
+                let iced::Event::Keyboard(Event::KeyPressed {
+                    key: Key::Named(key),
+                    ..
+                }) = event
+                else {
+                    return None;
+                };
+                Some(Message::Quick(match key {
+                    Named::ArrowDown => quick::Action::Move(1),
+                    Named::ArrowUp => quick::Action::Move(-1),
+                    Named::Escape => quick::Action::Close,
+                    _ => return None,
+                }))
+            }));
+        }
         // Window and keyboard events. `listen_with` filters at the source so other
         // events don't reach `update` as `Message::Noop`.
         subs.push(iced::event::listen_with(
             |event, status, window_id| match event {
+                iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                    key: iced::keyboard::Key::Character(c),
+                    modifiers,
+                    repeat: false,
+                    ..
+                }) if (modifiers.command() || modifiers.control())
+                    && c.eq_ignore_ascii_case("k") =>
+                {
+                    Some(Message::Quick(quick::Action::Toggle))
+                }
                 iced::Event::Window(iced::window::Event::Opened { .. }) => Some(Message::Window(
                     WindowMsg::WindowIdReceived(Some(window_id)),
                 )),
+                iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                    key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                    ..
+                }) if status == iced::event::Status::Ignored => Some(Message::RebootMenu(false)),
                 iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
                     key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
                     modifiers,
@@ -829,22 +890,29 @@ impl App {
         .into()
     }
 
+    pub(crate) fn sidebar_layout(&self) -> WindowSizeClass {
+        match self.sidebar_pinned {
+            None | Some(false) => WindowSizeClass::Compact,
+            Some(true) => WindowSizeClass::Expanded,
+        }
+    }
+
     /// Sidebar tween target for the compact hover overlay.
     ///
     /// Expanded has a separate fixed-width rendering path, so its compact
     /// animation state settles closed and cannot react to pointer proximity.
     pub(crate) fn sidebar_anim_target(&self) -> f32 {
-        if self.window_size_class() == WindowSizeClass::Compact && self.sidebar_expanded {
+        if self.sidebar_layout() == WindowSizeClass::Compact && self.sidebar_expanded {
             1.0
         } else {
             0.0
         }
     }
 
-    /// Visual openness used by drawer labels.
+    /// Visual openness used by sidebar labels.
     /// Expanded labels are always fully visible; Compact follows the spring.
     pub(crate) fn sidebar_visual_progress(&self) -> f32 {
-        match self.window_size_class() {
+        match self.sidebar_layout() {
             WindowSizeClass::Compact => self.sidebar_label_alpha,
             WindowSizeClass::Expanded => 1.0,
         }

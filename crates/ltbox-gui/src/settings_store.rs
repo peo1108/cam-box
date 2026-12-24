@@ -165,6 +165,9 @@ pub struct PersistedSettings {
     /// Material color seed. Defaults to the original indigo palette.
     #[serde(default = "default_theme_seed")]
     pub theme_seed: String,
+    /// None preserves the automatic width-based layout of existing installs.
+    #[serde(default)]
+    pub sidebar_pinned: Option<bool>,
     /// Use iced's operating-system default font instead of the bundled Noto
     /// family. The renderer binds its default font at startup, so changes take
     /// effect on the next application launch.
@@ -196,6 +199,9 @@ pub struct PersistedSettings {
     /// `BTreeMap` for deterministic JSON, matching [`RecentPaths::by_kind`].
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub remembered_edl_loaders: BTreeMap<String, String>,
+    /// Last supported model identified; EDL reports none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_device_model: Option<String>,
     /// Qualcomm USB driver family: "userspace" or "kernel". The default follows
     /// [`default_qcom_driver_mode`]. Unknown / missing values are normalized by the GUI
     /// when loaded.
@@ -292,6 +298,7 @@ impl Default for PersistedSettings {
             language: default_language(),
             theme: "system".to_string(),
             theme_seed: default_theme_seed(),
+            sidebar_pinned: None,
             use_system_font: false,
             dark_mode: false,
             recent_paths: RecentPaths::default(),
@@ -299,6 +306,7 @@ impl Default for PersistedSettings {
             github_relay_allowed: false,
             skip_model_check: false,
             remembered_edl_loaders: BTreeMap::new(),
+            last_device_model: None,
             qcom_driver_mode: default_qcom_driver_mode(),
             window_size: None,
             qcom_driver_update_dismissed: false,

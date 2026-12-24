@@ -53,10 +53,11 @@ impl Message {
             | Self::OperationEvent(..)
             | Self::Noop
             | Self::FocusMove(..)
+            | Self::ToggleSidebarPin
+            | Self::Quick(..)
+            | Self::RebootMenu(_)
+            | Self::ToggleRebootSlots
             | Self::RebootWaitDismiss
-            | Self::StartupDisclaimerToggled(..)
-            | Self::StartupDisclaimerConfirm
-            | Self::StartupDisclaimerExit
             | Self::AboutLicensesOpen
             | Self::AboutLicensesClose
             | Self::HelpShow(..)
@@ -102,7 +103,7 @@ impl Message {
             | Self::CopyToClipboard(..)
             | Self::ToastShow(..)
             | Self::ToastClear(..)
-            | Self::SidebarHoverEnter
+            | Self::SidebarHover(_)
             | Self::SidebarHoverExit
             | Self::RefreshSystemTheme
             | Self::SidebarAnimTick
@@ -128,6 +129,9 @@ impl Message {
             | Self::DrainStdoutTap
             | Self::LogEditorAction(..)
             | Self::ImageInfoLogEditorAction(..)
+            | Self::ToggleTerminal
+            | Self::CopyLog
+            | Self::FollowLog
             | Self::ClearLog
             | Self::RecentClear(..)
             | Self::SaveLog

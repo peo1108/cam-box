@@ -22,4 +22,5 @@ pub(crate) use chrome::sidebar_height;
 pub(crate) use setup::setup_outcome_text;
 pub(crate) mod styles;
 mod sysupdate;
+mod terminal;
 mod unroot;

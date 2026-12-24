@@ -770,9 +770,8 @@ impl App {
 }
 
 /// Navigation-drawer item and compact-rail geometry.
+pub(crate) const POWER_BUTTON_SIZE: f32 = 36.0;
 pub(crate) const NAV_BTN_HEIGHT: f32 = 40.0;
-/// Keep the same item height during drawer expansion to avoid vertical jumps.
-pub(crate) const NAV_BTN_COLLAPSED_HEIGHT: f32 = NAV_BTN_HEIGHT;
 pub(crate) const NAV_BTN_COLLAPSED_WIDTH: f32 = 56.0;
 pub(crate) const NAV_INDICATOR_COLLAPSED_HEIGHT: f32 = 32.0;
 /// Group heading in the labelled form, divider slot in the rail.
@@ -785,12 +784,12 @@ pub(crate) const NAV_SCROLLBAR_WIDTH: f32 = 4.0;
 
 /// Height of the whole destination list, the same in the rail and the drawer.
 /// It has to fit the smallest window without scrolling.
-#[cfg(test)]
 pub(crate) fn nav_list_height(sections: &[NavSection]) -> f32 {
     let entries: usize = sections.iter().map(|s| s.items.len()).sum();
     let headings = sections.iter().filter(|s| s.title_key.is_some()).count();
     let gaps = (entries + headings).saturating_sub(1);
-    entries as f32 * NAV_BTN_HEIGHT
+    NAV_LIST_PADDING + POWER_BUTTON_SIZE // Pinned power button
+        + entries as f32 * NAV_BTN_HEIGHT
         + headings as f32 * NAV_HEADER_HEIGHT
         + gaps as f32 * NAV_LIST_GAP
         + 2.0 * NAV_LIST_PADDING
@@ -808,35 +807,36 @@ pub(crate) fn nav_btn<'a>(
     active: bool,
     enabled: bool,
     label_alpha: f32,
-    collapsed: bool,
+    wave: Option<(sidebar_wave::Wave, f32)>,
 ) -> Element<'a, Message> {
-    // Selection changes the indicator rather than resizing the glyph.
-    let icon = lucide_icon(view.nav_icon(), 24.0, move |t: &Theme| {
+    let width = wave.map(|(w, y)| w.span(y, NAV_BTN_HEIGHT) - 24.0);
+    let lift = wave.map_or(0.0, |(w, y)| w.lift(y));
+    let icon_size = 24.0 + 2.0 * lift;
+    let alpha = label_alpha * width.map_or(1.0, |width| ((width - 150.0) / 28.0).clamp(0.0, 1.0));
+    let icon = lucide_icon(view.nav_icon(), icon_size, move |t: &Theme| {
         let p = pal_of(t);
         if !enabled {
             with_alpha(p.on_surface, 0.38)
         } else if active {
             p.on_surface
         } else {
-            p.on_surface_variant
+            theme::mix_color(p.on_surface_variant, p.primary, lift)
         }
     });
     let icon_slot: Element<'a, Message> = container(icon)
-        .width(Length::Fixed(24.0))
-        .height(Length::Fixed(24.0))
+        .width(icon_size)
+        .height(icon_size)
         .align_x(iced::alignment::Horizontal::Center)
         .align_y(iced::alignment::Vertical::Center)
         .into();
 
-    // Both forms keep the icon center 40px from the rail's left edge.
     let mut inner = iced::widget::row![icon_slot]
         .spacing(12)
         .align_y(iced::Alignment::Center);
-    if !collapsed && label_alpha > 0.0 {
+    if alpha > 0.0 {
         // Resolve the base text color (hover / disabled apply via the button style), then
         // re-apply alpha so the glyph fades in step with the sidebar width tween. The active
         // row sits on a `secondary_container` pill, so its label takes the matching on-color.
-        let alpha = label_alpha;
         let base_label_color = move |t: &Theme| -> iced::Color {
             let p = pal_of(t);
             if !enabled {
@@ -849,7 +849,7 @@ pub(crate) fn nav_btn<'a>(
             .size(theme::text_size::BODY_MEDIUM)
             .height(Length::Fill)
             .align_y(iced::alignment::Vertical::Center);
-        if active && enabled {
+        if (active || lift > 0.7) && enabled {
             label_text = label_text.font(theme::emphasis::medium());
         }
         inner = inner.push(
@@ -866,26 +866,15 @@ pub(crate) fn nav_btn<'a>(
     let content: Element<'a, Message> = container(inner)
         .width(Length::Fill)
         .height(Length::Fill)
+        .clip(true)
         .align_x(iced::alignment::Horizontal::Left)
         .align_y(iced::Alignment::Center)
         .into();
 
-    let item_width = if collapsed {
-        Length::Fixed(NAV_BTN_COLLAPSED_WIDTH)
-    } else {
-        Length::Fill
-    };
-    let item_height = if collapsed {
-        NAV_BTN_COLLAPSED_HEIGHT
-    } else {
-        NAV_BTN_HEIGHT
-    };
-
-    // Selection is its own layer behind the interactive item. The button
-    // paints only pointer state, so active fill geometry stays independent
-    // from the press target and collapses to the rail's 56x32 indicator.
-    let indicator_height = if collapsed {
-        NAV_INDICATOR_COLLAPSED_HEIGHT
+    let item_width = width.map_or(Length::Fill, Length::Fixed);
+    let item_height = NAV_BTN_HEIGHT;
+    let indicator_height = if wave.is_some() {
+        NAV_INDICATOR_COLLAPSED_HEIGHT + (NAV_BTN_HEIGHT - NAV_INDICATOR_COLLAPSED_HEIGHT) * lift
     } else {
         NAV_BTN_HEIGHT
     };
@@ -917,7 +906,16 @@ pub(crate) fn nav_btn<'a>(
 
     let btn = button(content)
         .pill_ring()
-        .padding([0, if collapsed { 16 } else { 20 }])
+        .padding(
+            iced::Padding::default()
+                .left(if wave.is_some() {
+                    // Grow around the icon's center so the column stays aligned.
+                    28.0 - icon_size * 0.5
+                } else {
+                    20.0
+                })
+                .right(if wave.is_some() { 2.0 } else { 20.0 }),
+        )
         .width(item_width)
         .height(Length::Fixed(item_height))
         .style(move |t: &Theme, status| {
@@ -1142,24 +1140,6 @@ pub(crate) fn centered_max_width<'a>(
     .into()
 }
 
-/// Width-capped column centred horizontally and anchored to the top of its pane.
-/// M3 aligns pane content from the top and reserves vertical centring for dialogs.
-pub(crate) fn centered_step<'a>(
-    content: impl Into<Element<'a, Message>>,
-    max_width: f32,
-) -> Element<'a, Message> {
-    container(
-        container(content.into())
-            .width(Length::Fill)
-            .max_width(max_width),
-    )
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .center_x(Length::Fill)
-    .align_y(iced::Alignment::Start)
-    .into()
-}
-
 /// Shared window class for layout decisions; callers need no width arithmetic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WindowSizeClass {
@@ -1186,12 +1166,6 @@ impl App {
     /// decision would oscillate between the two classes.
     pub(crate) fn window_size_class(&self) -> WindowSizeClass {
         WindowSizeClass::for_content_width(self.window_size.0 - SIDEBAR_RAIL_WIDTH)
-    }
-
-    /// Width cap for a single-column wizard list. Selection rows keep the same
-    /// desktop density and centered single-pane layout in both window classes.
-    pub(crate) fn wizard_list_max_width(&self, base: f32) -> f32 {
-        base
     }
 
     /// The adaptive dimensions of one single-column list row, resolved together

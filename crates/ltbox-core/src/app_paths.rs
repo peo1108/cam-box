@@ -53,6 +53,11 @@ pub fn backup_root() -> PathBuf {
     auto_output_root().join("backup")
 }
 
+/// EDL loader library: one `<MODEL>/` folder per model. Never swept as temp.
+pub fn loader_library_root() -> PathBuf {
+    auto_output_root().join("loaders")
+}
+
 /// Per-flow scratch directory for flow `slug` (`"flash_arb"`, `"root"`, …).
 /// Only resolves the path: the caller `remove_dir_all`s on entry and
 /// `create_dir_all`s before writing.

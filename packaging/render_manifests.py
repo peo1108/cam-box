@@ -46,14 +46,14 @@ def render(template: Path, destination: Path, replacements: dict[str, str]) -> N
     destination.write_text(content, encoding="utf-8", newline="\n")
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag", required=True)
     parser.add_argument("--win-x86-64-sidecar", required=True, type=Path)
     parser.add_argument("--win-arm64-sidecar", required=True, type=Path)
-    parser.add_argument("--macos-universal-sidecar", required=True, type=Path)
+    parser.add_argument("--macos-universal-sidecar", type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     tag_match = SEMVER_TAG.fullmatch(args.tag)
     if tag_match is None:
@@ -73,10 +73,11 @@ def main() -> None:
         "WIN_ARM64_SHA256": sidecar_sha256(
             args.win_arm64_sidecar, names["win_arm64"]
         ),
-        "MACOS_UNIVERSAL_SHA256": sidecar_sha256(
-            args.macos_universal_sidecar, names["macos_universal"]
-        ),
     }
+    if args.macos_universal_sidecar is not None:
+        replacements["MACOS_UNIVERSAL_SHA256"] = sidecar_sha256(
+            args.macos_universal_sidecar, names["macos_universal"]
+        )
 
     root = Path(__file__).resolve().parent
     scoop_output = args.output_dir / "scoop" / "cambox.json"
@@ -84,11 +85,12 @@ def main() -> None:
     # Parse the rendered JSON here so malformed Scoop sources never reach a bucket.
     json.loads(scoop_output.read_text(encoding="utf-8"))
 
-    render(
-        root / "homebrew" / "Casks" / "cambox.rb.tmpl",
-        args.output_dir / "homebrew" / "Casks" / "cambox.rb",
-        replacements,
-    )
+    if args.macos_universal_sidecar is not None:
+        render(
+            root / "homebrew" / "Casks" / "cambox.rb.tmpl",
+            args.output_dir / "homebrew" / "Casks" / "cambox.rb",
+            replacements,
+        )
 
 
 if __name__ == "__main__":

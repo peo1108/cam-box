@@ -39,8 +39,24 @@ impl App {
             main = main.push(self.title_bar());
             main = main.push(widget::rule::horizontal(SHELL_RULE_WIDTH).style(shell_rule_style));
         }
-        let row_area: Element<'_, Message> = match self.window_size_class() {
-            WindowSizeClass::Expanded => row![self.sidebar(), self.content()]
+        let alpha = 0.55 * (1.0 - self.page_reveal.amount());
+        let mut page = widget::Stack::new()
+            .push(self.content())
+            .width(Length::Fill)
+            .height(Length::Fill);
+        if alpha > 0.0 {
+            page = page.push(
+                container(Space::new())
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .style(move |t| container::Style {
+                        background: Some(with_alpha(pal_of(t).background, alpha).into()),
+                        ..Default::default()
+                    }),
+            );
+        }
+        let row_area: Element<'_, Message> = match self.sidebar_layout() {
+            WindowSizeClass::Expanded => row![self.sidebar(), page]
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .into(),
@@ -51,7 +67,7 @@ impl App {
                 let rail_placeholder = container(iced::widget::Space::new())
                     .width(Length::Fixed(SIDEBAR_RAIL_WIDTH))
                     .height(Length::Fill);
-                let row_base = row![rail_placeholder, self.content()].height(Length::Fill);
+                let row_base = row![rail_placeholder, page].height(Length::Fill);
                 iced::widget::Stack::with_children(vec![row_base.into(), self.sidebar()])
                     .width(Length::Fill)
                     .height(Length::Fill)
@@ -95,6 +111,19 @@ impl App {
         }
         let dialog_layer_start = layers.len();
         let mut modeless_layers = Vec::new();
+        if self.reboot_menu_open {
+            let inset = if crate::SYSTEM_WINDOW_CHROME {
+                0.0
+            } else {
+                FRAME_WIDTH
+            };
+            let top = if crate::SYSTEM_WINDOW_CHROME {
+                0.0
+            } else {
+                TITLE_BAR_HEIGHT + SHELL_RULE_WIDTH
+            };
+            layers.push(self.reboot_menu(inset, inset + top));
+        }
         if self.software_fix.confirm_open {
             layers.push(self.software_fix_confirm_dialog());
         }
@@ -201,20 +230,18 @@ impl App {
                 false,
             )));
         }
+        if let Some(quick) = &self.quick
+            && !self.quick_blocked()
+        {
+            layers.push(self.quick_view(quick));
+        }
         let toast_layer_count = usize::from(self.toast_msg.is_some());
         if self.toast_msg.is_some() {
             layers.push(self.toast_view());
         }
-        if self.startup_disclaimer_open {
-            layers.push(self.startup_disclaimer_dialog());
-        }
         let any_dialog_open = layers.len() > dialog_layer_start + toast_layer_count;
         let top_dialog = if any_dialog_open {
-            Some(if self.startup_disclaimer_open {
-                layers.len() - 1
-            } else {
-                layers.len() - 1 - toast_layer_count
-            })
+            Some(layers.len() - 1 - toast_layer_count)
         } else {
             None
         }
@@ -242,61 +269,6 @@ impl App {
         }
 
         iced::widget::Stack::with_children(layers).into()
-    }
-
-    pub(crate) fn startup_disclaimer_dialog(&self) -> Element<'_, Message> {
-        let acknowledgement = focus_button::actionable(
-            widget::checkbox(self.startup_disclaimer_checked)
-                .label(self.t("startup_disclaimer_accept").to_string())
-                .on_toggle(Message::StartupDisclaimerToggled)
-                .size(20.0)
-                .spacing(12.0)
-                .text_size(theme::text_size::BODY_MEDIUM)
-                .style(m3_checkbox_style),
-            Some(Message::StartupDisclaimerToggled(
-                !self.startup_disclaimer_checked,
-            )),
-        );
-
-        let mut continue_button =
-            m3_filled_button(self.t("startup_disclaimer_continue").to_string());
-        if self.startup_disclaimer_checked {
-            continue_button = continue_button.on_press(Message::StartupDisclaimerConfirm);
-        }
-
-        let header: Element<'_, Message> = text(self.t("startup_disclaimer_title").to_string())
-            .size(theme::text_size::DIALOG_HEADLINE)
-            .line_height(32.0 / 24.0)
-            .font(theme::emphasis::bold())
-            .style(on_surface_style)
-            .into();
-        let body: Element<'_, Message> = column![
-            text(self.t("startup_disclaimer_body").to_string())
-                .size(theme::text_size::BODY_MEDIUM)
-                .style(muted_style)
-                .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                .width(Length::Fill),
-            acknowledgement,
-        ]
-        .spacing(16)
-        .into();
-        let footer: Element<'_, Message> = row![
-            Space::new().width(Length::Fill),
-            m3_outlined_button(self.t("startup_disclaimer_exit").to_string())
-                .on_press(Message::StartupDisclaimerExit),
-            continue_button,
-        ]
-        .spacing(10)
-        .align_y(iced::Alignment::Center)
-        .into();
-
-        m3_dialog(dialog_sections(
-            header,
-            body,
-            footer,
-            theme::DIALOG_WIDTH_SM,
-            false,
-        ))
     }
 
     pub(crate) fn title_bar(&self) -> Element<'_, Message> {
@@ -542,21 +514,22 @@ impl App {
     }
 
     pub(crate) fn sidebar(&self) -> Element<'_, Message> {
-        // Opacity uses its own non-overshooting effects spring.
-        // Expanded navigation keeps labels fully visible.
-        let size_class = self.window_size_class();
+        let wave =
+            (self.sidebar_layout() == WindowSizeClass::Compact).then_some(sidebar_wave::Wave {
+                center: self.sidebar_y,
+                amount: self.sidebar_anim,
+            });
         let label_alpha = self.sidebar_visual_progress();
-        let collapsed = size_class == WindowSizeClass::Compact && !self.sidebar_expanded;
-        // Center the 56px indicator inside the 80px rail.
-        let list_padding = [NAV_LIST_PADDING, if collapsed { 12.0 } else { 8.0 }];
+        let list_padding = [NAV_LIST_PADDING, if wave.is_some() { 12.0 } else { 8.0 }];
+        let mut top = POWER_BUTTON_SIZE + NAV_LIST_PADDING * 2.0;
         let mut col = column![]
             .spacing(NAV_LIST_GAP)
             .padding(list_padding)
-            // Keep compact items anchored while the panel shrinks on exit.
             .align_x(iced::Alignment::Start);
         for section in NAV_SECTIONS {
             if let Some(title_key) = section.title_key {
-                col = col.push(sec_hdr(self.t(title_key), label_alpha, collapsed));
+                col = col.push(sec_hdr(self.t(title_key), label_alpha, wave.is_some()));
+                top += NAV_HEADER_HEIGHT + NAV_LIST_GAP;
             }
             for &v in section.items {
                 col = col.push(nav_btn(
@@ -565,8 +538,9 @@ impl App {
                     self.current_view == v,
                     self.is_nav_enabled(v),
                     label_alpha,
-                    collapsed,
+                    wave.map(|w| (w, top + NAV_BTN_HEIGHT * 0.5)),
                 ));
+                top += NAV_BTN_HEIGHT + NAV_LIST_GAP;
             }
         }
 
@@ -584,49 +558,82 @@ impl App {
             .height(Length::Fill)
             .into();
 
-        let width = match size_class {
-            WindowSizeClass::Compact => {
-                SIDEBAR_RAIL_WIDTH
-                    + (SIDEBAR_EXPANDED_WIDTH - SIDEBAR_RAIL_WIDTH) * self.sidebar_anim
-            }
-            WindowSizeClass::Expanded => SIDEBAR_EXPANDED_WIDTH,
-        };
-        let floats_over_content = size_class == WindowSizeClass::Compact && self.sidebar_anim > 0.0;
-        let anim = self.sidebar_anim;
-        let panel = container(body)
-            .width(width)
-            .height(Length::Fill)
-            .style(panel_bg);
-        let mut shell =
-            row![panel, widget::rule::vertical(1).style(shell_rule_style)].height(Length::Fill);
-        if floats_over_content {
-            // Cast beside the panel rather than around it — see
-            // `theme::drawer_edge_gradient`.
-            shell = shell.push(
-                container(Space::new())
-                    .width(Length::Fixed(theme::DRAWER_EDGE_SHADOW_WIDTH * anim))
-                    .height(Length::Fill)
-                    .style(move |t: &Theme| container::Style {
-                        background: Some(theme::drawer_edge_gradient(theme::is_dark(t), anim)),
-                        ..Default::default()
-                    }),
+        let show_tools = wave.is_none_or(|w| {
+            w.span(sidebar_wave::TOOLS_Y, POWER_BUTTON_SIZE) >= sidebar_wave::TOOLS_WIDTH
+        });
+        let power = container(self.power_button(false))
+            .padding(iced::Padding::default().top(NAV_LIST_PADDING))
+            .center_x(SIDEBAR_RAIL_WIDTH);
+        let mut tools = row![power]
+            .width(match (show_tools, wave.is_some()) {
+                (true, true) => sidebar_wave::TOOLS_WIDTH,
+                (true, false) => SIDEBAR_EXPANDED_WIDTH,
+                (false, _) => SIDEBAR_RAIL_WIDTH,
+            })
+            .align_y(iced::Alignment::Center);
+        if show_tools {
+            let pinned = wave.is_none();
+            let pin = if pinned {
+                icon::unpin_sidebar()
+            } else {
+                icon::pin_sidebar()
+            };
+            let tip = if pinned {
+                "sidebar_auto"
+            } else {
+                "sidebar_pin"
+            };
+            let pin_button = button(
+                container(lucide_icon(pin, 17.0, |t| pal_of(t).on_surface_variant))
+                    .center_x(32)
+                    .center_y(32),
+            )
+            .padding(0)
+            .style(m3_standard_icon_button_style)
+            .on_press(Message::ToggleSidebarPin);
+            tools = tools.push(Space::new().width(Length::Fill)).push(
+                container(
+                    row![
+                        self.quick_button(),
+                        widget::tooltip(
+                            pin_button,
+                            container(text(self.t(tip).to_string()).size(12))
+                                .padding([6, 10])
+                                .style(|t| theme::tooltip_style(t, theme::shape::SM)),
+                            widget::tooltip::Position::Bottom
+                        )
+                    ]
+                    .spacing(4),
+                )
+                .padding(
+                    iced::Padding::default()
+                        .top(8)
+                        .right(if wave.is_some() { 8 } else { 12 }),
+                ),
             );
         }
-        match size_class {
-            WindowSizeClass::Compact => {
-                // Idle interaction prevents click-through to wizard cards under the Stack
-                // (a Stack hides the cursor from lower layers when the top layer reports a
-                // non-None interaction).
-                iced::widget::mouse_area(shell)
-                    .on_enter(Message::SidebarHoverEnter)
-                    .on_exit(Message::SidebarHoverExit)
-                    .on_press(Message::Noop)
-                    .interaction(iced::mouse::Interaction::Idle)
-                    .into()
-            }
-            // Expanded participates in the row layout, so it needs neither
-            // overlay click-through protection nor hover messages.
-            WindowSizeClass::Expanded => shell.into(),
+        let items = column![tools, body]
+            .width(Length::Fill)
+            .height(Length::Fill);
+        if let Some(wave) = wave {
+            let surface = widget::canvas(wave)
+                .width(sidebar_wave::WIDTH)
+                .height(Length::Fill);
+            let rail = widget::stack![surface, items]
+                .width(sidebar_wave::WIDTH)
+                .height(Length::Fill);
+            widget::mouse_area(rail)
+                .on_move(move |pos| wave.pointer(pos))
+                .on_exit(Message::SidebarHoverExit)
+                .into()
+        } else {
+            let panel = container(items)
+                .width(SIDEBAR_EXPANDED_WIDTH)
+                .height(Length::Fill)
+                .style(panel_bg);
+            row![panel, widget::rule::vertical(1).style(shell_rule_style)]
+                .height(Length::Fill)
+                .into()
         }
     }
 
@@ -671,11 +678,6 @@ impl App {
             return self.view_mirror();
         }
 
-        // Reboot cards need Fill height; scrollable would force Shrink
-        // and collapse them.
-        if self.current_view == View::Reboot {
-            return self.view_reboot();
-        }
         let inner = match self.current_view {
             View::Dashboard => self.view_dashboard(),
             View::Advanced => self.view_advanced(),

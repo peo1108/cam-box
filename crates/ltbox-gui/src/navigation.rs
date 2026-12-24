@@ -102,7 +102,7 @@ pub(crate) const NAV_SECTIONS: &[NavSection] = &[
     },
     NavSection {
         title_key: Some("nav_section_tools"),
-        items: &[View::Reboot, View::Advanced, View::Settings, View::About],
+        items: &[View::Advanced, View::Settings, View::About],
     },
 ];
 
@@ -110,6 +110,7 @@ pub(crate) const NAV_SECTIONS: &[NavSection] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RebootTarget {
     System,
+    Slot(ltbox_device::fastboot::BootSlot),
     Recovery,
     Bootloader,
     /// Userspace fastboot. Reached with `reboot fastboot` over ADB, and
@@ -121,6 +122,8 @@ impl RebootTarget {
     pub(crate) fn label_key(&self) -> &'static str {
         match self {
             Self::System => "reboot_system",
+            Self::Slot(ltbox_device::fastboot::BootSlot::A) => "reboot_slot_a",
+            Self::Slot(ltbox_device::fastboot::BootSlot::B) => "reboot_slot_b",
             Self::Recovery => "reboot_recovery",
             Self::Bootloader => "reboot_bootloader",
             Self::Fastbootd => "reboot_fastbootd",
@@ -131,6 +134,8 @@ impl RebootTarget {
     pub(crate) fn short_name_key(&self) -> &'static str {
         match self {
             Self::System => "reboot_target_system",
+            Self::Slot(ltbox_device::fastboot::BootSlot::A) => "reboot_target_slot_a",
+            Self::Slot(ltbox_device::fastboot::BootSlot::B) => "reboot_target_slot_b",
             Self::Recovery => "reboot_target_recovery",
             Self::Bootloader => "reboot_target_bootloader",
             Self::Fastbootd => "reboot_target_fastbootd",
@@ -141,6 +146,9 @@ impl RebootTarget {
     /// (Firehose only resets to system/edl) are disabled.
     pub(crate) fn available_from(&self, conn: ConnectionStatus) -> bool {
         match (conn, self) {
+            (_, Self::Slot(_)) => {
+                matches!(conn, ConnectionStatus::Adb | ConnectionStatus::Fastboot)
+            }
             (ConnectionStatus::None, _) => false,
             (ConnectionStatus::AdbUnauthorized, _) => false,
             // minadbd answers `reboot:` but refuses `shell:`, so system/recovery/
@@ -158,20 +166,18 @@ impl RebootTarget {
             (ConnectionStatus::Edl, _) => false,
         }
     }
-    /// Whether this target is the mode represented by the current transport.
-    /// A no-op reboot is shown as "current state" rather than as an action.
+    /// Block redundant mode changes. A normal Android restart is always useful.
     pub(crate) fn is_current_from(&self, conn: ConnectionStatus, fastboot_userspace: bool) -> bool {
         matches!(
             (conn, self, fastboot_userspace),
-            (ConnectionStatus::Adb, Self::System, _)
-                | (ConnectionStatus::AdbRecovery, Self::Recovery, _)
+            (ConnectionStatus::AdbRecovery, Self::Recovery, _)
                 | (ConnectionStatus::AdbSideload, Self::Recovery, _)
                 | (ConnectionStatus::Fastboot, Self::Bootloader, false)
                 | (ConnectionStatus::Fastboot, Self::Fastbootd, true)
                 | (ConnectionStatus::Edl, Self::Edl, _)
         )
     }
-    pub(crate) fn all() -> &'static [RebootTarget] {
+    pub(crate) fn direct_targets() -> &'static [RebootTarget] {
         &[
             Self::System,
             Self::Recovery,

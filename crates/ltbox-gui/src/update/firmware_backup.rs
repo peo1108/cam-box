@@ -72,7 +72,7 @@ impl App {
                 self.error_msg = None;
                 self.bump_picker_epoch();
                 if mode == FirmwareMode::Backup && self.firmware_backup.loader_path.is_none() {
-                    self.firmware_backup.loader_path = self.remembered_loader_for_model();
+                    self.firmware_backup.loader_path = self.auto_loader_for_model();
                 }
             }
             FirmwareBackupMsg::SelectLoader => {

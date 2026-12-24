@@ -23,6 +23,7 @@ impl App {
                     self.error_msg = Some(self.reboot_unavailable_message());
                     return Task::none();
                 }
+                self.reboot_menu_open = false;
                 self.reboot_confirm_target = Some(target);
                 Task::none()
             }
@@ -48,6 +49,19 @@ impl App {
                 // EDL needs a Firehose loader before Power(reset).
                 if matches!(conn, ConnectionStatus::Edl) {
                     let origin = self.picker_origin();
+                    if let Some(path) = self.auto_loader_for_model() {
+                        // The model may be a guess (another tablet was plugged
+                        // in). Spend it: an accepted upload notes it again, a
+                        // refused one makes the next try ask for the file.
+                        if self.device.model.is_empty() {
+                            self.last_device_model = None;
+                        }
+                        return self.update(Message::Reboot(RebootMsg::RebootEdlWithLoader(
+                            target,
+                            origin,
+                            Some(path),
+                        )));
+                    }
                     return self.pick_loader(move |path| {
                         Message::Reboot(RebootMsg::RebootEdlWithLoader(
                             target,
@@ -66,11 +80,12 @@ impl App {
                         source = self.t(self.connection_label_key())
                     ),
                 ));
+                let serial = self.device.serial.clone();
                 let reboot_cmd_sent = self.t("log_reboot_command_sent").to_string();
                 Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
-                            reboot_worker(conn, target, reboot_cmd_sent)
+                            reboot_worker(conn, target, &serial, reboot_cmd_sent)
                         })
                         .await
                         .unwrap_or_else(|_| Err(ltbox_core::i18n::tr("err_task_failed")))

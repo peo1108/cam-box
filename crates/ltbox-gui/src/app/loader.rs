@@ -30,7 +30,7 @@ impl App {
         }
         let stored = self
             .remembered_edl_loaders
-            .get(&model_memory_key(self.device.model.as_str())?)?;
+            .get(&model_memory_key(self.loader_model())?)?;
         let path = std::path::Path::new(stored);
         if !path.is_file() || !self.loader_fits_model(path) {
             return None;
@@ -40,6 +40,63 @@ impl App {
         prepare_manifest_pick(path)
             .ok()
             .map(|p| p.to_string_lossy().into_owned())
+    }
+
+    /// Model whose loader to look up. EDL reports no model, so there the last
+    /// identified one stands in. It only picks a loader, which the device
+    /// itself verifies; it never unlocks model-specific features.
+    fn loader_model(&self) -> &str {
+        if self.device.model.is_empty() && self.device.connection == ConnectionStatus::Edl {
+            self.last_device_model.as_deref().unwrap_or_default()
+        } else {
+            &self.device.model
+        }
+    }
+
+    /// Keep the last identified supported model, across restarts too.
+    pub(crate) fn note_device_model(&mut self, model: &str) {
+        let Some(model) = ltbox_core::model::known_model(model) else {
+            return;
+        };
+        if self.last_device_model.as_deref() != Some(model) {
+            self.last_device_model = Some(model.to_string());
+            self.persist_settings();
+        }
+    }
+
+    /// Loader to fill in without asking: the one this model last accepted, else
+    /// the one in the loader library. `None` shows the picker.
+    pub(crate) fn auto_loader_for_model(&self) -> Option<String> {
+        self.remembered_loader_for_model().or_else(|| {
+            let model = ltbox_core::model::known_model(self.loader_model())?;
+            let path = self.library_loader(model)?;
+            if !self.loader_fits_model(&path) {
+                return None;
+            }
+            prepare_manifest_pick(&path)
+                .ok()
+                .map(|p| p.to_string_lossy().into_owned())
+        })
+    }
+
+    fn library_loader(&self, model: &str) -> Option<std::path::PathBuf> {
+        find_edl_loader(&self.loader_library.as_ref()?.join(model))
+    }
+
+    /// Every supported model the loader library covers, with its loader.
+    pub(crate) fn library_loaders(&self) -> Vec<(&'static str, std::path::PathBuf)> {
+        ltbox_core::model::SUPPORTED_MODELS
+            .iter()
+            .filter_map(|model| Some((*model, self.library_loader(model)?)))
+            .collect()
+    }
+
+    /// Model whose library folder holds `path`; `None` for any other file.
+    pub(crate) fn library_model_of(&self, path: &std::path::Path) -> Option<String> {
+        let dir = path.parent()?;
+        (dir.parent()? == self.loader_library.as_deref()?)
+            .then(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .flatten()
     }
 
     /// Note which model the operation about to start belongs to, and discard
@@ -56,7 +113,9 @@ impl App {
     /// the running operation was armed with. No-op when the feature is off,
     /// when no model was known, or when the entry is already what we'd write.
     pub(crate) fn remember_uploaded_loader(&mut self, loader: &std::path::Path) {
-        if !self.remember_edl_loader {
+        // A library loader is found by model anyway; remembering it would drop
+        // the user's own earlier pick.
+        if !self.remember_edl_loader || self.library_model_of(loader).is_some() {
             return;
         }
         let Some(model) = self.loader_memory_model.clone() else {
@@ -75,6 +134,17 @@ impl App {
     pub(crate) fn drain_uploaded_loader(&mut self) {
         if let Some(loader) = ltbox_device::edl::take_uploaded_loader() {
             self.remember_uploaded_loader(&loader);
+            // The device accepted it, which also tells which model this is.
+            let stored = loader.to_string_lossy();
+            let model = self.library_model_of(&loader).or_else(|| {
+                self.remembered_edl_loaders
+                    .iter()
+                    .find(|(_, path)| path.as_str() == stored)
+                    .map(|(model, _)| model.clone())
+            });
+            if let Some(model) = model {
+                self.note_device_model(&model);
+            }
         }
     }
 
@@ -87,7 +157,7 @@ impl App {
     /// Returns `Task::none()` when there is no usable remembered loader, so
     /// the loader step shows as usual.
     pub(crate) fn apply_remembered_loader_to_advanced_wizard(&mut self) -> Task<Message> {
-        let Some(path) = self.remembered_loader_for_model() else {
+        let Some(path) = self.auto_loader_for_model() else {
             return Task::none();
         };
         if self.advanced_wizard_open.is_flash_parts() {
@@ -111,7 +181,7 @@ impl App {
 
     /// Pre-fill the KonaBess wizard from the model's remembered EDL loader.
     pub(crate) fn apply_remembered_loader_to_konabess(&mut self) {
-        let Some(path) = self.remembered_loader_for_model() else {
+        let Some(path) = self.auto_loader_for_model() else {
             return;
         };
         // The path is already fit-checked and gated; resolve only for the
@@ -198,6 +268,7 @@ impl App {
                 return prepare_manifest_pick(path).map(|p| p.to_string_lossy().to_string());
             }
             if is_loader_file(path) {
+                verify_loader_checksums(path)?;
                 return Ok(selected_path.to_string());
             }
             return Err(tr_args!(
@@ -225,11 +296,11 @@ impl App {
 
     /// True when `path`'s extension is the EDL loader form the connected device
     /// needs: manifest-route models load `.xml` / `.x`; other connected models
-    /// load `.melf`. With no connected device, either loader form is valid.
+    /// load `.melf`. With no known model, either loader form is valid.
     /// Inspects only the picked file's own extension, never the `.mbn` / `.elf`
     /// images a manifest references internally.
     pub(crate) fn loader_fits_model(&self, path: &std::path::Path) -> bool {
-        if self.device.connection == ConnectionStatus::None {
+        if self.device.connection == ConnectionStatus::None || self.device.model.is_empty() {
             return loader_ext_fits_model(false, path) || loader_ext_fits_model(true, path);
         }
         loader_ext_fits_model(self.model_capabilities().requires_sahara_manifest, path)

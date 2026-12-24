@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from release_policy import check_tag, compare, version
+from render_manifests import main as render_manifests
 from render_manifests import render, sidecar_sha256
 
 
@@ -40,6 +41,27 @@ class PackagingTests(unittest.TestCase):
             path.write_text("invalid")
             with self.assertRaises(ValueError):
                 compare("v3.11.0", path)
+
+    def test_homebrew_requires_a_valid_mac_sidecar_but_scoop_does_not(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = ["--tag", "v1.1.0", "--output-dir", directory]
+            for arch in ["x86_64", "arm64"]:
+                path = root / arch
+                path.write_text("a" * 64 + f"  CamBox-win_{arch}-v1.1.0.zip\n")
+                args.extend([f"--win-{arch.replace('_', '-')}-sidecar", str(path)])
+            render_manifests(args)
+            self.assertTrue((root / "scoop/cambox.json").is_file())
+            cask = root / "homebrew/Casks/cambox.rb"
+            self.assertFalse(cask.exists())
+            mac = root / "mac.sha256"
+            args.extend(["--macos-universal-sidecar", str(mac)])
+            mac.write_text("invalid")
+            with self.assertRaises(ValueError):
+                render_manifests(args)
+            mac.write_text("b" * 64 + "  CamBox-macos_universal-v1.1.0.tar.gz\n")
+            render_manifests(args)
+            self.assertIn("b" * 64, cask.read_text(encoding="utf-8"))
 
     def test_sidecars_and_templates(self):
         with tempfile.TemporaryDirectory() as directory:

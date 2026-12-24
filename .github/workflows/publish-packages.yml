@@ -358,27 +358,41 @@ jobs:
           mkdir -p release-sidecars
           for asset in \
             "CamBox-win_x86_64-${TAG}.zip.sha256" \
-            "CamBox-win_arm64-${TAG}.zip.sha256" \
-            "CamBox-macos_universal-${TAG}.tar.gz.sha256"
+            "CamBox-win_arm64-${TAG}.zip.sha256"
           do
             gh release download "${TAG}" \
               --repo "${GITHUB_REPOSITORY}" \
               --dir release-sidecars \
               --pattern "${asset}"
           done
+          mac="CamBox-macos_universal-${TAG}.tar.gz"
+          assets="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name')"
+          if grep -Fxq "${mac}" <<< "${assets}"; then
+            gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" \
+              --dir release-sidecars --pattern "${mac}.sha256"
+          else
+            echo "::notice::No macOS archive for ${TAG}. Skipping Homebrew."
+          fi
 
       - name: Render and validate manifests from sidecars
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -euo pipefail
+          mac="release-sidecars/CamBox-macos_universal-${TAG}.tar.gz.sha256"
+          mac_args=()
+          if [[ -f "${mac}" ]]; then
+            mac_args=(--macos-universal-sidecar "${mac}")
+          fi
           python3 packaging/render_manifests.py \
             --tag "${TAG}" \
             --win-x86-64-sidecar "release-sidecars/CamBox-win_x86_64-${TAG}.zip.sha256" \
             --win-arm64-sidecar "release-sidecars/CamBox-win_arm64-${TAG}.zip.sha256" \
-            --macos-universal-sidecar "release-sidecars/CamBox-macos_universal-${TAG}.tar.gz.sha256" \
+            "${mac_args[@]}" \
             --output-dir rendered
-          ruby -c rendered/homebrew/Casks/cambox.rb
+          if [[ -f "${mac}" ]]; then
+            ruby -c rendered/homebrew/Casks/cambox.rb
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
@@ -453,9 +467,11 @@ jobs:
             rendered/scoop/cambox.json \
             bucket/cambox.json
 
-          publish_file \
-            "${HOMEBREW_TAP_TOKEN}" \
-            HOMEBREW_TAP_TOKEN \
-            peo1108/homebrew-tap \
-            rendered/homebrew/Casks/cambox.rb \
-            Casks/cambox.rb
+          if [[ -f rendered/homebrew/Casks/cambox.rb ]]; then
+            publish_file \
+              "${HOMEBREW_TAP_TOKEN}" \
+              HOMEBREW_TAP_TOKEN \
+              peo1108/homebrew-tap \
+              rendered/homebrew/Casks/cambox.rb \
+              Casks/cambox.rb
+          fi

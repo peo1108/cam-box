@@ -2,10 +2,11 @@
 
 Publishing a GitHub Release triggers `.github/workflows/publish-packages.yml`.
 The workflow reads the release's committed `.sha256` sidecars, renders the
-Scoop manifest and Homebrew cask, builds `.deb` and `.rpm` files from the
+Scoop manifest, builds `.deb` and `.rpm` files from the
 already-built Linux release binaries with nFPM, attaches the Linux packages to
 that release, and replaces the hosted APT and YUM repositories with the current
-release.
+release. When a macOS Universal archive is attached, the workflow also
+requires its checksum and renders the Homebrew cask.
 
 The tag must be `vX.Y.Z` and match the workspace version. CI creates a draft
 with the prerelease flag disabled. Publish the draft after reviewing its assets.

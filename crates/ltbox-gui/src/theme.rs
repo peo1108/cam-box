@@ -676,29 +676,6 @@ pub fn surface_card_style(
     }
 }
 
-/// Width of the drawer's cast shadow when fully open.
-pub const DRAWER_EDGE_SHADOW_WIDTH: f32 = 14.0;
-
-/// Gradient cast along a full-height drawer's trailing edge.
-/// Gradient cast along a full-height drawer's trailing edge.
-///
-/// [`elevation`]'s downward offset would land on the status bar, and a container
-/// `Shadow` blurs in every direction, leaving a halo against the title and status
-/// bars; a gradient strip beside the panel casts to one side only.
-///
-/// `openness` runs from 0.0 (closed) to 1.0 (open); the shadow fades with it.
-pub fn drawer_edge_gradient(dark_mode: bool, openness: f32) -> iced::Background {
-    use iced::{Color, gradient};
-    let t = openness.clamp(0.0, 1.0);
-    let alpha = if dark_mode { 0.24 } else { 0.15 } * t;
-    // Angle 0 runs bottom-to-top, so a quarter turn casts left-to-right.
-    iced::Background::Gradient(iced::Gradient::Linear(
-        gradient::Linear::new(std::f32::consts::FRAC_PI_2)
-            .add_stop(0.0, Color::from_rgba(0.0, 0.0, 0.0, alpha))
-            .add_stop(1.0, Color::TRANSPARENT),
-    ))
-}
-
 /// M3 elevation → `iced::Shadow`. `0` = none, `5` = modal-dialog.
 pub fn elevation(level: u8, dark_mode: bool) -> iced::Shadow {
     use iced::{Color, Shadow, Vector};

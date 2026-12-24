@@ -57,11 +57,12 @@ pub(crate) enum Message {
     /// No-op for click-blocker mouse_area widgets.
     Noop,
     FocusMove(bool),
+    ToggleSidebarPin,
+    Quick(crate::quick::Action),
+    RebootMenu(bool),
+    ToggleRebootSlots,
     /// Hide only the modeless EDL wait dialog; the worker keeps running.
     RebootWaitDismiss,
-    StartupDisclaimerToggled(bool),
-    StartupDisclaimerConfirm,
-    StartupDisclaimerExit,
     AboutLicensesOpen,
     AboutLicensesClose,
     HelpShow(String, String),
@@ -153,8 +154,8 @@ pub(crate) enum Message {
     ToastShow(String),
     /// Clear the active toast (timer expiry).
     ToastClear(u64),
-    /// Sidebar mouse-area entered — expand to full width.
-    SidebarHoverEnter,
+    /// Local pointer height on the curved sidebar.
+    SidebarHover(f32),
     /// Sidebar mouse-area exited — collapse back to icon-only width.
     SidebarHoverExit,
     /// Periodic system-theme probe while "Follow system" is active.
@@ -213,6 +214,9 @@ pub(crate) enum Message {
     DrainStdoutTap,
     LogEditorAction(iced::widget::text_editor::Action),
     ImageInfoLogEditorAction(iced::widget::text_editor::Action),
+    ToggleTerminal,
+    CopyLog,
+    FollowLog,
     ClearLog,
     /// Forget these recent paths (the picker's Clear menu).
     RecentClear(Vec<String>),

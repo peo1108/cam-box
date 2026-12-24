@@ -659,7 +659,6 @@ mod tests {
     #[test]
     fn a_device_poll_starts_the_probe() {
         let mut app = connected();
-        app.startup_disclaimer_open = false;
         app.current_view = View::Setup;
         let polled = app.update(Message::DevicePolled(DevicePollResult {
             status: ConnectionStatus::Adb,

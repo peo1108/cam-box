@@ -269,7 +269,7 @@ fn large_top_app_bar_with_chip<'a>(
                 .width(Length::Fill)
                 .height(Length::Fixed(SUBTITLE_MAX_LINES as f32 * 16.0))
                 .align_y(iced::alignment::Vertical::Center)
-                .wrapping(iced::widget::text::Wrapping::Word),
+                .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
         );
     }
     content = push_trailing(
@@ -429,7 +429,7 @@ fn expanded_action_bar<'a>(
                 .width(Length::Fill)
                 .height(Length::Fixed(SUBTITLE_MAX_LINES as f32 * 16.0))
                 .align_y(iced::alignment::Vertical::Center)
-                .wrapping(iced::widget::text::Wrapping::Word),
+                .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
         );
     }
     content = push_trailing(content, trailing, has_subtitle);

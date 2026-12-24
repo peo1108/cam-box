@@ -113,30 +113,24 @@ impl App {
                 .size(theme::text_size::BODY_SMALL)
                 .style(muted_style)
         };
-        let mut content = column![
-            label("edl_loader_label"),
-            self.wizard_picker_row(
-                wizard.loader_path.as_deref(),
-                PickerPathKind::File,
-                Some(Message::FirmwareBackup(FirmwareBackupMsg::SelectLoader)),
-                None,
-            ),
-        ]
-        .spacing(6)
-        .width(Length::Fill);
-        if let Some(error) = wizard.loader_error.as_ref().or(wizard.scan_error.as_ref()) {
-            content = content.push(
-                text(error.clone())
-                    .size(theme::text_size::BODY_SMALL)
-                    .width(Length::Fill)
-                    .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                    .style(|t: &Theme| iced::widget::text::Style {
-                        color: Some(pal_of(t).error),
-                    }),
-            );
-        }
         let origin = self.picker_origin();
-        content = content
+        let loader = self.loader_picker_content(
+            &wizard.loader_path,
+            wizard.loader_error.as_ref().or(wizard.scan_error.as_ref()),
+            Message::FirmwareBackup(FirmwareBackupMsg::SelectLoader),
+            {
+                let origin = origin.clone();
+                move |path| {
+                    Message::FirmwareBackup(FirmwareBackupMsg::LoaderChosen(
+                        origin.clone(),
+                        Some(path),
+                    ))
+                }
+            },
+        );
+        let content = column![label("edl_loader_label"), loader]
+            .spacing(6)
+            .width(Length::Fill)
             .push(Space::new().height(Length::Fixed(10.0)))
             .push(label("fwbackup_folder"))
             .push(self.wizard_picker_row(

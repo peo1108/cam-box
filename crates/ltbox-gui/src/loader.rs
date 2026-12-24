@@ -210,11 +210,49 @@ pub(crate) fn ensure_manifest_images_present(
     ))
 }
 
-/// [`decrypt_manifest_pick`] + [`ensure_manifest_images_present`]: the whole
-/// pick-time manifest gate, returning the path a wizard should store.
+/// Checksum list Cam Box keeps beside a library loader, in `sha256sum` format.
+/// The name is specific so that a list shipped by a firmware pack is never read.
+pub(crate) const LOADER_CHECKSUMS: &str = "cambox-loader.sha256";
+
+/// Check every file listed in [`LOADER_CHECKSUMS`] beside `path`. A folder
+/// without the list (any ordinary firmware folder) passes.
+pub(crate) fn verify_loader_checksums(path: &std::path::Path) -> std::result::Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let Some(dir) = path.parent() else {
+        return Ok(());
+    };
+    let damaged =
+        |name: &str| ltbox_core::tr_args!("err_loader_checksum", path = dir.join(name).display());
+    let list = match std::fs::read_to_string(dir.join(LOADER_CHECKSUMS)) {
+        Ok(list) => list,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(damaged(LOADER_CHECKSUMS)),
+    };
+    for line in list.lines().filter(|line| !line.trim().is_empty()) {
+        let (want, name) = line
+            .split_once(char::is_whitespace)
+            .map(|(want, name)| (want, name.trim_start().trim_start_matches('*').trim_end()))
+            .ok_or_else(|| damaged(LOADER_CHECKSUMS))?;
+        let file = ltbox_core::safe_path::safe_join(dir, name).map_err(|_| damaged(name))?;
+        let bytes = std::fs::read(file).map_err(|_| damaged(name))?;
+        let got: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        if !got.eq_ignore_ascii_case(want) {
+            return Err(damaged(name));
+        }
+    }
+    Ok(())
+}
+
+/// [`verify_loader_checksums`] + [`decrypt_manifest_pick`] +
+/// [`ensure_manifest_images_present`]: the whole pick-time gate, returning the
+/// path a wizard should store.
 pub(crate) fn prepare_manifest_pick(
     path: &std::path::Path,
 ) -> std::result::Result<std::path::PathBuf, String> {
+    verify_loader_checksums(path)?;
     let resolved = decrypt_manifest_pick(path)?;
     ensure_manifest_images_present(&resolved)?;
     Ok(resolved)

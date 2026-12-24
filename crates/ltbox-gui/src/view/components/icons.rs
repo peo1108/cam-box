@@ -122,6 +122,7 @@ impl RebootTarget {
     pub(crate) fn icon(self, size: f32) -> Element<'static, Message> {
         let glyph = match self {
             Self::System => icon::reboot_system(),
+            Self::Slot(_) => icon::root_gki(),
             Self::Recovery => icon::reboot_recovery(),
             Self::Bootloader => icon::reboot_bootloader(),
             Self::Fastbootd => icon::reboot_fastbootd(),

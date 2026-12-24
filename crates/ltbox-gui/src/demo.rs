@@ -375,9 +375,6 @@ pub(crate) fn initialize(app: &mut App) {
     });
     app.online = Some(true);
     app.software_fix.running = scene == Scene::SoftwareFix;
-    // Screenshot scenes should open on the screen they name, not behind the
-    // launch disclaimer.
-    app.startup_disclaimer_open = false;
 
     if scene == Scene::DualUsbAdvisory {
         apply_dual_usb_advisory_scene(app);
@@ -395,6 +392,7 @@ pub(crate) fn initialize(app: &mut App) {
             // Start needs the serial of the shown tablet.
             app.device.serial = "DEMO0001".to_string();
         }
+        Scene::View(View::Reboot) => app.reboot_menu_open = true,
         Scene::View(view) => app.current_view = view,
         Scene::KonaBessTable => apply_konabess_table_scene(app),
         Scene::RebootWait => apply_reboot_wait_scene(app),
@@ -566,7 +564,7 @@ fn apply_setup_running_scene(app: &mut App) {
 }
 
 fn apply_reboot_wait_scene(app: &mut App) {
-    app.current_view = View::Reboot;
+    app.current_view = View::Dashboard;
     app.operation
         .start(Some(View::Reboot), OperationKind::Unphased, None);
     app.reboot_wait_transition = true;
@@ -575,7 +573,6 @@ fn apply_reboot_wait_scene(app: &mut App) {
 
 fn apply_dual_usb_advisory_scene(app: &mut App) {
     app.current_view = View::Dashboard;
-    app.startup_disclaimer_open = false;
     app.dual_usb_advisory_dismissed.clear();
     app.dual_usb_advisory_closed.clear();
     drop(app.update(Message::DevicePolled(Scene::DualUsbAdvisory.poll_result())));
@@ -1148,7 +1145,6 @@ mod tests {
         assert_eq!(app.device.model, "TB323FU");
         assert_eq!(app.dual_usb_advisory_model(), Some("TB323FU"));
         assert!(app.dual_usb_help_open);
-        assert!(!app.startup_disclaimer_open);
     }
 
     #[test]
@@ -1523,7 +1519,7 @@ mod tests {
         let mut app = App::default();
         apply_reboot_wait_scene(&mut app);
 
-        assert_eq!(app.current_view, View::Reboot);
+        assert_eq!(app.current_view, View::Dashboard);
         assert!(app.operation.is_running());
         assert_eq!(app.operation.view(), Some(View::Reboot));
         assert!(app.reboot_wait_transition);
@@ -1645,7 +1641,6 @@ mod tests {
         ] {
             let mut app = App {
                 demo_scene: Some(scene),
-                startup_disclaimer_open: false,
                 ..App::default()
             };
             drop(app.update(Message::DevicePolled(scene.poll_result())));

@@ -632,6 +632,7 @@ impl App {
 
     pub(crate) fn adv_image_info_exec_step(&self) -> Element<'_, Message> {
         let editor = iced::widget::text_editor(&self.image_info_log_editor)
+            .highlight_with::<super::terminal::LogColors>((), super::terminal::format_log)
             .on_action(Message::ImageInfoLogEditorAction)
             .size(11.0)
             .font(theme::mono_font())
@@ -672,8 +673,9 @@ impl App {
                 ));
         }
 
-        let body = column![m3_log_text_field(
+        let body = column![m3_log_text_field_with_action(
             self.t("adv_image_info").to_string(),
+            Some(self.log_copy_button()),
             editor.into()
         )]
         .spacing(12.0)

@@ -433,16 +433,39 @@ impl App {
                 device_identity_detail(model, &self.device.android_version),
             )
         };
-        identity = identity.push(
-            column![
-                text(device_name)
-                    .size(theme::text_size::TITLE_MEDIUM)
-                    .font(theme::emphasis::medium()),
-                text(identity_detail).style(muted_style),
-            ]
-            .spacing(4.0)
-            .width(Length::Fill),
-        );
+        if !self.first_poll_done
+            && self.queries.poll_in_flight.is_some()
+            && nothing_read
+            && !needs_choice
+        {
+            let placeholder = |width: f32, height: f32| {
+                container(Space::new())
+                    .width(width)
+                    .height(height)
+                    .style(|t| container::Style {
+                        background: Some(pal_of(t).surface_container_high.into()),
+                        border: iced::Border {
+                            radius: 6.0.into(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    })
+            };
+            identity = identity
+                .push(placeholder(84.0, 56.0))
+                .push(column![placeholder(190.0, 15.0), placeholder(118.0, 11.0)].spacing(10));
+        } else {
+            identity = identity.push(
+                column![
+                    text(device_name)
+                        .size(theme::text_size::TITLE_MEDIUM)
+                        .font(theme::emphasis::medium()),
+                    text(identity_detail).style(muted_style),
+                ]
+                .spacing(4.0)
+                .width(Length::Fill),
+            );
+        }
         // Only with a choice behind it: with one device there is nothing to change.
         if self.device_choice.state == device_choice::MultiDeviceState::Chosen
             && self.device_choice.inventory.len() >= 2
@@ -582,64 +605,7 @@ impl App {
                 theme::surface_card_style(t, theme::SurfaceLevel::Brightest, theme::shape::LG)
             }),
         );
-        // Plain text, not the shared log editor: the editor tracks the document
-        // end, which leaves a blank band above short logs.
-        let dash_log = iced::widget::scrollable(
-            text(self.log_lines.join("\n"))
-                .size(theme::text_size::BODY_SMALL)
-                .line_height(16.0 / 12.0)
-                .width(Length::Fill)
-                .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
-        )
-        .height(Length::Fill)
-        .width(Length::Fill)
-        .style(m3_scrollable_style);
-        let clear_log_action =
-            m3_text_button(self.t("btn_clear").to_string()).on_press(Message::ClearLog);
-        let save_log_action =
-            m3_text_button(self.t("btn_save").to_string()).on_press(Message::SaveLog);
-        let log_header = container(
-            row![
-                text(self.t("dash_log").to_string())
-                    .size(theme::text_size::BODY_MEDIUM)
-                    .font(theme::emphasis::medium())
-                    .style(muted_style),
-                Space::new().width(Length::Fill),
-                clear_log_action,
-                save_log_action,
-            ]
-            .spacing(8.0)
-            .align_y(iced::Alignment::Center),
-        )
-        .padding(iced::Padding {
-            top: 6.0,
-            right: 16.0,
-            bottom: 2.0,
-            left: 18.0,
-        })
-        .width(Length::Fill);
-        let log_card = container(
-            column![
-                log_header,
-                container(dash_log)
-                    .padding(iced::Padding {
-                        top: 0.0,
-                        right: 16.0,
-                        bottom: 10.0,
-                        left: 16.0,
-                    })
-                    .width(Length::Fill)
-                    .height(Length::Fill),
-            ]
-            .spacing(0)
-            .width(Length::Fill)
-            .height(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(|t: &Theme| {
-            theme::surface_card_style(t, theme::SurfaceLevel::Default, theme::shape::MD)
-        });
+        let log_card = self.terminal_card(true);
         // Shown only while an operation runs: the way back to a flow the user
         // navigated away from.
         if busy_navigation_target(self.operation.is_running(), self.operation.view()).is_some() {

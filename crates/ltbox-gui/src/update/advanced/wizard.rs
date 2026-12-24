@@ -55,7 +55,7 @@ impl App {
                     _ => false,
                 };
                 if prefill_loader
-                    && let Some(path) = self.remembered_loader_for_model()
+                    && let Some(path) = self.auto_loader_for_model()
                     && let Ok(resolved) = self.resolve_loader_input(&path)
                 {
                     self.adv_wizard.file_path = Some(resolved);

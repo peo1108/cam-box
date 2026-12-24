@@ -170,7 +170,7 @@ impl App {
                 // loader picked there from being overwritten.
                 if self.unroot.step == UnrootStep::Loader
                     && self.unroot.loader_path.is_none()
-                    && let Some(path) = self.remembered_loader_for_model()
+                    && let Some(path) = self.auto_loader_for_model()
                 {
                     self.unroot.loader_path = Some(path);
                     self.unroot.next();

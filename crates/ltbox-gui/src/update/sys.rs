@@ -104,6 +104,16 @@ impl App {
                         return self.update(Message::Sys(SysMsg::SysExecStart));
                     }
                     self.sysupdate.next();
+                    // With a known loader, only the region is left to ask;
+                    // dismissing its popup leaves the loader step open.
+                    if self.sysupdate.step() == SysUpdateStep::Loader
+                        && self.sysupdate.rescue_folder.is_none()
+                        && let Some(path) = self.auto_loader_for_model()
+                    {
+                        self.sysupdate.rescue_folder = Some(path);
+                        self.sysupdate.rescue_region_pending = None;
+                        self.sysupdate.rescue_region_popup_open = true;
+                    }
                 } else {
                     // Disable/Enable: Action → Confirm → Exec.
                     if self.sysupdate.step() == SysUpdateStep::Confirm {

@@ -415,11 +415,19 @@ impl App {
         .spacing(6)
         .width(Length::Fill);
         content = content.push(
-            text(self.loader_picker_help())
-                .size(theme::text_size::BODY_SMALL)
-                .style(muted_style)
-                .width(Length::Fill)
-                .wrapping(iced::widget::text::Wrapping::Word),
+            text(
+                loader_path
+                    .as_deref()
+                    .and_then(|path| self.library_model_of(std::path::Path::new(path)))
+                    .map_or_else(
+                        || self.loader_picker_help(),
+                        |model| ltbox_core::tr_args!("loader_library_in_use", model = model),
+                    ),
+            )
+            .size(theme::text_size::BODY_SMALL)
+            .style(muted_style)
+            .width(Length::Fill)
+            .wrapping(iced::widget::text::Wrapping::Word),
         );
         if let Some(error) = error {
             content = content.push(text(error.clone()).size(12).style(|t: &Theme| {
@@ -427,6 +435,26 @@ impl App {
                     color: Some(pal_of(t).error),
                 }
             }));
+        }
+        // Unknown model: name the tablet instead of hunting for its file.
+        if self.device.model.is_empty() {
+            let loaders = self.library_loaders();
+            if !loaders.is_empty() {
+                let mut models = row![].spacing(8);
+                for (model, path) in loaders {
+                    models = models.push(picker_action_button(
+                        model.to_string(),
+                        Some(on_chosen(path.to_string_lossy().into_owned())),
+                        true,
+                    ));
+                }
+                content = content.push(
+                    text(self.t("loader_library_pick").to_string())
+                        .size(theme::text_size::BODY_SMALL)
+                        .style(muted_style),
+                );
+                content = content.push(models.wrap());
+            }
         }
         content = content.push(self.recent_file_chips(
             self.loader_picker_exts(),
@@ -897,8 +925,7 @@ impl App {
         self.confirm_step_frame(leading, vec![], vec![])
     }
 
-    /// Acknowledgement under the erase group; Start waits for it. Same
-    /// checkbox as the startup disclaimer's.
+    /// Acknowledgement under the erase group; Start waits for it.
     fn flash_parts_erase_ack(&self) -> Element<'_, Message> {
         let checked = self.flash_parts.erase_ack;
         focus_button::actionable(

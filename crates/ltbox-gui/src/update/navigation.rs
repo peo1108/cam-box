@@ -4,6 +4,14 @@ use super::*;
 
 impl App {
     pub(super) fn navigate(&mut self, v: View) -> Task<Message> {
+        if v == View::Reboot {
+            if self.reboot_wait_transition && self.operation.is_running() {
+                self.reboot_wait_dialog_open = true;
+                return Task::none();
+            }
+            return self.update(Message::RebootMenu(true));
+        }
+        self.reboot_menu_open = false;
         if self.current_view == View::KonaBess
             && v != View::KonaBess
             && !self.operation.is_running()
@@ -11,6 +19,9 @@ impl App {
         {
             self.bump_picker_epoch();
             self.konabess.reset();
+        }
+        if self.current_view != v {
+            self.page_reveal.start();
         }
         self.current_view = v;
         // Entry resets skip busy and in-progress wizards so a sidebar bounce keeps
@@ -164,11 +175,19 @@ impl App {
         // Expanded has no hover drawer. Clear compact hover state
         // inherited across a resize, then let the same spring settle
         // invisibly to its compact-collapsed resting value.
-        if self.window_size_class() == WindowSizeClass::Expanded {
+        if self.sidebar_layout() == WindowSizeClass::Expanded {
             self.sidebar_expanded = false;
         }
-        // M3 Expressive default spatial: stiffness 380, ratio 0.8.
-        const STIFFNESS: f32 = 380.0;
+        if self.sidebar_expanded {
+            // Track vertical motion more closely than the open/close spring.
+            let dy = self.sidebar_target_y - self.sidebar_y;
+            if dy.abs() < 0.35 || theme_detect::reduced_motion() {
+                self.sidebar_y = self.sidebar_target_y;
+            } else {
+                self.sidebar_y += dy * 0.54;
+            }
+        }
+        const STIFFNESS: f32 = 680.0;
         let damping = 2.0 * 0.8 * STIFFNESS.sqrt();
         const DT: f32 = 0.016;
         let target = self.sidebar_anim_target();

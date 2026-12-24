@@ -131,13 +131,6 @@ pub(crate) fn dialog_choice<'a>(
     .into()
 }
 
-pub(crate) fn m3_log_text_field<'a>(
-    label: impl Into<String>,
-    editor: Element<'a, Message>,
-) -> Element<'a, Message> {
-    m3_log_text_field_with_action(label, None, editor)
-}
-
 pub(crate) fn m3_log_text_field_with_action<'a>(
     label: impl Into<String>,
     action: Option<Element<'a, Message>>,

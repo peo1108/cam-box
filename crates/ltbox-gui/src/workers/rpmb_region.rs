@@ -81,7 +81,7 @@ fn verify_same_device(expected_serial: &str, reported: &str) -> Result<(), Strin
     }
 }
 
-fn check_device_identity(
+pub(super) fn check_device_identity(
     dev: &mut ltbox_device::fastboot::FastbootDevice,
     expected_serial: &str,
 ) -> Result<(), String> {

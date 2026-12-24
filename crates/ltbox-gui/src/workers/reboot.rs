@@ -5,12 +5,46 @@ use crate::{ConnectionStatus, RebootTarget, ensure_edl, open_edl_session};
 use ltbox_core::{i18n::tr, tr_args};
 use std::path::PathBuf;
 
+fn reboot_slot(
+    dev: &mut ltbox_device::fastboot::FastbootDevice,
+    slot: ltbox_device::fastboot::BootSlot,
+    serial: &str,
+) -> Result<(), String> {
+    if serial.trim().is_empty() {
+        return Err(tr("mirror_reason_no_serial"));
+    }
+    super::rpmb_region::check_device_identity(dev, serial)?;
+    dev.reboot_into_slot(slot).map_err(|e| {
+        tr_args!(
+            "err_fastboot_command_failed",
+            command = tr(RebootTarget::Slot(slot).label_key()),
+            error = e
+        )
+    })
+}
+
 pub(crate) fn reboot_worker(
     conn: ConnectionStatus,
     target: RebootTarget,
+    serial: &str,
     reboot_cmd_sent: String,
 ) -> Result<(), String> {
     match (conn, target) {
+        (ConnectionStatus::Adb, RebootTarget::Slot(slot)) => {
+            if serial.trim().is_empty() {
+                return Err(tr("mirror_reason_no_serial"));
+            }
+            let mut adb = super::apps::connect_to(serial, "err_mirror_other_device")?;
+            ltbox_core::live!("[Reboot] {}", tr("op_arb_phase_fastboot"));
+            adb.reboot("bootloader")
+                .map_err(|e| tr_args!("err_reboot_adb_failed", error = e))?;
+            drop(adb);
+            let mut dev = ltbox_device::fastboot::FastbootDevice::wait_for_device_within(
+                std::time::Duration::from_secs(60),
+            )
+            .map_err(|e| tr_args!("err_fastboot_open_failed", error = e))?;
+            reboot_slot(&mut dev, slot, serial)?;
+        }
         (ConnectionStatus::Adb | ConnectionStatus::AdbRecovery, RebootTarget::Edl) => {
             // Unlike the other one-shot reboot targets, EDL entry is not done
             // until the 9008 port appears. Reuse the shared transition worker
@@ -28,6 +62,7 @@ pub(crate) fn reboot_worker(
                 return Err(tr("err_no_adb_device_replug"));
             }
             let arg = match t {
+                RebootTarget::Slot(_) => return Err(tr("adv_rpmb_region_needs_adb_or_fastboot")),
                 RebootTarget::System => "",
                 RebootTarget::Recovery => "recovery",
                 RebootTarget::Bootloader => "bootloader",
@@ -42,6 +77,7 @@ pub(crate) fn reboot_worker(
             let mut dev = ltbox_device::fastboot::FastbootDevice::open()
                 .map_err(|e| tr_args!("err_fastboot_open_failed", error = e))?;
             match t {
+                RebootTarget::Slot(slot) => reboot_slot(&mut dev, slot, serial)?,
                 RebootTarget::System => {
                     dev.reboot().map_err(|e| {
                         tr_args!("err_fastboot_command_failed", command = "reboot", error = e)

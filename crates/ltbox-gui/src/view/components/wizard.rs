@@ -269,7 +269,7 @@ fn large_top_app_bar_with_chip<'a>(
                 .width(Length::Fill)
                 .height(Length::Fixed(SUBTITLE_MAX_LINES as f32 * 16.0))
                 .align_y(iced::alignment::Vertical::Center)
-                .wrapping(iced::widget::text::Wrapping::Word),
+                .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
         );
     }
     content = push_writes_chip(content, writes_to_device, has_subtitle);
@@ -392,7 +392,7 @@ pub(crate) fn wizard_action_bar_with_chip<'a>(
                 .width(Length::Fill)
                 .height(Length::Fixed(SUBTITLE_MAX_LINES as f32 * 16.0))
                 .align_y(iced::alignment::Vertical::Center)
-                .wrapping(iced::widget::text::Wrapping::Word),
+                .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
         );
     }
     content = push_writes_chip(content, writes_to_device, has_subtitle);

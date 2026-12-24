@@ -161,6 +161,7 @@ fn ring_shown(obscured: bool, actionable: bool, focused: bool) -> bool {
 struct State {
     focused: bool,
     armed: Option<keyboard::key::Named>,
+    ripple: Option<(iced::time::Instant, iced::Point)>,
     key: Option<String>,
 }
 impl State {
@@ -289,9 +290,6 @@ impl Interaction<'_> {
             Some(Message::Settings(crate::SettingsMsg::SetGithubRelay(_)))
         ) {
             return Some("github-relay-switch".into());
-        }
-        if matches!(self.action, Some(Message::StartupDisclaimerToggled(_))) {
-            return Some("startup-acknowledgement".into());
         }
         if matches!(
             self.action,
@@ -432,6 +430,7 @@ impl Widget<Message, Theme, Renderer> for Interaction<'_> {
         let key = self.identity();
         if state.key != key || self.inert {
             state.unfocus();
+            state.ripple = None;
             state.key = key;
         }
         tree.diff_children(std::slice::from_ref(&self.inner));
@@ -484,12 +483,30 @@ impl Widget<Message, Theme, Renderer> for Interaction<'_> {
             return;
         }
         let state = tree.state.downcast_mut::<State>();
+        if let Event::Window(iced::window::Event::RedrawRequested(now)) = event
+            && let Some((start, _)) = state.ripple
+        {
+            if now.saturating_duration_since(start).as_millis() < 240 {
+                shell.request_redraw_at(*now + std::time::Duration::from_millis(16));
+            } else {
+                state.ripple = None;
+            }
+        }
         if !shell.is_event_captured() {
             if matches!(
                 event,
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             ) {
                 state.unfocus();
+                if self.action.is_some()
+                    && self.ring != Ring::Outset
+                    && !self.inert
+                    && !crate::theme_detect::reduced_motion()
+                    && let Some(at) = cursor.position_in(layout.bounds())
+                {
+                    state.ripple = Some((iced::time::Instant::now(), at));
+                    shell.request_redraw();
+                }
             }
             if state.focused
                 && let Some(action) = &self.action
@@ -580,6 +597,37 @@ impl Widget<Message, Theme, Renderer> for Interaction<'_> {
             viewport,
         );
         OBSCURED_DEPTH.set(obscured);
+        let state = tree.state.downcast_ref::<State>();
+        if obscured == 0
+            && !self.inert
+            && let Some((start, at)) = state.ripple
+            && let Some(clip) = layout.bounds().intersection(viewport)
+        {
+            use iced::advanced::Renderer as _;
+            let fraction = (start.elapsed().as_secs_f32() / 0.24).min(1.0);
+            let bounds = layout.bounds();
+            let radius = crate::motion::ease(fraction) * bounds.width.min(120.0);
+            let wave = Rectangle {
+                x: bounds.x + at.x - radius,
+                y: bounds.y + at.y - radius,
+                width: 2.0 * radius,
+                height: 2.0 * radius,
+            };
+            let ink = crate::theme::with_alpha(pal_of(theme).on_surface, 0.10 * (1.0 - fraction));
+            renderer.with_layer(clip, |r| {
+                r.fill_quad(
+                    renderer::Quad {
+                        bounds: wave,
+                        border: iced::Border {
+                            radius: radius.into(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                    ink,
+                )
+            });
+        }
         if ring_shown(
             self.inert || obscured > 0,
             self.action.is_some(),

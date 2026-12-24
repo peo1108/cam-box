@@ -119,6 +119,33 @@ impl App {
         }
     }
 
+    pub(crate) fn log_selected(&self) -> bool {
+        let cursor = self.log_editor.cursor();
+        cursor
+            .selection
+            .is_some_and(|start| start != cursor.position)
+    }
+
+    pub(crate) fn log_copy_text(&self) -> String {
+        let source = self.active_log_save_source();
+        let editor = match source {
+            LogSaveSource::Main => &self.log_editor,
+            LogSaveSource::ImageInfo => &self.image_info_log_editor,
+        };
+        editor
+            .selection()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| self.log_text_for_save(source))
+    }
+
+    /// Leave the visible buffer alone while the user copies a live selection.
+    /// Collection and session archiving continue independently.
+    pub(crate) fn refresh_terminal(&mut self) {
+        if self.log_dirty && !self.log_selected() {
+            self.rebuild_log_editor();
+        }
+    }
+
     /// Rebuild the editor from `log_lines` and scroll to the end. Selection resets.
     pub(crate) fn rebuild_log_editor(&mut self) {
         let mut joined = self.log_lines.join("\n");

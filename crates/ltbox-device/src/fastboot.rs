@@ -1,5 +1,5 @@
 //! Minimal Fastboot over nusb — only the commands LTBox uses
-//! (getvar, reboot, reboot-bootloader, reboot-fastboot, detect). Protocol:
+//! (getvar, set_active, reboot, reboot-bootloader, reboot-fastboot, detect). Protocol:
 //! ASCII command → bulk write → read OKAY/FAIL/DATA/INFO/TEXT.
 
 use nusb::Endpoint;
@@ -261,7 +261,13 @@ impl FastbootDevice {
             let data = self.bulk_read()?;
 
             match classify_packet_poisoning(&data, &mut self.poisoned)? {
-                Packet::Okay(payload) | Packet::Data(payload) => return Ok(payload.to_string()),
+                Packet::Okay(payload) => return Ok(payload.to_string()),
+                Packet::Data(_) => {
+                    self.poisoned = true;
+                    return Err(FastbootError::CommandFailed(format!(
+                        "Unexpected DATA for {cmd}"
+                    )));
+                }
                 Packet::Fail(payload) => {
                     return Err(FastbootError::CommandFailed(payload.to_string()));
                 }
@@ -353,6 +359,10 @@ impl FastbootDevice {
         }
         ensure_transport_ready(self.poisoned)?;
         Ok(vars)
+    }
+
+    pub fn reboot_into_slot(&mut self, slot: BootSlot) -> Result<()> {
+        activate_and_reboot(slot, |cmd| self.command(cmd))
     }
 
     pub fn reboot(&mut self) -> Result<()> {
@@ -677,6 +687,110 @@ where
         return Ok(None);
     };
     claim(candidate).map(Some)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BootSlot {
+    A,
+    B,
+}
+
+// Keep the checks, activation and reset on one claimed USB interface.
+fn activate_and_reboot(
+    slot: BootSlot,
+    mut command: impl FnMut(&str) -> Result<String>,
+) -> Result<()> {
+    let target = match slot {
+        BootSlot::A => "a",
+        BootSlot::B => "b",
+    };
+    let count = command("getvar:slot-count")?;
+    let count = count.trim();
+    if count.parse::<u32>() != Ok(2)
+        && count
+            .strip_prefix("0x")
+            .and_then(|n| u32::from_str_radix(n, 16).ok())
+            != Some(2)
+    {
+        return Err(FastbootError::CommandFailed(format!(
+            "Expected A/B, slot-count={count:?}"
+        )));
+    }
+    let flag = format!("getvar:slot-unbootable:{target}");
+    // Check readback support before changing anything.
+    if !matches!(command(&flag)?.trim(), "yes" | "no")
+        || normalize_slot_suffix(&command("getvar:current-slot")?).is_none()
+    {
+        return Err(FastbootError::CommandFailed(
+            "Cannot verify A/B metadata".into(),
+        ));
+    }
+    // Even the active slot may need its unbootable flag and retry count reset.
+    command(&format!("set_active:{target}"))?;
+    let active = command("getvar:current-slot")?;
+    let unbootable = command(&flag)?;
+    if active.trim().strip_prefix('_').unwrap_or(active.trim()) != target
+        || unbootable.trim() != "no"
+    {
+        return Err(FastbootError::CommandFailed(format!(
+            "No reboot: current-slot={active:?}, slot-unbootable:{target}={unbootable:?}"
+        )));
+    }
+    command("reboot")?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod slot_tests {
+    use super::*;
+
+    #[test]
+    fn both_slots_reset_the_flag_even_if_already_active() {
+        for (slot, name) in [(BootSlot::A, "a"), (BootSlot::B, "b")] {
+            let mut calls = Vec::new();
+            let mut replies = ["0x2", "yes", name, "", name, "no", ""].into_iter();
+            activate_and_reboot(slot, |cmd| {
+                calls.push(cmd.to_owned());
+                Ok(replies.next().unwrap().to_owned())
+            })
+            .unwrap();
+            assert_eq!(
+                calls,
+                [
+                    "getvar:slot-count",
+                    &format!("getvar:slot-unbootable:{name}"),
+                    "getvar:current-slot",
+                    &format!("set_active:{name}"),
+                    "getvar:current-slot",
+                    &format!("getvar:slot-unbootable:{name}"),
+                    "reboot"
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn never_reboot_if_metadata_or_activation_fails() {
+        for responses in [
+            vec!["1"],
+            vec!["2", ""],
+            vec!["2", "no", "?"],
+            vec!["2", "no", "a", "FAIL"],
+            vec!["2", "yes", "a", "", "a", "no"],
+            vec!["2", "yes", "a", "", "b", "yes"],
+            vec!["2", "yes", "a", "", "FAIL"],
+        ] {
+            let mut replies = responses.into_iter();
+            let result = activate_and_reboot(BootSlot::B, |cmd| {
+                assert_ne!(cmd, "reboot");
+                match replies.next().unwrap() {
+                    "FAIL" => Err(FastbootError::CommandFailed(cmd.to_owned())),
+                    reply => Ok(reply.to_owned()),
+                }
+            });
+            assert!(result.is_err());
+        }
+    }
 }
 
 /// Normalize a fastboot `current-slot` payload to `_a` / `_b`.

@@ -415,7 +415,7 @@ impl App {
                 // loader; Back still lands on it.
                 if self.root.step == RootStep::Folder
                     && self.root.folder_path.is_none()
-                    && let Some(path) = self.remembered_loader_for_model()
+                    && let Some(path) = self.auto_loader_for_model()
                 {
                     self.root.folder_path = Some(path);
                     self.root.next();
@@ -473,7 +473,7 @@ impl App {
                 self.root.next();
                 if self.root.step == RootStep::Folder
                     && self.root.folder_path.is_none()
-                    && let Some(path) = self.remembered_loader_for_model()
+                    && let Some(path) = self.auto_loader_for_model()
                 {
                     self.root.folder_path = Some(path);
                     self.root.next();

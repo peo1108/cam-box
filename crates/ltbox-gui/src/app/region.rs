@@ -27,7 +27,7 @@ impl App {
             .and_then(|loader| prepare_manifest_pick(loader).err());
         self.flash.loader_required = folder_loader.is_none() || folder_loader_error.is_some();
         self.flash.loader_override = if self.flash.loader_required {
-            self.remembered_loader_for_model()
+            self.auto_loader_for_model()
         } else {
             None
         };

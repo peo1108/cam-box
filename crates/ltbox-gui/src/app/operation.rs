@@ -52,6 +52,9 @@ impl App {
     }
 
     pub(crate) fn reset_operation_feedback(&mut self, view: View) {
+        if self.log_selected() {
+            self.rebuild_log_editor();
+        }
         self.error_msg = None;
         // The result pages belong to the run that set them; a later operation
         // replaces them, unless a device tool owns it.
@@ -87,6 +90,7 @@ impl App {
     }
 
     pub(crate) fn clear_flash_progress(&mut self) {
+        self.transfer = Default::default();
         self.flash_progress = None;
         ltbox_device::edl::clear_flash_progress();
     }
@@ -113,6 +117,12 @@ impl App {
         } else {
             None
         };
+        if let Some(p) = self.flash_progress.as_ref() {
+            self.transfer
+                .sample(std::time::Instant::now(), self.operation.current_step(), p);
+        } else {
+            self.transfer = Default::default();
+        }
     }
 
     /// Secondary line under the firmware-write phase label, e.g. `super (42%)`.
@@ -180,6 +190,7 @@ impl App {
     pub(crate) fn blocking_popup_open(&self) -> bool {
         self.country_popup_open
             || self.konabess.target_popup_open
+            || self.reboot_menu_open
             || self.reboot_confirm_target.is_some()
             || self.setup.confirm.is_some()
             || self.apps.confirm.is_some()

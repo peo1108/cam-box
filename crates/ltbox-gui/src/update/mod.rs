@@ -236,6 +236,7 @@ impl App {
     /// Per-device state shared by a target move and a device swap.
     fn forget_previous_device_state(&mut self) {
         // Dialogs that act on "the device" were opened for the previous one.
+        self.reboot_menu_open = false;
         self.reboot_confirm_target = None;
         self.setup.forget_device();
         self.apps.forget_device();
@@ -370,6 +371,8 @@ impl App {
             self.last_identified_serial = Some(poll.serial.clone());
         }
         let change = self.device.apply(poll);
+        let model = self.device.model.clone();
+        self.note_device_model(&model);
         if swapped {
             self.forget_swapped_device();
         }
@@ -462,6 +465,9 @@ impl App {
         };
         let previous = self.operation.id();
         let task = self.dispatch_message(msg);
+        if self.quick.is_some() && self.quick_blocked() {
+            self.quick = None;
+        }
         if self.operation.id() != previous
             && let Some(id) = self.operation.bind_completion()
         {
@@ -539,22 +545,6 @@ impl App {
             }
             Message::DeviceLookupEvent(..) => unreachable!("lookup envelopes are handled at entry"),
             Message::OperationEvent(..) => unreachable!("operation envelopes are handled at entry"),
-            Message::StartupDisclaimerToggled(checked) => {
-                self.startup_disclaimer_checked = checked;
-            }
-            Message::StartupDisclaimerConfirm => {
-                if self.startup_disclaimer_checked {
-                    self.startup_disclaimer_open = false;
-                    if let Some(model) = self.dual_usb_advisory_model().map(str::to_owned) {
-                        self.dual_usb_help_name = self.device.market_name.trim().to_owned();
-                        self.dual_usb_help_model = model;
-                        self.dual_usb_help_open = true;
-                    }
-                }
-            }
-            Message::StartupDisclaimerExit => {
-                return self.update_window(WindowMsg::WindowClose);
-            }
             Message::HelpShow(title, body) => {
                 self.help_dialog = Some((title, body));
             }
@@ -584,6 +574,20 @@ impl App {
             }
             Message::PersistWindowSize => return self.update_persist_window_size(),
             Message::Noop => {}
+            Message::ToggleRebootSlots => {
+                if self.reboot_menu_open {
+                    self.reboot_slot_page_open = !self.reboot_slot_page_open;
+                }
+            }
+            Message::RebootMenu(open) => {
+                if open {
+                    self.popup_reveal.start();
+                }
+                self.reboot_slot_page_open = false;
+                self.reboot_menu_open = open
+                    && self.is_nav_enabled(View::Reboot)
+                    && self.reboot_confirm_target.is_none();
+            }
             Message::RebootWaitDismiss => {
                 self.reboot_wait_dialog_open = false;
             }
@@ -812,8 +816,39 @@ impl App {
                 // with, so the next run on that model can skip its loader step.
                 self.drain_uploaded_loader();
                 // Batched rebuild — at most one cosmic-text reshape per tick.
-                if self.log_dirty {
+                self.refresh_terminal();
+                let step = (self.operation.is_running()
+                    && self.operation.view() == Some(self.current_view)
+                    && !self.operation.steps.is_empty())
+                .then(|| self.operation.current_step());
+                if self.checklist_step != step {
+                    self.checklist_step = step;
+                    if let Some(index) = step {
+                        return iced::widget::operation::snap_to(
+                            "operation-checklist",
+                            iced::widget::operation::RelativeOffset {
+                                x: None,
+                                y: Some(
+                                    index as f32
+                                        / self.operation.steps.len().saturating_sub(1).max(1)
+                                            as f32,
+                                ),
+                            },
+                        );
+                    }
+                }
+            }
+            Message::ToggleTerminal => {
+                self.log_collapsed = !self.log_collapsed;
+                if self.log_collapsed && self.log_selected() {
                     self.rebuild_log_editor();
+                }
+            }
+            Message::FollowLog => self.rebuild_log_editor(),
+            Message::CopyLog => {
+                let payload = self.log_copy_text();
+                if !payload.is_empty() {
+                    return self.update(Message::CopyToClipboard(payload));
                 }
             }
             Message::LogEditorAction(action) => {
@@ -924,11 +959,11 @@ impl App {
             Message::DevicePolled(r) => {
                 let previous_dual_usb_advisory_model =
                     self.dual_usb_advisory_model().map(str::to_owned);
+                self.first_poll_done = true;
                 self.apply_device_snapshot(r);
 
                 let dual_usb_advisory_model = self.dual_usb_advisory_model().map(str::to_owned);
-                if !self.startup_disclaimer_open
-                    && dual_usb_advisory_model != previous_dual_usb_advisory_model
+                if dual_usb_advisory_model != previous_dual_usb_advisory_model
                     && let Some(model) = dual_usb_advisory_model
                 {
                     self.dual_usb_help_name = self.device.market_name.trim().to_owned();
@@ -1000,8 +1035,26 @@ impl App {
                     self.toast_msg = None;
                 }
             }
-            Message::SidebarHoverEnter => {
-                if self.window_size_class() == WindowSizeClass::Compact {
+            Message::Quick(action) => return self.update_quick(action),
+            Message::ToggleSidebarPin => {
+                let pin = self.sidebar_layout() == WindowSizeClass::Compact;
+                self.sidebar_pinned = Some(pin);
+                // Unpin from the tools row without moving the pin away mid-click.
+                self.sidebar_y = NAV_LIST_PADDING + POWER_BUTTON_SIZE / 2.0;
+                self.sidebar_target_y = self.sidebar_y;
+                self.sidebar_expanded = !pin;
+                self.sidebar_anim = f32::from(!pin);
+                self.sidebar_label_alpha = self.sidebar_anim;
+                self.sidebar_velocity = 0.0;
+                self.sidebar_label_velocity = 0.0;
+                self.persist_settings();
+            }
+            Message::SidebarHover(y) => {
+                if self.sidebar_layout() == WindowSizeClass::Compact {
+                    self.sidebar_target_y = y;
+                    if !self.sidebar_expanded || theme_detect::reduced_motion() {
+                        self.sidebar_y = y;
+                    }
                     self.sidebar_expanded = true;
                 }
             }

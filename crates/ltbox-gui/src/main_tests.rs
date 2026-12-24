@@ -419,6 +419,141 @@ fn the_remember_switch_keeps_what_was_already_learned() {
     assert!(app.remembered_loader_for_model().is_some());
 }
 
+/// App with `model` connected, nothing remembered, and a loader library at `root`.
+fn app_with_library(model: &str, root: &std::path::Path) -> App {
+    App {
+        device: DeviceSnapshot {
+            model: model.to_string(),
+            ..Default::default()
+        },
+        loader_library: Some(root.to_path_buf()),
+        ..App::default()
+    }
+}
+
+#[test]
+fn library_loader_fills_the_step_on_first_use_for_its_own_model_only() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("TB322FC");
+    std::fs::create_dir(&dir).unwrap();
+    let melf = write_melf(&dir);
+    let want = melf.to_string_lossy().into_owned();
+
+    let mut app = app_with_library("tb322fc", root.path());
+    app.remember_edl_loader = false;
+    assert_eq!(app.auto_loader_for_model().as_deref(), Some(want.as_str()));
+    app.unroot.unroot_type = Some(UnrootType::MagiskLkm);
+    let _ = app.update(Message::Unroot(UnrootMsg::UnrootNext));
+    assert_eq!(app.unroot.step, UnrootStep::Folder);
+    assert_eq!(app.unroot.loader_path.as_deref(), Some(want.as_str()));
+
+    app.device.model = "TB320FC".to_string();
+    assert!(app.auto_loader_for_model().is_none());
+    app.device.model.clear();
+    assert!(app.auto_loader_for_model().is_none());
+    // With no model, the library still offers its loaders by model name.
+    assert_eq!(app.library_loaders(), [("TB322FC", melf)]);
+}
+
+#[test]
+fn edl_without_a_model_uses_the_last_identified_one() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("TB322FC");
+    std::fs::create_dir(&dir).unwrap();
+    let want = write_melf(&dir).to_string_lossy().into_owned();
+    let mut app = app_with_library("", root.path());
+    let poll = |status, model: &str| DevicePollResult {
+        status,
+        model: model.to_string(),
+        ..DevicePollResult::default()
+    };
+
+    app.apply_observed_connection(poll(ConnectionStatus::Adb, "TB322FC"));
+    // The disconnect on the way into EDL wipes the snapshot's model.
+    app.apply_observed_connection(poll(ConnectionStatus::None, ""));
+    assert!(app.auto_loader_for_model().is_none());
+    app.apply_observed_connection(poll(ConnectionStatus::Edl, ""));
+    assert!(app.device.model.is_empty());
+    assert_eq!(app.auto_loader_for_model().as_deref(), Some(want.as_str()));
+
+    // The reboot starts at once, with no file dialog in between.
+    let _ = app.update(Message::Reboot(RebootMsg::RebootTo(RebootTarget::System)));
+    assert!(app.operation.is_running());
+    // Until the device accepts the loader, the guess is spent.
+    assert!(app.auto_loader_for_model().is_none());
+    app.note_device_model("TB322FC");
+    assert!(app.auto_loader_for_model().is_some());
+
+    // A connected device that names itself is never overridden.
+    app.apply_observed_connection(poll(ConnectionStatus::Adb, "TB320FC"));
+    assert!(app.auto_loader_for_model().is_none());
+}
+
+#[test]
+fn a_remembered_loader_wins_over_the_library() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("TB322FC");
+    std::fs::create_dir(&dir).unwrap();
+    let library = write_melf(&dir);
+    let own = tempfile::tempdir().unwrap();
+    let melf = write_melf(own.path());
+    let mut app = app_remembering("TB322FC", &melf);
+    app.loader_library = Some(root.path().to_path_buf());
+    assert_eq!(
+        app.auto_loader_for_model().as_deref(),
+        Some(melf.to_string_lossy().as_ref())
+    );
+    // A library upload must not replace the user's own remembered pick.
+    app.arm_loader_memory();
+    app.remember_uploaded_loader(&library);
+    assert_eq!(
+        app.remembered_edl_loaders
+            .get("TB322FC")
+            .map(String::as_str),
+        Some(melf.to_string_lossy().as_ref())
+    );
+}
+
+#[test]
+fn a_damaged_library_loader_is_refused() {
+    use sha2::Digest;
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("TB322FC");
+    std::fs::create_dir(&dir).unwrap();
+    let melf = write_melf(&dir);
+    let digest: String = sha2::Sha256::digest(b"loader")
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    std::fs::write(
+        dir.join(LOADER_CHECKSUMS),
+        format!("{digest}  xbl_s_devprg_ns.melf\n"),
+    )
+    .unwrap();
+    let mut app = app_with_library("TB322FC", root.path());
+    assert!(app.auto_loader_for_model().is_some());
+
+    std::fs::write(&melf, b"damaged").unwrap();
+    assert!(app.auto_loader_for_model().is_none());
+    assert!(app.resolve_loader_input(&melf.to_string_lossy()).is_err());
+}
+
+#[test]
+fn boot_recovery_with_a_library_loader_goes_straight_to_the_region() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("TB322FC");
+    std::fs::create_dir(&dir).unwrap();
+    let melf = write_melf(&dir);
+    let mut app = app_with_library("TB322FC", root.path());
+    app.sysupdate.action = Some(SysUpdateAction::Rescue);
+    let _ = app.update(Message::Sys(SysMsg::SysNext));
+    assert_eq!(
+        app.sysupdate.rescue_folder.as_deref(),
+        Some(melf.to_string_lossy().as_ref())
+    );
+    assert!(app.sysupdate.rescue_region_popup_open);
+}
+
 /// Manifest + the subset of its payloads that should exist on disk.
 fn manifest_pack(dir: &std::path::Path, present: &[&str]) -> String {
     std::fs::write(
@@ -595,7 +730,7 @@ fn fastbootd_is_reachable_from_every_transport_that_can_ask_for_it() {
 
 #[test]
 fn reboot_targets_recognize_the_current_transport_state() {
-    assert!(RebootTarget::System.is_current_from(ConnectionStatus::Adb, false));
+    assert!(!RebootTarget::System.is_current_from(ConnectionStatus::Adb, false));
     assert!(RebootTarget::Recovery.is_current_from(ConnectionStatus::AdbRecovery, false));
     assert!(RebootTarget::Edl.is_current_from(ConnectionStatus::Edl, false));
     assert!(RebootTarget::Bootloader.is_current_from(ConnectionStatus::Fastboot, false));
@@ -645,7 +780,6 @@ fn edl_wait_state_clears_when_the_reboot_operation_completes() {
 #[test]
 fn dual_usb_guide_auto_opens_on_first_eligible_poll() {
     let mut app = App {
-        startup_disclaimer_open: false,
         dual_usb_advisory_dismissed: Vec::new(),
         dual_usb_advisory_closed: Vec::new(),
         ..App::default()
@@ -660,30 +794,8 @@ fn dual_usb_guide_auto_opens_on_first_eligible_poll() {
 }
 
 #[test]
-fn dual_usb_guide_waits_for_startup_disclaimer_to_close() {
-    let mut app = App {
-        startup_disclaimer_open: true,
-        startup_disclaimer_checked: false,
-        dual_usb_advisory_dismissed: Vec::new(),
-        dual_usb_advisory_closed: Vec::new(),
-        ..App::default()
-    };
-
-    let _ = app.update(Message::DevicePolled(device_poll("TB323FU")));
-    assert!(!app.dual_usb_help_open);
-    assert!(app.dual_usb_help_model.is_empty());
-
-    let _ = app.update(Message::StartupDisclaimerToggled(true));
-    let _ = app.update(Message::StartupDisclaimerConfirm);
-    assert!(!app.startup_disclaimer_open);
-    assert!(app.dual_usb_help_open);
-    assert_eq!(app.dual_usb_help_model, "TB323FU");
-}
-
-#[test]
 fn dual_usb_guide_stays_open_across_unplug_and_same_model_replug() {
     let mut app = App {
-        startup_disclaimer_open: false,
         dual_usb_advisory_dismissed: Vec::new(),
         dual_usb_advisory_closed: Vec::new(),
         ..App::default()
@@ -706,7 +818,6 @@ fn dual_usb_guide_stays_open_across_unplug_and_same_model_replug() {
 #[test]
 fn dual_usb_guide_does_not_reopen_after_session_close_and_replug() {
     let mut app = App {
-        startup_disclaimer_open: false,
         dual_usb_advisory_dismissed: Vec::new(),
         dual_usb_advisory_closed: Vec::new(),
         ..App::default()
@@ -728,7 +839,6 @@ fn dual_usb_guide_does_not_reopen_after_session_close_and_replug() {
 #[test]
 fn dual_usb_dont_show_again_roundtrips_and_suppresses_a_fresh_app() {
     let mut app = App {
-        startup_disclaimer_open: false,
         dual_usb_advisory_dismissed: Vec::new(),
         dual_usb_advisory_closed: Vec::new(),
         ..App::default()
@@ -745,7 +855,6 @@ fn dual_usb_dont_show_again_roundtrips_and_suppresses_a_fresh_app() {
     let json = serde_json::to_string(&saved).unwrap();
     let restored: settings_store::PersistedSettings = serde_json::from_str(&json).unwrap();
     let mut fresh_app = App {
-        startup_disclaimer_open: false,
         dual_usb_advisory_dismissed: restored.dual_usb_advisory_dismissed_models,
         dual_usb_advisory_closed: Vec::new(),
         ..App::default()
@@ -760,7 +869,6 @@ fn dual_usb_dont_show_again_roundtrips_and_suppresses_a_fresh_app() {
 #[test]
 fn second_dual_usb_model_still_auto_opens_after_first_model_is_closed() {
     let mut app = App {
-        startup_disclaimer_open: false,
         dual_usb_advisory_dismissed: Vec::new(),
         dual_usb_advisory_closed: Vec::new(),
         ..App::default()
@@ -788,6 +896,60 @@ fn driver_restart_recommendation_tracks_success_and_close() {
 }
 
 #[test]
+fn adb_system_restart_and_both_slots_reach_confirmation_without_starting_a_worker() {
+    use ltbox_device::fastboot::BootSlot;
+    for target in [
+        RebootTarget::System,
+        RebootTarget::Slot(BootSlot::A),
+        RebootTarget::Slot(BootSlot::B),
+    ] {
+        let mut app = App::default();
+        app.device.connection = ConnectionStatus::Adb;
+        assert!(target.available_from(app.device.connection));
+        assert!(!target.is_current_from(app.device.connection, false));
+        drop(app.update(Message::Reboot(RebootMsg::RebootRequest(target))));
+        assert_eq!(app.reboot_confirm_target, Some(target));
+        assert!(!app.operation.is_running());
+    }
+}
+
+#[test]
+fn slot_reboot_rechecks_transport_after_selection() {
+    use ltbox_device::fastboot::BootSlot;
+    for slot in [BootSlot::A, BootSlot::B] {
+        let target = RebootTarget::Slot(slot);
+        assert!(!RebootTarget::direct_targets().contains(&target));
+        assert!(target.available_from(ConnectionStatus::Fastboot));
+        for conn in [
+            ConnectionStatus::None,
+            ConnectionStatus::AdbUnauthorized,
+            ConnectionStatus::AdbRecovery,
+            ConnectionStatus::AdbSideload,
+            ConnectionStatus::Edl,
+        ] {
+            assert!(!target.available_from(conn));
+        }
+        let mut app = App::default();
+        drop(app.update(Message::RebootMenu(true)));
+        assert!(!app.reboot_slot_page_open);
+        drop(app.update(Message::ToggleRebootSlots));
+        assert!(app.reboot_slot_page_open);
+        assert!(app.reboot_confirm_target.is_none() && !app.operation.is_running());
+        drop(app.update(Message::RebootMenu(false)));
+        drop(app.update(Message::RebootMenu(true)));
+        assert!(!app.reboot_slot_page_open);
+        app.device.connection = ConnectionStatus::Fastboot;
+        drop(app.update(Message::ToggleRebootSlots));
+        drop(app.update(Message::Reboot(RebootMsg::RebootRequest(target))));
+        assert_eq!(app.reboot_confirm_target, Some(target));
+        app.device.connection = ConnectionStatus::None;
+        drop(app.update(Message::Reboot(RebootMsg::RebootConfirm)));
+        assert!(!app.operation.is_running());
+        assert!(app.error_msg.is_some());
+    }
+}
+
+#[test]
 fn sidebar_specific_label_keys_use_trimmed_variants() {
     assert_eq!(View::Flash.sidebar_label_key(), "nav_flash_sidebar");
     assert_eq!(View::Flash.label_key(), "nav_flash");
@@ -800,23 +962,34 @@ fn sidebar_specific_label_keys_use_trimmed_variants() {
 }
 
 #[test]
-fn sidebar_animation_is_hover_driven_only_in_compact_layout() {
+fn sidebar_uses_the_wave_until_pinned() {
     let mut app = App::default();
     app.window_size.0 = MIN_WINDOW_WIDTH;
     assert_eq!(app.window_size_class(), WindowSizeClass::Compact);
     assert_eq!(app.sidebar_anim_target(), 0.0);
 
-    let _ = app.update(Message::SidebarHoverEnter);
+    let _ = app.update(Message::SidebarHover(90.0));
     assert!(app.sidebar_expanded);
     assert_eq!(app.sidebar_anim_target(), 1.0);
 
     app.window_size.0 = 1320.0;
-    app.sidebar_expanded = false;
-    let _ = app.update(Message::SidebarHoverEnter);
     assert_eq!(app.window_size_class(), WindowSizeClass::Expanded);
+    assert_eq!(app.sidebar_layout(), WindowSizeClass::Compact);
+    drop(app.update(Message::ToggleSidebarPin));
+    let _ = app.update(Message::SidebarHover(90.0));
     assert!(!app.sidebar_expanded);
     assert_eq!(app.sidebar_anim_target(), 0.0);
     assert_eq!(app.sidebar_visual_progress(), 1.0);
+    drop(app.update(Message::ToggleSidebarPin));
+    assert_eq!(app.sidebar_layout(), WindowSizeClass::Compact);
+    drop(app.update(Message::SidebarHoverExit));
+    assert_eq!(app.sidebar_anim_target(), 0.0);
+    drop(app.update(Message::SidebarHover(90.0)));
+    assert_eq!(app.sidebar_anim_target(), 1.0);
+    drop(app.update(Message::ToggleSidebarPin));
+    app.window_size.0 = MIN_WINDOW_WIDTH;
+    assert_eq!(app.sidebar_layout(), WindowSizeClass::Expanded);
+    assert_eq!(app.window_size_class(), WindowSizeClass::Compact);
 }
 
 #[test]
@@ -845,7 +1018,7 @@ fn sidebar_sections_follow_the_workflow() {
         ),
         (
             Some("nav_section_tools"),
-            &[View::Reboot, View::Advanced, View::Settings, View::About],
+            &[View::Advanced, View::Settings, View::About],
         ),
     ];
     assert_eq!(sections, expected);
@@ -886,7 +1059,7 @@ fn sidebar_sections_follow_the_workflow() {
             .flat_map(|section| section.items)
             .filter(|item| **item == view)
             .count();
-        let listed = view != View::Mirror || cfg!(windows);
+        let listed = view != View::Reboot && (view != View::Mirror || cfg!(windows));
         assert_eq!(count, usize::from(listed), "{view:?}");
     }
 }
@@ -903,7 +1076,7 @@ fn the_whole_sidebar_fits_the_smallest_window() {
 fn sidebar_motion_settles_after_reversing_direction() {
     let mut app = App::default();
     app.window_size.0 = 900.0;
-    let _ = app.update(Message::SidebarHoverEnter);
+    let _ = app.update(Message::SidebarHover(90.0));
     for _ in 0..4 {
         let _ = app.update(Message::SidebarAnimTick);
     }

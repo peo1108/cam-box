@@ -154,12 +154,18 @@ const WINDOW_SIZE_SAVE_INTERVAL: std::time::Duration = std::time::Duration::from
 /// Upstream repo for the status-bar update affordance.
 const UPDATE_REPO: &str = "miner7222/LTBox";
 
+/// Off in this build: an upstream release would replace it and drop Cam Kernel SU.
+const UPSTREAM_SELF_UPDATE: bool = false;
+
 /// Background probe for the status-bar update affordance: the latest
 /// non-draft, non-prerelease release (via `/releases?per_page=100`) whose
 /// semver beats `CARGO_PKG_VERSION`. `None` on network/parse failure or when
-/// already current. Blocking; runs on a `spawn_blocking` worker and lands as
-/// `Message::UpdateCheckDone`.
+/// already current, and always while [`UPSTREAM_SELF_UPDATE`] is off. Blocking;
+/// runs on a `spawn_blocking` worker and lands as `Message::UpdateCheckDone`.
 fn check_for_update() -> Option<ltbox_core::github::StableRelease> {
+    if !UPSTREAM_SELF_UPDATE {
+        return None;
+    }
     let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).ok()?;
     let client = ltbox_core::github::GitHubClient::new(UPDATE_REPO).ok()?;
     let stable = client.latest_stable_release().ok().flatten()?;

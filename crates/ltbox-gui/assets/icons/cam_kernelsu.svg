@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- Cam Kernel SU: simplified outline of the Cam triangle emblem. -->
+  <rect rx="22" width="108" height="108" fill="#000000"/>
+  <path d="M54 18L94 86H14Z" fill="none" stroke="#9AA3A6" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M54 34L80.500 79H27.500Z" fill="none" stroke="#1FD6C1" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="54" cy="64" r="6" fill="none" stroke="#1FD6C1" stroke-width="2.500"/>
+  <circle cx="54" cy="64" r="1.800" fill="#1FD6C1"/>
+</svg>

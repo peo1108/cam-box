@@ -1105,6 +1105,8 @@
   "provider_apatch_desc": "Giải pháp root bằng vá kernel cho Android, của bmax121",
   "provider_bakasu": "BakaSU",
   "provider_bakasu_desc": "Bản fork KernelSU trước đây tên là ReSukiSU, của Baka-SU",
+  "provider_cam_ksu": "Cam Kernel SU",
+  "provider_cam_ksu_desc": "Bản fork KernelSU độc lập, dùng trình quản lý Cam, của peo1108",
   "provider_ksu": "KernelSU",
   "provider_ksu_desc": "Giải pháp root dựa trên kernel cho Android, của tiann",
   "provider_ksu_local_desc": "Chọn trực tiếp các file APK, ksuinit và kernelsu.ko",

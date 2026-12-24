@@ -156,6 +156,7 @@ impl Provider {
             Self::KernelSU => include_bytes!("../../../assets/icons/kernelsu.svg"),
             Self::KernelSUNext => include_bytes!("../../../assets/icons/kernelsu_next.svg"),
             Self::BakaSU => include_bytes!("../../../assets/icons/bakasu.svg"),
+            Self::CamKernelSU => include_bytes!("../../../assets/icons/cam_kernelsu.svg"),
             Self::APatch => include_bytes!("../../../assets/icons/apatch.svg"),
         };
         svg_icon(bytes, size)

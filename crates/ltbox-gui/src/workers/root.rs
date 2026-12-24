@@ -304,6 +304,7 @@ pub(crate) fn root_worker(
             Provider::KernelSU => RootProvider::KernelSU,
             Provider::KernelSUNext => RootProvider::KernelSUNext,
             Provider::BakaSU => RootProvider::BakaSU,
+            Provider::CamKernelSU => RootProvider::CamKernelSU,
             Provider::APatch => RootProvider::APatch,
         }
     };

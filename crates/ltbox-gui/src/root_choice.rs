@@ -36,6 +36,7 @@ impl Family {
                 Provider::KernelSU,
                 Provider::KernelSUNext,
                 Provider::BakaSU,
+                Provider::CamKernelSU,
                 Provider::KernelSULocal,
             ],
             Self::APatch => &[Provider::APatch],
@@ -51,6 +52,7 @@ pub(crate) enum Provider {
     KernelSU,
     KernelSUNext,
     BakaSU,
+    CamKernelSU,
     APatch,
 }
 impl Provider {
@@ -61,6 +63,7 @@ impl Provider {
             Self::KernelSU => "provider_ksu",
             Self::KernelSUNext => "provider_ksu_next",
             Self::BakaSU => "provider_bakasu",
+            Self::CamKernelSU => "provider_cam_ksu",
             Self::APatch => "provider_apatch",
         }
     }
@@ -72,6 +75,7 @@ impl Provider {
             Self::KernelSU => Some("provider_ksu_desc"),
             Self::KernelSUNext => Some("provider_ksu_next_desc"),
             Self::BakaSU => Some("provider_bakasu_desc"),
+            Self::CamKernelSU => Some("provider_cam_ksu_desc"),
             Self::APatch => Some("provider_apatch_desc"),
         }
     }

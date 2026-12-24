@@ -1105,6 +1105,8 @@
   "provider_apatch_desc": "bmax121 による Android 向けのカーネルパッチ型 root ソリューション",
   "provider_bakasu": "BakaSU",
   "provider_bakasu_desc": "Baka-SU による KernelSU フォーク（旧称 ReSukiSU）",
+  "provider_cam_ksu": "Cam Kernel SU",
+  "provider_cam_ksu_desc": "Cam マネージャーを使う独立した KernelSU フォーク、peo1108 作",
   "provider_ksu": "KernelSU",
   "provider_ksu_desc": "tiann による Android 向けのカーネルベース root ソリューション",
   "provider_ksu_local_desc": "APK、ksuinit、kernelsu.ko ファイルを直接選択",

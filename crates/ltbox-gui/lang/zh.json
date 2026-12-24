@@ -1105,6 +1105,8 @@
   "provider_apatch_desc": "基于内核补丁的 Android root 方案，bmax121 开发",
   "provider_bakasu": "BakaSU",
   "provider_bakasu_desc": "KernelSU 分支（原名 ReSukiSU），Baka-SU 开发",
+  "provider_cam_ksu": "Cam Kernel SU",
+  "provider_cam_ksu_desc": "独立的 KernelSU 分支，使用 Cam 管理器，peo1108 开发",
   "provider_ksu": "KernelSU",
   "provider_ksu_desc": "基于内核的 Android root 方案，tiann 开发",
   "provider_ksu_local_desc": "直接选择 APK、ksuinit 和 kernelsu.ko 文件",

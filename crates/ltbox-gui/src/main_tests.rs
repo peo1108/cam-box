@@ -3074,3 +3074,8 @@ fn partition_direct_start_refuses_an_unticked_complete_erase_plan() {
     );
     assert!(!app.operation.is_running());
 }
+
+#[test]
+fn upstream_releases_are_not_offered_as_updates() {
+    assert!(check_for_update().is_none());
+}

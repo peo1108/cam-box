@@ -1105,6 +1105,8 @@
   "provider_apatch_desc": "Android 커널 패치 기반 루팅 솔루션, bmax121 제작",
   "provider_bakasu": "BakaSU",
   "provider_bakasu_desc": "ReSukiSU에서 이름을 바꾼 KernelSU 포크, Baka-SU 제작",
+  "provider_cam_ksu": "Cam Kernel SU",
+  "provider_cam_ksu_desc": "Cam 매니저를 사용하는 KernelSU 포크, peo1108 제작",
   "provider_ksu": "KernelSU",
   "provider_ksu_desc": "Android 커널 기반 루팅 솔루션, tiann 제작",
   "provider_ksu_local_desc": "APK, ksuinit, kernelsu.ko 파일 직접 선택",

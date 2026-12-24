@@ -302,6 +302,7 @@ impl App {
                         Provider::KernelSU => RootProvider::KernelSU,
                         Provider::KernelSUNext => RootProvider::KernelSUNext,
                         Provider::BakaSU => RootProvider::BakaSU,
+                        Provider::CamKernelSU => RootProvider::CamKernelSU,
                         Provider::APatch => RootProvider::APatch,
                     };
                     let nightly = self.root.step == RootStep::NightlySource;
@@ -334,6 +335,9 @@ impl App {
                                                 ltbox_patch::root_pipeline::provider_has_nightly_manager(provider, artifacts)
                                             },
                                         )
+                                    } else if provider == RootProvider::CamKernelSU {
+                                        // Its betas outnumber the five listed releases.
+                                        client.recent_releases_stable_first()
                                     } else {
                                         client.recent_published_releases()
                                     }
@@ -651,6 +655,15 @@ mod tests {
         app.root.manager_flash_warning = true;
         drop(app.begin_phased_op(View::Flash, OperationPhaseKind::Flash));
         assert!(!app.root.manager_flash_warning);
+    }
+
+    #[test]
+    fn cam_is_offered_in_the_kernelsu_family() {
+        assert!(
+            Family::KernelSU
+                .providers()
+                .contains(&Provider::CamKernelSU)
+        );
     }
 
     #[test]

@@ -1105,6 +1105,8 @@
   "provider_apatch_desc": "Root par patch du noyau Android, par bmax121",
   "provider_bakasu": "BakaSU",
   "provider_bakasu_desc": "Fork de KernelSU (anciennement ReSukiSU), par Baka-SU",
+  "provider_cam_ksu": "Cam Kernel SU",
+  "provider_cam_ksu_desc": "Fork indépendant de KernelSU avec l’app Cam, par peo1108",
   "provider_ksu": "KernelSU",
   "provider_ksu_desc": "Root basé sur le noyau pour Android, par tiann",
   "provider_ksu_local_desc": "Sélectionner directement l’APK, ksuinit et kernelsu.ko",

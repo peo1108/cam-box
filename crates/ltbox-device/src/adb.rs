@@ -375,6 +375,180 @@ fn find_adb_device(
     }
 }
 
+/// Where a device is plugged in: bus number and hub port chain.
+#[cfg(any(windows, test))]
+pub(crate) type UsbPort = (u8, Vec<u8>);
+
+/// Whether the tablet's ADB interface is still held by a program.
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AdbRelease {
+    Absent,
+    Free,
+    Held,
+}
+
+/// One attached ADB interface. `serial` is `None` when the device cannot be
+/// opened or read, which is how a device held by another program can look.
+#[cfg(any(windows, test))]
+struct AdbSeen {
+    port: UsbPort,
+    serial: Option<String>,
+}
+
+#[cfg(any(windows, test))]
+#[derive(Debug, PartialEq, Eq)]
+enum ReleaseStep {
+    /// This entry is the tablet: claiming it gives the answer.
+    Claim(usize),
+    Held,
+    Absent,
+}
+
+/// Which entry is the tablet with USB serial `serial`. An unreadable entry may
+/// be it, unless `known` says the tablet was on another port.
+#[cfg(any(windows, test))]
+fn release_step(seen: &[AdbSeen], serial: &str, known: Option<&UsbPort>) -> ReleaseStep {
+    if let Some(index) = seen
+        .iter()
+        .position(|d| d.serial.as_deref() == Some(serial))
+    {
+        return ReleaseStep::Claim(index);
+    }
+    let known = known.filter(|(_, ports)| !ports.is_empty());
+    if seen
+        .iter()
+        .any(|d| d.serial.is_none() && known.is_none_or(|port| *port == d.port))
+    {
+        ReleaseStep::Held
+    } else {
+        ReleaseStep::Absent
+    }
+}
+
+#[cfg(any(windows, test))]
+fn claim_state(claim: rusb::Result<()>) -> AdbRelease {
+    match claim {
+        Ok(()) => AdbRelease::Free,
+        Err(rusb::Error::NoDevice | rusb::Error::NotFound) => AdbRelease::Absent,
+        Err(_) => AdbRelease::Held,
+    }
+}
+
+#[cfg(any(windows, test))]
+fn adb_interface_number(
+    device: &rusb::Device<rusb::Context>,
+    descriptor: &rusb::DeviceDescriptor,
+) -> Option<u8> {
+    (0..descriptor.num_configurations()).find_map(|n| {
+        let config = device.config_descriptor(n).ok()?;
+        config.interfaces().find_map(|interface| {
+            interface
+                .descriptors()
+                .find(|alt| {
+                    alt.class_code() == 0xff
+                        && alt.sub_class_code() == 0x42
+                        && alt.protocol_code() == 0x01
+                })
+                .map(|alt| alt.interface_number())
+        })
+    })
+}
+
+/// Every attached ADB interface, reading only USB descriptors.
+#[cfg(any(windows, test))]
+fn scan_adb_interfaces() -> rusb::Result<Vec<(rusb::Device<rusb::Context>, u8, AdbSeen)>> {
+    let mut found = Vec::new();
+    for device in rusb::Context::new()?.devices()?.iter() {
+        let Ok(descriptor) = device.device_descriptor() else {
+            continue;
+        };
+        let Some(interface) = adb_interface_number(&device, &descriptor) else {
+            continue;
+        };
+        // A device without a serial number cannot be the one asked for.
+        if descriptor.serial_number_string_index().is_none() {
+            continue;
+        }
+        let serial = match device.open() {
+            Ok(handle) => handle
+                .read_serial_number_string_ascii(&descriptor)
+                .ok()
+                .map(|s| s.trim().to_string()),
+            Err(rusb::Error::NoDevice | rusb::Error::NotFound) => continue,
+            Err(_) => None,
+        };
+        let port = (
+            device.bus_number(),
+            device.port_numbers().unwrap_or_default(),
+        );
+        found.push((device, interface, AdbSeen { port, serial }));
+    }
+    Ok(found)
+}
+
+/// The port of the ADB device with USB serial `serial`, if it can be read now.
+#[cfg(any(windows, test))]
+pub(crate) fn adb_usb_port(serial: &str) -> Option<UsbPort> {
+    scan_adb_interfaces()
+        .ok()?
+        .into_iter()
+        .find(|(_, _, seen)| seen.serial.as_deref() == Some(serial))
+        .map(|(_, _, seen)| seen.port)
+}
+
+/// Claim and release the interface at once. No ADB handshake, so this cannot
+/// block on the tablet or make it ask for authorization.
+#[cfg(any(windows, test))]
+fn probe_adb_release(serial: &str, known: Option<&UsbPort>) -> AdbRelease {
+    let Ok(found) = scan_adb_interfaces() else {
+        return AdbRelease::Held;
+    };
+    let (devices, seen): (Vec<_>, Vec<_>) = found
+        .into_iter()
+        .map(|(device, interface, seen)| ((device, interface), seen))
+        .unzip();
+    match release_step(&seen, serial, known) {
+        ReleaseStep::Absent => AdbRelease::Absent,
+        ReleaseStep::Held => AdbRelease::Held,
+        ReleaseStep::Claim(index) => {
+            let (device, interface) = &devices[index];
+            claim_state(device.open().and_then(|handle| {
+                handle.claim_interface(*interface)?;
+                handle.release_interface(*interface)
+            }))
+        }
+    }
+}
+
+/// `false` if `probe` still says held after `limit`.
+#[cfg(any(windows, test))]
+fn wait_released(limit: Duration, tick: Duration, mut probe: impl FnMut() -> AdbRelease) -> bool {
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        if probe() != AdbRelease::Held {
+            return true;
+        }
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            return false;
+        }
+        std::thread::sleep(tick.min(left));
+    }
+}
+
+/// Wait until the tablet's ADB interface can be claimed or it is unplugged.
+/// Other devices are ignored.
+#[cfg(any(windows, test))]
+pub(crate) fn wait_for_adb_release(
+    serial: &str,
+    known: Option<&UsbPort>,
+    limit: Duration,
+    tick: Duration,
+) -> bool {
+    wait_released(limit, tick, || probe_adb_release(serial, known))
+}
+
 /// Open the ADB device with USB iSerial `serial`. Identification failures are
 /// `Unidentified` (the caller retries); two matches are `AmbiguousTarget`; only the auth
 /// handshake on the identified device is a plain `Client` error.
@@ -1062,13 +1236,15 @@ impl Default for AdbManager {
 #[cfg(test)]
 mod tests {
     use super::{
-        AdbError, RusbNarrowing, connect_failure_state, ensure_key_at_path,
-        is_adbd_dropped_after_reboot, is_sideload_shell_refusal, map_selection_error,
-        narrow_rusb_devices, pick_adb_device, remove_corrupt_key, unidentified_state,
-        validate_key_file, write_key_atomic,
+        AdbError, AdbRelease, AdbSeen, ReleaseStep, RusbNarrowing, claim_state,
+        connect_failure_state, ensure_key_at_path, is_adbd_dropped_after_reboot,
+        is_sideload_shell_refusal, map_selection_error, narrow_rusb_devices, pick_adb_device,
+        release_step, remove_corrupt_key, unidentified_state, validate_key_file, wait_released,
+        write_key_atomic,
     };
     use rsa::pkcs8::{EncodePrivateKey, LineEnding};
     use std::path::PathBuf;
+    use std::time::Duration;
 
     #[test]
     fn unidentifiable_target_is_an_error_not_an_auth_state() {
@@ -1267,6 +1443,75 @@ mod tests {
             .enumerate()
             .map(|(i, s)| (i, s.map(str::to_string)))
             .collect()
+    }
+
+    fn seen(list: &[(&[u8], Option<&str>)]) -> Vec<AdbSeen> {
+        list.iter()
+            .map(|(ports, serial)| AdbSeen {
+                port: (1, ports.to_vec()),
+                serial: serial.map(str::to_string),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn release_claims_the_tablet_and_ignores_other_serials() {
+        let devices = seen(&[(&[1], Some("OTHER")), (&[2], Some("TAB"))]);
+        assert_eq!(release_step(&devices, "TAB", None), ReleaseStep::Claim(1));
+        let others = seen(&[(&[1], Some("OTHER"))]);
+        assert_eq!(release_step(&others, "TAB", None), ReleaseStep::Absent);
+        assert_eq!(release_step(&[], "TAB", None), ReleaseStep::Absent);
+    }
+
+    #[test]
+    fn release_treats_an_unreadable_device_as_the_tablet_only_where_it_was() {
+        let devices = seen(&[(&[2], None)]);
+        let here = (1, vec![2]);
+        let elsewhere = (1, vec![3]);
+        let unknown = (1, vec![]);
+        for known in [None, Some(&here), Some(&unknown)] {
+            assert_eq!(release_step(&devices, "TAB", known), ReleaseStep::Held);
+        }
+        assert_eq!(
+            release_step(&devices, "TAB", Some(&elsewhere)),
+            ReleaseStep::Absent
+        );
+    }
+
+    #[test]
+    fn only_a_successful_claim_is_free() {
+        assert_eq!(claim_state(Ok(())), AdbRelease::Free);
+        assert_eq!(claim_state(Err(rusb::Error::NoDevice)), AdbRelease::Absent);
+        for error in [rusb::Error::Busy, rusb::Error::Access, rusb::Error::Io] {
+            assert_eq!(claim_state(Err(error)), AdbRelease::Held);
+        }
+    }
+
+    #[test]
+    fn release_wait_ends_when_free_or_absent() {
+        for done in [AdbRelease::Free, AdbRelease::Absent] {
+            let mut probes = [AdbRelease::Held, done].into_iter();
+            assert!(wait_released(
+                Duration::from_secs(5),
+                Duration::from_millis(1),
+                || probes.next().unwrap()
+            ));
+        }
+    }
+
+    #[test]
+    fn release_wait_always_ends_by_the_deadline() {
+        let started = std::time::Instant::now();
+        let mut probes = 0;
+        // A tick longer than the limit must not stretch the wait.
+        for tick in [Duration::from_millis(10), Duration::from_secs(60)] {
+            assert!(!wait_released(Duration::from_millis(100), tick, || {
+                probes += 1;
+                AdbRelease::Held
+            }));
+        }
+        assert!(probes >= 4);
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

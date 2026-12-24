@@ -11,7 +11,7 @@ use ltbox_core::live_tr;
 use crate::adb::AdbError;
 use crate::tools::install::{ApkSet, InstallError, InstallFlags, install};
 use crate::tools::packages::{
-    PackageAction, PackageEntry, PackageOutcome, PackageState, apply, scan,
+    PackageAction, PackageEntry, PackageOutcome, PackageState, apply_checked, scan,
 };
 pub use crate::tools::play::{ApkFetcher, HttpApkFetcher};
 use crate::tools::play::{has_package, has_real_play, play};
@@ -138,7 +138,7 @@ pub fn run(
 }
 
 fn run_step(
-    sh: &mut dyn DeviceShell,
+    sh: &mut SameTablet<'_>,
     step: SetupStep,
     plan: &SetupPlan,
     fetch: &dyn ApkFetcher,
@@ -160,7 +160,7 @@ pub fn is_junk(package: &PackageEntry) -> bool {
 }
 
 fn debloat(
-    sh: &mut dyn DeviceShell,
+    sh: &mut SameTablet<'_>,
     on_package: &mut dyn FnMut(&str, &PackageOutcome),
 ) -> StepResult {
     let packages = scan(sh).map_err(|e| Broken(reason("setup_debloat_scan", &e.to_string())))?;
@@ -169,7 +169,7 @@ fn debloat(
         .filter(is_junk)
         .map(|p| p.name)
         .collect();
-    let report = apply(
+    let report = apply_checked(
         sh,
         &targets,
         PackageAction::Remove { keep_data: true },
@@ -186,9 +186,14 @@ fn debloat(
             _ => None,
         })
         .collect();
-    if report.connection_lost {
-        // The package whose command errored is the last failure.
-        return Err(Broken(failures.last().cloned().unwrap_or_default()));
+    let unfinished = report
+        .items
+        .iter()
+        .any(|(_, o)| matches!(o, PackageOutcome::Failed(_) | PackageOutcome::NotRun));
+    if report.connection_lost && unfinished {
+        // The package whose command errored is the last failure, if one did.
+        let why = failures.last().cloned();
+        return Err(Broken(why.unwrap_or_else(|| tr("err_tools_tablet_gone"))));
     }
     Ok(if failures.is_empty() {
         StepOutcome::Done(targets.len().to_string())

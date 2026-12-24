@@ -250,6 +250,41 @@ fn a_connection_lost_while_debloating_stops_the_run() {
 }
 
 #[test]
+fn a_refused_debloat_command_does_not_stop_the_rest() {
+    let mut sh = FakeShell::default();
+    scan_replies(
+        &mut sh,
+        "package:/a=com.zui.game\npackage:/a=com.zui.video",
+        "",
+        "",
+    );
+    sh.fail("pm uninstall -k --user 0 com.zui.game");
+    sh.reply("pm uninstall -k --user 0 com.zui.video", "Success");
+    let got = report(&mut sh, &plan(&[SetupStep::Debloat]));
+    assert_failed_with(&got.steps[0].1, "setup_debloat_failed");
+    assert_failed_with(&got.steps[0].1, "com.zui.game");
+    assert!(!got.connection_lost);
+}
+
+#[test]
+fn a_tablet_swapped_while_debloating_is_sent_nothing_more() {
+    let mut sh = FakeShell::default();
+    scan_replies(
+        &mut sh,
+        "package:/a=com.zui.game\npackage:/a=com.zui.video",
+        "",
+        "",
+    );
+    sh.reply("pm uninstall -k --user 0 com.zui.game", "Success");
+    sh.reply(SERIALNO, "OTHER");
+    let got = report(&mut sh, &plan(&[SetupStep::Debloat, SetupStep::Time]));
+    assert_failed_with(&got.steps[0].1, "setup_connection_lost");
+    assert_eq!(got.steps[1].1, StepOutcome::NotRun);
+    assert!(got.connection_lost);
+    assert_eq!(sh.log.last(), Some(&Event::Shell(SERIALNO.into())));
+}
+
+#[test]
 fn an_empty_package_list_fails_debloat_and_the_run_goes_on() {
     let mut sh = FakeShell::default();
     scan_replies(&mut sh, "", "", "");
@@ -900,6 +935,8 @@ fn each_debloated_package_is_passed_on_as_it_is_decided() {
     let mut sh = FakeShell::default();
     scan_replies(&mut sh, "package:/a=com.zui.game", "", "");
     sh.reply("pm uninstall -k --user 0 com.zui.game", "Success");
+    // After the package, and after the step.
+    sh.reply(SERIALNO, "SER");
     sh.reply(SERIALNO, "SER");
     let mut seen = Vec::new();
     run(

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use ltbox_core::{i18n::tr, tr_args};
 use ltbox_device::adb::{AdbError, AdbManager};
 use ltbox_device::tools::install::install_batch;
-use ltbox_device::tools::packages::{apply, scan};
+use ltbox_device::tools::packages::{apply, rescan, scan};
 
 use crate::{
     AppsApplied, AppsInstalled, InstallFlags, InstallItem, PackageAction, PackageEntry,
@@ -42,8 +42,8 @@ fn check_probe(probe: Result<bool, AdbError>) -> Result<(), String> {
     }
 }
 
-fn scan_packages(adb: &mut AdbManager) -> Result<Vec<PackageEntry>, String> {
-    let entries = scan(adb).map_err(|e| tr_args!("err_apps_scan_failed", error = e))?;
+fn scanned(listed: Result<Vec<PackageEntry>, AdbError>) -> Result<Vec<PackageEntry>, String> {
+    let entries = listed.map_err(|e| tr_args!("err_apps_scan_failed", error = e))?;
     ltbox_core::live!(
         "[Apps] {}",
         tr_args!("log_apps_scanned", count = entries.len())
@@ -52,7 +52,7 @@ fn scan_packages(adb: &mut AdbManager) -> Result<Vec<PackageEntry>, String> {
 }
 
 pub(crate) fn apps_scan_worker(serial: &str) -> Result<Vec<PackageEntry>, String> {
-    scan_packages(&mut connect_expected(serial)?)
+    scanned(scan(&mut connect_expected(serial)?))
 }
 
 pub(crate) fn apps_apply_worker(
@@ -62,26 +62,35 @@ pub(crate) fn apps_apply_worker(
 ) -> Result<AppsApplied, String> {
     let mut adb = connect_expected(&serial)?;
     let mut removed = matches!(action, PackageAction::Remove { .. }).then(RemovedList::new);
-    let report = apply(&mut adb, &packages, action, &mut |package, outcome| {
-        if let Some(list) = &mut removed {
-            list.note(package, outcome);
-        }
-        ltbox_core::live!(
-            "[Apps] {}",
-            tr_args!(
-                "log_apps_item",
-                package = package,
-                result = outcome_text(outcome)
-            )
-        );
-    });
+    let report = apply(
+        &mut adb,
+        &serial,
+        &packages,
+        action,
+        &mut |package, outcome| {
+            if let Some(list) = &mut removed {
+                list.note(package, outcome);
+            }
+            ltbox_core::live!(
+                "[Apps] {}",
+                tr_args!(
+                    "log_apps_item",
+                    package = package,
+                    result = outcome_text(outcome)
+                )
+            );
+        },
+    );
     if let Some(path) = removed.and_then(|list| list.saved) {
         ltbox_core::live!(
             "[Apps] {}",
             tr_args!("log_apps_list_saved", path = path.display())
         );
     }
-    let rescan = (!report.connection_lost).then(|| scan_packages(&mut adb));
+    let rescan = (!report.connection_lost)
+        .then(|| rescan(&mut adb, &serial))
+        .flatten()
+        .map(scanned);
     Ok(AppsApplied {
         serial,
         report,

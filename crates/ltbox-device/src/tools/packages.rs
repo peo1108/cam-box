@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::adb::AdbError;
 use crate::tools::package_rules::{bloat_label, is_protected};
-use crate::tools::{DeviceShell, is_package_name};
+use crate::tools::{DeviceShell, SameTablet, is_package_name};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackageState {
@@ -99,6 +99,20 @@ pub fn scan(sh: &mut dyn DeviceShell) -> Result<Vec<PackageEntry>, AdbError> {
     Ok(entries)
 }
 
+/// [`scan`] again after a run, for the tablet with `serial` only. `None` when
+/// that tablet no longer answers, so another one's list is never shown.
+pub fn rescan(
+    sh: &mut dyn DeviceShell,
+    serial: &str,
+) -> Option<Result<Vec<PackageEntry>, AdbError>> {
+    let mut sh = SameTablet::new(sh, serial);
+    if !sh.answers() {
+        return None;
+    }
+    let listed = scan(&mut sh);
+    sh.answers().then_some(listed)
+}
+
 fn group(entry: &PackageEntry) -> u8 {
     if entry.protected {
         4
@@ -113,10 +127,22 @@ fn group(entry: &PackageEntry) -> u8 {
     }
 }
 
-/// Run `action` on each package in turn. `on_item` sees every outcome as it is
-/// decided, including `NotRun` for the packages after a lost connection.
+/// Run `action` on each package in turn. After each one the tablet with
+/// `serial` must still answer; once it does not, nothing more is sent and the
+/// rest are `NotRun`. `on_item` sees every outcome as it is decided.
 pub fn apply(
     sh: &mut dyn DeviceShell,
+    serial: &str,
+    pkgs: &[String],
+    action: PackageAction,
+    on_item: &mut dyn FnMut(&str, &PackageOutcome),
+) -> ApplyReport {
+    apply_checked(&mut SameTablet::new(sh, serial), pkgs, action, on_item)
+}
+
+/// [`apply`] inside a run that already holds its tablet.
+pub(crate) fn apply_checked(
+    sh: &mut SameTablet<'_>,
     pkgs: &[String],
     action: PackageAction,
     on_item: &mut dyn FnMut(&str, &PackageOutcome),
@@ -126,7 +152,7 @@ pub fn apply(
         connection_lost: false,
     };
     for pkg in pkgs {
-        let outcome = if report.connection_lost {
+        let outcome = if sh.lost() {
             PackageOutcome::NotRun
         } else if !is_package_name(pkg) {
             PackageOutcome::Failed("invalid package name".into())
@@ -138,14 +164,13 @@ pub fn apply(
                 PackageAction::Disable => disable(sh, pkg),
                 PackageAction::Restore => restore(sh, pkg),
             };
-            result.unwrap_or_else(|e| {
-                report.connection_lost = true;
-                PackageOutcome::Failed(e.to_string())
-            })
+            sh.answers();
+            result.unwrap_or_else(|e| PackageOutcome::Failed(e.to_string()))
         };
         on_item(pkg, &outcome);
         report.items.push((pkg.clone(), outcome));
     }
+    report.connection_lost = sh.lost();
     report
 }
 
@@ -223,11 +248,15 @@ mod tests {
         sh
     }
 
+    const SERIALNO: &str = "getprop ro.serialno";
+
+    /// Everything sent but the check after each package, which the tests about
+    /// it assert through `log`.
     fn commands(sh: &FakeShell) -> Vec<&str> {
         sh.log
             .iter()
-            .map(|event| match event {
-                Event::Shell(cmd) => cmd.as_str(),
+            .filter_map(|event| match event {
+                Event::Shell(cmd) => (cmd != SERIALNO).then_some(cmd.as_str()),
                 other => panic!("unexpected event {other:?}"),
             })
             .collect()
@@ -239,8 +268,13 @@ mod tests {
         action: PackageAction,
     ) -> (ApplyReport, Vec<(String, PackageOutcome)>) {
         let pkgs: Vec<String> = pkgs.iter().map(|p| p.to_string()).collect();
+        // The replies a test queued for the serial are used first; after them
+        // the tablet "SER" keeps answering.
+        for _ in &pkgs {
+            sh.reply(SERIALNO, "SER");
+        }
         let mut seen = Vec::new();
-        let report = apply(sh, &pkgs, action, &mut |pkg, outcome| {
+        let report = apply(sh, "SER", &pkgs, action, &mut |pkg, outcome| {
             seen.push((pkg.to_string(), outcome.clone()))
         });
         (report, seen)
@@ -268,6 +302,33 @@ mod tests {
                 bloat: None,
             }]
         );
+    }
+
+    #[test]
+    fn a_rescan_reads_only_the_tablet_of_the_run() {
+        // Already swapped.
+        let mut sh = FakeShell::default();
+        sh.reply(SERIALNO, "OTHER");
+        assert!(rescan(&mut sh, "SER").is_none());
+        assert_eq!(commands(&sh), [""; 0]);
+
+        // Swapped while it was read.
+        let mut sh = scan_shell("package:/a=com.foo", "", "", "");
+        sh.reply(SERIALNO, "SER");
+        sh.reply(SERIALNO, "OTHER");
+        assert!(rescan(&mut sh, "SER").is_none());
+
+        // A failed listing on a tablet that still answers is only that.
+        let mut sh = FakeShell::default();
+        sh.reply(SERIALNO, "SER");
+        sh.fail(LIST_FILES);
+        sh.reply(SERIALNO, "SER");
+        assert!(rescan(&mut sh, "SER").unwrap().is_err());
+
+        let mut sh = scan_shell("package:/a=com.foo", "", "", "");
+        sh.reply(SERIALNO, "SER");
+        sh.reply(SERIALNO, "SER");
+        assert_eq!(rescan(&mut sh, "SER").unwrap().unwrap().len(), 1);
     }
 
     #[test]
@@ -484,26 +545,65 @@ mod tests {
         }
     }
 
+    const REMOVE: PackageAction = PackageAction::Remove { keep_data: false };
+
     #[test]
-    fn a_lost_connection_stops_the_run() {
+    fn a_refused_command_does_not_stop_the_run() {
+        let mut sh = FakeShell::default();
+        sh.fail("pm uninstall --user 0 com.one");
+        sh.reply("pm uninstall --user 0 com.two", "Success");
+        let (report, seen) = run(&mut sh, &["com.one", "com.two"], REMOVE);
+        assert!(
+            matches!(
+                outcomes(&report)[..],
+                [PackageOutcome::Failed(_), PackageOutcome::Removed]
+            ),
+            "{report:?}"
+        );
+        assert!(!report.connection_lost);
+        assert_eq!(seen, report.items);
+    }
+
+    #[test]
+    fn a_drop_in_the_middle_stops_the_run() {
         let mut sh = FakeShell::default();
         sh.reply("pm uninstall --user 0 com.one", "Success");
+        sh.reply(SERIALNO, "SER");
         sh.fail("pm uninstall --user 0 com.two");
-        let (report, seen) = run(
-            &mut sh,
-            &["com.one", "com.two", "com.three"],
-            PackageAction::Remove { keep_data: false },
+        sh.fail(SERIALNO);
+        let (report, seen) = run(&mut sh, &["com.one", "com.two", "com.three"], REMOVE);
+        assert!(
+            matches!(
+                outcomes(&report)[..],
+                [
+                    PackageOutcome::Removed,
+                    PackageOutcome::Failed(_),
+                    PackageOutcome::NotRun
+                ]
+            ),
+            "{report:?}"
         );
-        assert!(matches!(
-            outcomes(&report)[..],
-            [
-                PackageOutcome::Removed,
-                PackageOutcome::Failed(_),
-                PackageOutcome::NotRun
-            ]
-        ));
         assert!(report.connection_lost);
         assert_eq!(seen, report.items);
-        assert_eq!(sh.log.len(), 2);
+        assert_eq!(sh.log.len(), 4);
+    }
+
+    #[test]
+    fn a_replacement_tablet_is_sent_no_command() {
+        // Swapped between two packages, and in the middle of one.
+        for errored in [false, true] {
+            let mut sh = FakeShell::default();
+            if errored {
+                sh.fail("pm uninstall --user 0 com.one");
+            } else {
+                sh.reply("pm uninstall --user 0 com.one", "Success");
+            }
+            sh.reply(SERIALNO, "OTHER");
+            let (report, _) = run(&mut sh, &["com.one", "com.two"], REMOVE);
+            assert_eq!(report.items[1].1, PackageOutcome::NotRun);
+            assert!(report.connection_lost);
+            assert_eq!(sh.log.len(), 2);
+            assert_eq!(sh.log.last(), Some(&Event::Shell(SERIALNO.into())));
+        }
     }
 }

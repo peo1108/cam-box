@@ -3,6 +3,8 @@
 pub mod install;
 pub mod package_rules;
 pub mod packages;
+pub mod play;
+pub mod setup;
 
 use std::path::Path;
 use std::time::Duration;

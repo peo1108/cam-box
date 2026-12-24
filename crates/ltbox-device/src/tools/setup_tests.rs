@@ -1,0 +1,635 @@
+use std::cell::Cell;
+use std::fs;
+use std::path::Path;
+
+use super::*;
+use crate::tools::{Event, FakeShell};
+
+/// Writes a one-byte "APK" and counts the calls.
+#[derive(Default)]
+struct FakeFetcher {
+    calls: Cell<u32>,
+    error: Option<&'static str>,
+}
+
+impl ApkFetcher for FakeFetcher {
+    fn fetch(&self, package: &str, dir: &Path) -> Result<PathBuf, String> {
+        self.calls.set(self.calls.get() + 1);
+        if let Some(error) = self.error {
+            return Err(error.into());
+        }
+        let path = dir.join(format!("{package}.apk"));
+        fs::write(&path, "x").unwrap();
+        Ok(path)
+    }
+}
+
+fn plan(steps: &[SetupStep]) -> SetupPlan {
+    SetupPlan {
+        steps: steps.iter().copied().collect(),
+        refresh_hz: 165,
+        lock_refresh: false,
+        locale: "vi-VN".into(),
+        persist_locale: false,
+        laban_kit: None,
+        downloads: PathBuf::new(),
+    }
+}
+
+fn run_plan(sh: &mut FakeShell, plan: &SetupPlan) -> Vec<(SetupStep, StepOutcome)> {
+    run(sh, plan, &FakeFetcher::default(), &mut |_, _| {})
+}
+
+fn one(sh: &mut FakeShell, plan: &SetupPlan) -> StepOutcome {
+    let mut results = run_plan(sh, plan);
+    assert_eq!(results.len(), 1);
+    results.remove(0).1
+}
+
+fn commands(sh: &FakeShell) -> Vec<&str> {
+    sh.log
+        .iter()
+        .filter_map(|event| match event {
+            Event::Shell(cmd) => Some(cmd.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[track_caller]
+fn assert_failed_with(outcome: &StepOutcome, text: &str) {
+    let StepOutcome::Failed(why) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert!(why.contains(text), "{why}");
+}
+
+fn done(detail: &str) -> StepOutcome {
+    StepOutcome::Done(detail.into())
+}
+
+// ----- runner -----
+
+const AUTO_OFF: &str = "cmd time_zone_detector set_auto_detection_enabled false";
+const AUTO_ZONE_OFF: &str = "settings put global auto_time_zone 0";
+const SET_ZONE: &str = "cmd alarm set-timezone Asia/Ho_Chi_Minh";
+const SUGGEST_ZONE: &str =
+    "cmd time_zone_detector suggest_manual_time_zone --zone_id Asia/Ho_Chi_Minh";
+const SU_ZONE: &str = "su -c 'setprop persist.sys.timezone Asia/Ho_Chi_Minh'";
+const GET_ZONE: &str = "getprop persist.sys.timezone";
+const CLOCK_24: &str = "settings put system time_12_24 24";
+
+fn time_replies(sh: &mut FakeShell, zone: &str) {
+    sh.reply(AUTO_OFF, "");
+    sh.reply(AUTO_ZONE_OFF, "");
+    sh.reply(SET_ZONE, "");
+    sh.reply(GET_ZONE, zone);
+    sh.reply(CLOCK_24, "");
+}
+
+const PUT_LOCALE: &str = "settings put system system_locales vi-VN";
+const GET_LOCALE: &str = "settings get system system_locales";
+const REBOOT: &str = "svc power reboot";
+
+fn language_replies(sh: &mut FakeShell) {
+    sh.reply(PUT_LOCALE, "");
+    sh.reply(GET_LOCALE, "vi-VN");
+    sh.reply(REBOOT, "");
+}
+
+#[test]
+fn steps_run_in_declaration_order_and_language_reboots_last() {
+    let mut sh = FakeShell::default();
+    time_replies(&mut sh, "Asia/Ho_Chi_Minh");
+    language_replies(&mut sh);
+    let mut seen = Vec::new();
+    let results = run(
+        &mut sh,
+        &plan(&[SetupStep::Language, SetupStep::Time]),
+        &FakeFetcher::default(),
+        &mut |step, outcome| seen.push((step, outcome.clone())),
+    );
+    assert_eq!(
+        results,
+        [
+            (SetupStep::Time, done("Asia/Ho_Chi_Minh")),
+            (SetupStep::Language, done("vi-VN")),
+        ]
+    );
+    assert_eq!(seen, results);
+    assert_eq!(commands(&sh).last(), Some(&REBOOT));
+}
+
+#[test]
+fn a_failed_step_does_not_stop_the_next() {
+    let mut sh = FakeShell::default();
+    time_replies(&mut sh, "Asia/Shanghai");
+    sh.reply(SUGGEST_ZONE, "");
+    sh.reply(SU_ZONE, "");
+    sh.reply(GET_ZONE, "Asia/Shanghai");
+    sh.reply(GET_ZONE, "Asia/Shanghai");
+    language_replies(&mut sh);
+    let results = run_plan(&mut sh, &plan(&[SetupStep::Time, SetupStep::Language]));
+    assert_failed_with(&results[0].1, "Asia/Shanghai");
+    assert_eq!(results[1].1, done("vi-VN"));
+}
+
+#[test]
+fn a_lost_connection_fails_that_step_and_skips_the_rest() {
+    let mut sh = FakeShell::default();
+    sh.fail(AUTO_OFF);
+    let mut seen = Vec::new();
+    let results = run(
+        &mut sh,
+        &plan(&[SetupStep::Time, SetupStep::Refresh, SetupStep::Language]),
+        &FakeFetcher::default(),
+        &mut |step, outcome| seen.push((step, outcome.clone())),
+    );
+    assert_failed_with(&results[0].1, "device gone");
+    assert_eq!(results[1].1, StepOutcome::NotRun);
+    assert_eq!(results[2].1, StepOutcome::NotRun);
+    assert_eq!(seen, results);
+    assert_eq!(sh.log.len(), 1);
+}
+
+// ----- debloat -----
+
+fn scan_replies(sh: &mut FakeShell, files: &str, disabled: &str, all_system: &str) {
+    sh.reply("pm list packages -f --user 0", files);
+    sh.reply("pm list packages -s --user 0", "");
+    sh.reply("pm list packages -d --user 0", disabled);
+    sh.reply("pm list packages -s -u --user 0", all_system);
+}
+
+#[test]
+fn debloat_removes_installed_bloat_only_and_keeps_data() {
+    let mut sh = FakeShell::default();
+    scan_replies(
+        &mut sh,
+        "package:/a=com.zui.game\npackage:/a=com.zui.video\npackage:/a=com.lenovo.ota\n\
+         package:/a=com.zui.launcher\npackage:/a=com.user.app\npackage:/a=com.zui.music",
+        "package:com.zui.music",
+        "package:com.zui.browser",
+    );
+    sh.reply("pm uninstall -k --user 0 com.zui.game", "Success");
+    sh.reply("pm uninstall -k --user 0 com.zui.video", "Success");
+    assert_eq!(one(&mut sh, &plan(&[SetupStep::Debloat])), done("2"));
+    assert_eq!(
+        commands(&sh)[4..],
+        [
+            "pm uninstall -k --user 0 com.zui.game",
+            "pm uninstall -k --user 0 com.zui.video",
+        ]
+    );
+}
+
+#[test]
+fn debloat_reports_what_could_not_be_removed() {
+    let mut sh = FakeShell::default();
+    scan_replies(&mut sh, "package:/a=com.zui.game", "", "");
+    sh.reply("pm uninstall -k --user 0 com.zui.game", "Failure [NOPE]");
+    sh.reply("pm disable-user --user 0 com.zui.game", "SecurityException");
+    let outcome = one(&mut sh, &plan(&[SetupStep::Debloat]));
+    assert_failed_with(&outcome, "com.zui.game");
+    assert_failed_with(&outcome, "Failure [NOPE]");
+}
+
+#[test]
+fn a_connection_lost_while_debloating_stops_the_run() {
+    let mut sh = FakeShell::default();
+    scan_replies(&mut sh, "package:/a=com.zui.game", "", "");
+    sh.fail("pm uninstall -k --user 0 com.zui.game");
+    let results = run_plan(&mut sh, &plan(&[SetupStep::Debloat, SetupStep::Time]));
+    assert_failed_with(&results[0].1, "device gone");
+    assert_eq!(results[1].1, StepOutcome::NotRun);
+}
+
+// ----- time -----
+
+#[test]
+fn time_sets_the_zone_and_the_24_hour_clock() {
+    let mut sh = FakeShell::default();
+    time_replies(&mut sh, "Asia/Ho_Chi_Minh");
+    let outcome = one(&mut sh, &plan(&[SetupStep::Time]));
+    assert_eq!(outcome, done("Asia/Ho_Chi_Minh"));
+    assert_eq!(
+        commands(&sh),
+        [AUTO_OFF, AUTO_ZONE_OFF, SET_ZONE, GET_ZONE, CLOCK_24]
+    );
+}
+
+#[test]
+fn time_tries_the_root_fallback_last() {
+    let mut sh = FakeShell::default();
+    time_replies(&mut sh, "Asia/Shanghai");
+    sh.reply(SUGGEST_ZONE, "");
+    sh.reply(GET_ZONE, "Asia/Shanghai");
+    sh.reply(SU_ZONE, "");
+    sh.reply(GET_ZONE, "Asia/Ho_Chi_Minh");
+    let outcome = one(&mut sh, &plan(&[SetupStep::Time]));
+    assert_eq!(outcome, done("Asia/Ho_Chi_Minh"));
+    assert_eq!(
+        commands(&sh),
+        [
+            AUTO_OFF,
+            AUTO_ZONE_OFF,
+            SET_ZONE,
+            GET_ZONE,
+            SUGGEST_ZONE,
+            GET_ZONE,
+            SU_ZONE,
+            GET_ZONE,
+            CLOCK_24,
+        ]
+    );
+}
+
+// ----- refresh -----
+
+const PUT_PEAK: &str = "settings put system peak_refresh_rate 165.0";
+const PUT_ALL: &str = "settings put system key_all_rates 165.0";
+const PUT_MIN: &str = "settings put system min_refresh_rate 165.0";
+const DELETE_MIN: &str = "settings delete system min_refresh_rate";
+const GET_PEAK: &str = "settings get system peak_refresh_rate";
+const WAKE: &str = "input keyevent KEYCODE_WAKEUP";
+const ACTIVE: &str = "dumpsys display | grep -m1 mActiveSfDisplayMode";
+
+#[test]
+fn refresh_writes_both_rate_keys_and_locks_only_when_asked() {
+    for (lock, minimum) in [(false, DELETE_MIN), (true, PUT_MIN)] {
+        let mut sh = FakeShell::default();
+        for cmd in [PUT_PEAK, PUT_ALL, minimum, WAKE] {
+            sh.reply(cmd, "");
+        }
+        sh.reply(GET_PEAK, "165.0");
+        sh.reply(ACTIVE, "mActiveSfDisplayMode={peakRefreshRate=165.0}");
+        let mut plan = plan(&[SetupStep::Refresh]);
+        plan.lock_refresh = lock;
+        assert_eq!(one(&mut sh, &plan), done("165 Hz"));
+        assert_eq!(
+            commands(&sh),
+            [PUT_PEAK, PUT_ALL, minimum, GET_PEAK, WAKE, ACTIVE]
+        );
+    }
+}
+
+#[test]
+fn refresh_shows_a_different_running_rate() {
+    let mut sh = FakeShell::default();
+    for cmd in [PUT_PEAK, PUT_ALL, DELETE_MIN, WAKE] {
+        sh.reply(cmd, "");
+    }
+    sh.reply(GET_PEAK, "165.0");
+    sh.reply(ACTIVE, "peakRefreshRate=120.00001,");
+    let outcome = one(&mut sh, &plan(&[SetupStep::Refresh]));
+    assert_eq!(outcome, done("165 Hz (120 Hz)"));
+}
+
+#[test]
+fn a_different_rate_read_back_is_a_failure() {
+    let mut sh = FakeShell::default();
+    for cmd in [PUT_PEAK, PUT_ALL, DELETE_MIN] {
+        sh.reply(cmd, "");
+    }
+    sh.reply(GET_PEAK, "120.0");
+    assert_failed_with(&one(&mut sh, &plan(&[SetupStep::Refresh])), "120.0");
+}
+
+#[test]
+fn supported_rates_reads_the_display_modes() {
+    let mut sh = FakeShell::default();
+    sh.reply(
+        "dumpsys display",
+        "{id=1, fps=59.999996, x}\n{id=2, fps=165.0}\n{id=3, fps=30.0}\nfps=,",
+    );
+    assert_eq!(supported_rates(&mut sh), [165, 60]);
+}
+
+#[test]
+fn supported_rates_offers_everything_when_nothing_can_be_read() {
+    let mut sh = FakeShell::default();
+    sh.reply("dumpsys display", "Permission Denial");
+    sh.fail("dumpsys display");
+    for _ in 0..2 {
+        assert_eq!(supported_rates(&mut sh), [165, 144, 120, 90, 60]);
+    }
+}
+
+// ----- language -----
+
+const SU_LOCALE: &str = "su -c 'setprop persist.sys.locale vi-VN'";
+const GET_PERSIST: &str = "getprop persist.sys.locale";
+
+#[test]
+fn locale_tags_are_validated() {
+    for good in ["vi-VNzhzhzh", "en-US", "zh_CN", "vi-VN,en-US"] {
+        assert!(is_locale_tag(good), "{good}");
+    }
+    for bad in ["", "vi;reboot", "vi VN", "vi$(id)", "tiếng", "vi\n"] {
+        assert!(!is_locale_tag(bad), "{bad:?}");
+    }
+}
+
+#[test]
+fn a_bad_locale_sends_no_command() {
+    let mut sh = FakeShell::default();
+    let mut plan = plan(&[SetupStep::Language]);
+    plan.locale = "vi;reboot".into();
+    assert_failed_with(&one(&mut sh, &plan), "vi;reboot");
+    assert!(sh.log.is_empty());
+}
+
+#[test]
+fn language_waits_for_the_settings_then_reboots() {
+    let mut sh = FakeShell::default();
+    language_replies(&mut sh);
+    assert_eq!(one(&mut sh, &plan(&[SetupStep::Language])), done("vi-VN"));
+    assert_eq!(
+        sh.log,
+        [
+            Event::Shell(PUT_LOCALE.into()),
+            Event::Shell(GET_LOCALE.into()),
+            Event::Pause(Duration::from_secs(3)),
+            Event::Shell(REBOOT.into()),
+        ]
+    );
+}
+
+#[test]
+fn a_reboot_that_drops_the_connection_is_a_success() {
+    let mut sh = FakeShell::default();
+    sh.reply(PUT_LOCALE, "");
+    sh.reply(GET_LOCALE, "vi-VN");
+    sh.fail(REBOOT);
+    assert_eq!(one(&mut sh, &plan(&[SetupStep::Language])), done("vi-VN"));
+}
+
+#[test]
+fn a_wrong_locale_read_back_does_not_reboot() {
+    let mut sh = FakeShell::default();
+    sh.reply(PUT_LOCALE, "");
+    sh.reply(GET_LOCALE, "zh-CN");
+    assert_failed_with(&one(&mut sh, &plan(&[SetupStep::Language])), "zh-CN");
+    assert_eq!(commands(&sh), [PUT_LOCALE, GET_LOCALE]);
+}
+
+#[test]
+fn the_persistent_locale_takes_the_first_tag_and_its_failure_is_a_note() {
+    for (read_back, noted) in [("vi-VN", false), ("", true)] {
+        let mut sh = FakeShell::default();
+        let put = "settings put system system_locales vi-VN,en-US";
+        sh.reply(put, "");
+        sh.reply(GET_LOCALE, "vi-VN,en-US");
+        sh.reply(SU_LOCALE, "su: not found");
+        sh.reply(GET_PERSIST, read_back);
+        sh.reply(REBOOT, "");
+        let mut plan = plan(&[SetupStep::Language]);
+        plan.locale = "vi-VN,en-US".into();
+        plan.persist_locale = true;
+        let StepOutcome::Done(detail) = one(&mut sh, &plan) else {
+            panic!("not done");
+        };
+        assert_eq!(detail.contains("su: not found"), noted, "{detail}");
+        assert_eq!(commands(&sh).last(), Some(&REBOOT));
+    }
+}
+
+// ----- Google Play -----
+
+const PLAY_PATH: &str = "pm path com.android.vending";
+const STUB: &str = "package:/product/priv-app/Phonesky/Phonesky.apk";
+const REAL: &str = "package:/data/app/~~a==/com.android.vending-b==/base.apk";
+const PLAY_VERSION: &str = "dumpsys package com.android.vending | grep -m1 versionName";
+const APPS_SCREEN: &str = "am start -n 'com.android.settings/.Settings$AppDashboardActivity'";
+const GOOGLE: [&str; 7] = [
+    "com.google.android.gsf",
+    "com.google.android.gms",
+    "com.android.vending",
+    "com.google.android.ext.shared",
+    "com.google.android.configupdater",
+    "com.google.android.onetimeinitializer",
+    "com.google.android.partnersetup",
+];
+
+/// Every Google package present and enabled.
+fn enabled_replies(sh: &mut FakeShell) {
+    for package in GOOGLE {
+        sh.reply(&format!("pm path {package}"), STUB);
+        sh.reply(
+            &format!("pm enable --user 0 {package}"),
+            &format!("Package {package} new state: enabled"),
+        );
+    }
+}
+
+fn opened_replies(sh: &mut FakeShell) {
+    sh.reply(PLAY_VERSION, "    versionName=48.1 [0] [PR] 1");
+    sh.reply(APPS_SCREEN, "");
+}
+
+fn play_plan(downloads: &Path) -> SetupPlan {
+    let mut plan = plan(&[SetupStep::Play]);
+    plan.downloads = downloads.into();
+    plan
+}
+
+/// The session for the fetcher's one-byte APK, up to `commit`.
+fn install_replies(sh: &mut FakeShell, commit: &str) {
+    let remote = format!("/data/local/tmp/cambox-{}-0.apk", std::process::id());
+    sh.reply(
+        "pm install-create -r --user 0 -S 1",
+        "Success: created install session [7]",
+    );
+    sh.reply(
+        &format!("pm install-write -S 1 7 0.apk {remote}"),
+        "Success",
+    );
+    sh.reply("pm install-commit 7", commit);
+    sh.reply(&format!("rm -f {remote}"), "");
+}
+
+#[test]
+fn a_real_play_is_not_downloaded_again() {
+    let mut sh = FakeShell::default();
+    enabled_replies(&mut sh);
+    sh.reply(PLAY_PATH, REAL);
+    opened_replies(&mut sh);
+    let fetcher = FakeFetcher::default();
+    let results = run(&mut sh, &plan(&[SetupStep::Play]), &fetcher, &mut |_, _| {});
+    assert_eq!(results[0].1, done("48.1"));
+    assert_eq!(fetcher.calls.get(), 0);
+    assert_eq!(commands(&sh).last(), Some(&APPS_SCREEN));
+}
+
+#[test]
+fn a_stub_play_is_replaced_by_a_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut sh = FakeShell::default();
+    enabled_replies(&mut sh);
+    sh.reply(PLAY_PATH, STUB);
+    install_replies(&mut sh, "Success");
+    sh.reply(PLAY_PATH, REAL);
+    opened_replies(&mut sh);
+    assert_eq!(one(&mut sh, &play_plan(dir.path())), done("48.1"));
+}
+
+#[test]
+fn a_rejected_play_is_deleted_and_the_device_text_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut sh = FakeShell::default();
+    enabled_replies(&mut sh);
+    sh.reply(PLAY_PATH, STUB);
+    install_replies(&mut sh, "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]");
+    let outcome = one(&mut sh, &play_plan(dir.path()));
+    assert_failed_with(&outcome, "INSTALL_FAILED_UPDATE_INCOMPATIBLE");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn a_play_still_outside_data_app_is_a_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut sh = FakeShell::default();
+    enabled_replies(&mut sh);
+    sh.reply(PLAY_PATH, STUB);
+    install_replies(&mut sh, "Success");
+    sh.reply(PLAY_PATH, STUB);
+    sh.reply(PLAY_PATH, STUB);
+    assert_failed_with(&one(&mut sh, &play_plan(dir.path())), "priv-app");
+}
+
+#[test]
+fn a_failed_download_is_reported() {
+    let mut sh = FakeShell::default();
+    enabled_replies(&mut sh);
+    sh.reply(PLAY_PATH, STUB);
+    let fetcher = FakeFetcher {
+        error: Some("GET x: offline"),
+        ..FakeFetcher::default()
+    };
+    let results = run(&mut sh, &plan(&[SetupStep::Play]), &fetcher, &mut |_, _| {});
+    assert_failed_with(&results[0].1, "offline");
+}
+
+#[test]
+fn a_core_package_that_cannot_be_enabled_is_a_failure() {
+    let mut sh = FakeShell::default();
+    let gsf = GOOGLE[0];
+    // Missing even after install-existing.
+    sh.reply(&format!("pm path {gsf}"), "");
+    sh.reply(&format!("cmd package install-existing --user 0 {gsf}"), "");
+    sh.reply(&format!("pm path {gsf}"), "");
+    // Refused to the shell user, allowed to root.
+    let gms = GOOGLE[1];
+    sh.reply(&format!("pm path {gms}"), STUB);
+    sh.reply(&format!("pm enable --user 0 {gms}"), "SecurityException");
+    sh.reply(
+        &format!("su -c 'pm enable --user 0 {gms}'"),
+        "Package x new state: enabled",
+    );
+    for package in &GOOGLE[2..] {
+        sh.reply(&format!("pm path {package}"), STUB);
+        sh.reply(
+            &format!("pm enable --user 0 {package}"),
+            "new state: enabled",
+        );
+    }
+    let outcome = one(&mut sh, &plan(&[SetupStep::Play]));
+    assert_failed_with(&outcome, gsf);
+    assert!(!format!("{outcome:?}").contains(gms));
+}
+
+// ----- Laban Key -----
+
+const LABAN_PATH: &str = "pm path com.vng.inputmethod.labankey";
+const LABAN_PAGE: &str = "am start -a android.intent.action.VIEW -p com.android.vending \
+                          -d 'market://details?id=com.vng.inputmethod.labankey'";
+const IME: &str = "com.vng.inputmethod.labankey/.LatinIME";
+const IME_LIST: &str = "ime list -a -s";
+const DEFAULT_IME: &str = "settings get secure default_input_method";
+
+fn keyboard_replies(sh: &mut FakeShell, current: &str) {
+    sh.reply(IME_LIST, &format!("com.zui.ime/.Ime\r\n{IME}\r"));
+    sh.reply(&format!("ime enable {IME}"), "");
+    sh.reply(&format!("ime set {IME}"), "");
+    sh.reply(DEFAULT_IME, current);
+}
+
+#[test]
+fn laban_from_the_kit_is_installed_and_made_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let apk = dir.path().join("base.apk");
+    fs::write(&apk, "x").unwrap();
+    let mut plan = plan(&[SetupStep::Laban]);
+    plan.laban_kit = Some(ApkSet {
+        apks: vec![apk],
+        obbs: Vec::new(),
+    });
+    let mut sh = FakeShell::default();
+    sh.reply(LABAN_PATH, "");
+    install_replies(&mut sh, "Success");
+    sh.reply(LABAN_PATH, "package:/data/app/x/base.apk");
+    keyboard_replies(&mut sh, IME);
+    assert_eq!(one(&mut sh, &plan), done(IME));
+}
+
+#[test]
+fn laban_without_a_kit_waits_for_the_play_install() {
+    let mut sh = FakeShell::default();
+    sh.reply(LABAN_PATH, "");
+    sh.reply(PLAY_PATH, REAL);
+    sh.reply(LABAN_PAGE, "");
+    sh.reply(LABAN_PATH, "");
+    sh.reply(LABAN_PATH, "package:/data/app/x/base.apk");
+    keyboard_replies(&mut sh, "com.zui.ime/.Ime");
+    let outcome = one(&mut sh, &plan(&[SetupStep::Laban]));
+    assert_failed_with(&outcome, "com.zui.ime/.Ime");
+    let pauses = sh
+        .log
+        .iter()
+        .filter(|e| **e == Event::Pause(Duration::from_secs(3)))
+        .count();
+    assert_eq!(pauses, 2);
+}
+
+#[test]
+fn laban_gives_up_after_five_minutes() {
+    let mut sh = FakeShell::default();
+    sh.reply(PLAY_PATH, REAL);
+    sh.reply(LABAN_PAGE, "");
+    for _ in 0..101 {
+        sh.reply(LABAN_PATH, "");
+    }
+    let outcome = one(&mut sh, &plan(&[SetupStep::Laban]));
+    assert!(matches!(outcome, StepOutcome::Failed(_)), "{outcome:?}");
+    let waited: Duration = sh
+        .log
+        .iter()
+        .filter_map(|e| match e {
+            Event::Pause(d) => Some(*d),
+            _ => None,
+        })
+        .sum();
+    assert_eq!(waited, Duration::from_secs(300));
+}
+
+#[test]
+fn a_lost_connection_ends_the_laban_wait() {
+    let mut sh = FakeShell::default();
+    sh.reply(LABAN_PATH, "");
+    sh.reply(PLAY_PATH, REAL);
+    sh.reply(LABAN_PAGE, "");
+    sh.fail(LABAN_PATH);
+    let results = run_plan(&mut sh, &plan(&[SetupStep::Laban, SetupStep::Language]));
+    assert_failed_with(&results[0].1, "device gone");
+    assert_eq!(results[1].1, StepOutcome::NotRun);
+}
+
+#[test]
+fn laban_needs_the_real_play_when_there_is_no_kit() {
+    let mut sh = FakeShell::default();
+    sh.reply(LABAN_PATH, "");
+    sh.reply(PLAY_PATH, STUB);
+    let outcome = one(&mut sh, &plan(&[SetupStep::Laban]));
+    assert!(matches!(outcome, StepOutcome::Failed(_)), "{outcome:?}");
+    assert_eq!(commands(&sh), [LABAN_PATH, PLAY_PATH]);
+}

@@ -224,15 +224,15 @@ fn debloat_leaves_the_users_games_alone() {
     scan_replies(
         &mut sh,
         "package:/a=com.tencent.ig\npackage:/a=com.tencent.igce\n\
-         package:/a=com.supercell.clashofclans\npackage:/a=com.sina.weibo",
+         package:/a=com.supercell.clashofclans\npackage:/a=com.youku.phone",
         "",
         "",
     );
-    sh.reply("pm uninstall -k --user 0 com.sina.weibo", "Success");
+    sh.reply("pm uninstall -k --user 0 com.youku.phone", "Success");
     assert_eq!(one(&mut sh, &plan(&[SetupStep::Debloat])), done("1"));
     assert_eq!(
         commands(&sh)[4..],
-        ["pm uninstall -k --user 0 com.sina.weibo"]
+        ["pm uninstall -k --user 0 com.youku.phone"]
     );
 }
 
@@ -241,7 +241,7 @@ fn only_what_scan_labels_is_junk() {
     let mut sh = FakeShell::default();
     scan_replies(
         &mut sh,
-        "package:/a=com.tencent.ig\npackage:/a=com.sina.weibo\npackage:/a=com.lenovo.ota",
+        "package:/a=com.tencent.ig\npackage:/a=com.youku.phone\npackage:/a=com.lenovo.ota",
         "",
         "package:com.lenovo.ota",
     );
@@ -251,7 +251,7 @@ fn only_what_scan_labels_is_junk() {
         .filter(is_junk)
         .map(|p| p.name)
         .collect();
-    assert_eq!(junk, ["com.sina.weibo"]);
+    assert_eq!(junk, ["com.youku.phone"]);
 }
 
 #[test]

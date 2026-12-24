@@ -73,7 +73,6 @@ const BLOAT: &[(&str, &str)] = &[
     ("com.taobao.", "Taobao"),
     ("com.tmall.", "Tmall"),
     ("com.alibaba.", "Alibaba"),
-    ("com.eg.android.AlipayGphone", "Alipay"),
     ("com.jingdong.", "JD.com"),
     ("com.xunmeng.pinduoduo", "Pinduoduo"),
     ("com.sina.", "Weibo / Sina"),
@@ -104,10 +103,7 @@ const BLOAT: &[(&str, &str)] = &[
     ("com.tblenovo.center", "Lenovo Vantage / Tab Center"),
     ("com.tblenovo.tabpushout", "Lenovo ad push"),
     ("com.migu.miguplay.lenovo", "Migu Play (cloud game)"),
-    ("com.xiaoji.egggame", "Xiaoji Cloud Game"),
     ("com.xiaoji.egggame.lenovo", "Xiaoji Cloud Game (Lenovo)"),
-    ("com.motorola.mobiledesktop", "Smart Connect (Motorola)"),
-    ("com.motorola.mobiledesktop.core", "Smart Connect core"),
     ("com.phoenix.read", "Preinstalled novel reader"),
     ("com.newskyer.draw", "Preinstalled drawing app"),
     ("net.huanci.hsjpro", "Huashijie Pro (drawing, CN)"),
@@ -140,10 +136,8 @@ const BLOAT: &[(&str, &str)] = &[
     ("com.kuaishou.", "Kuaishou"),
     ("com.snda.", "Shanda"),
     // Preinstalled, often not as system packages, under the prefixes above.
-    ("com.netease.cloudmusic", "NetEase"),
     ("com.qihoo.aiwork", "Qihoo 360"),
     ("com.qiyi.video.pad", "iQiyi"),
-    ("com.sina.weibo", "Weibo / Sina"),
     ("com.sohu.inputmethod.sogou.oem", "Sohu"),
     ("com.ss.android.ugc.aweme", "ByteDance (Douyin/Toutiao)"),
     ("com.youku.phone", "Youku"),
@@ -185,6 +179,12 @@ const STORE_APPS: &[(&str, &str)] = &[
     ("com.google.android.videos", "Google TV / Play Movies"),
     ("com.google.android.apps.magazines", "Google News"),
     ("com.google.android.apps.books", "Play Books"),
+    ("com.xiaoji.egggame", "Xiaoji Cloud Game"),
+    ("com.motorola.mobiledesktop", "Smart Connect (Motorola)"),
+    ("com.motorola.mobiledesktop.core", "Smart Connect core"),
+    ("com.eg.android.AlipayGphone", "Alipay"),
+    ("com.sina.weibo", "Weibo / Sina"),
+    ("com.netease.cloudmusic", "NetEase"),
 ];
 
 fn matches(pattern: &str, pkg: &str) -> bool {
@@ -262,10 +262,8 @@ mod tests {
     #[test]
     fn preinstalled_apps_known_by_name_are_bloat_system_or_not() {
         for (pkg, label) in [
-            ("com.netease.cloudmusic", "NetEase"),
             ("com.qihoo.aiwork", "Qihoo 360"),
             ("com.qiyi.video.pad", "iQiyi"),
-            ("com.sina.weibo", "Weibo / Sina"),
             ("com.sohu.inputmethod.sogou.oem", "Sohu"),
             ("com.ss.android.ugc.aweme", "ByteDance (Douyin/Toutiao)"),
             ("com.youku.phone", "Youku"),
@@ -300,6 +298,12 @@ mod tests {
             "com.amazon.mShop.android.shopping",
             "com.orion.notein",
             "com.mt.mtxx.mtxx",
+            "com.xiaoji.egggame",
+            "com.motorola.mobiledesktop",
+            "com.motorola.mobiledesktop.core",
+            "com.eg.android.AlipayGphone",
+            "com.sina.weibo",
+            "com.netease.cloudmusic",
         ] {
             assert_eq!(bloat_label(pkg, false), None, "{pkg}");
             assert!(bloat_label(pkg, true).is_some(), "{pkg}");

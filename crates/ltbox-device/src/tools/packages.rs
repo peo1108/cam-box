@@ -367,7 +367,7 @@ mod tests {
     fn scan_leaves_the_users_own_apps_unlabelled() {
         let mut sh = scan_shell(
             "package:/a=com.tencent.ig\npackage:/a=com.tencent.igce\n\
-             package:/a=com.supercell.clashofclans\npackage:/a=com.sina.weibo\n\
+             package:/a=com.supercell.clashofclans\npackage:/a=com.youku.phone\n\
              package:/a=com.baidu.map.location",
             "package:com.baidu.map.location",
             "",
@@ -384,8 +384,8 @@ mod tests {
             junk,
             [
                 ("com.baidu.map.location", PackageState::Installed),
-                ("com.sina.weibo", PackageState::Installed),
                 ("com.tencent.gone", PackageState::Removed),
+                ("com.youku.phone", PackageState::Installed),
             ]
             .map(|(name, state)| (name.to_string(), state))
         );

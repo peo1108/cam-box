@@ -72,7 +72,7 @@ Phương án đã loại: giữ nguyên slot B trong bản lưu. Khi đó phải
 
 - Không xác định được slot đang chạy: dừng.
 - Metadata của `super` có định dạng lạ, hoặc slot không chạy vẫn còn phân vùng logic có dữ liệu: dừng.
-- `misc` báo bản OTA chưa hợp nhất, hoặc `super` còn phân vùng `-cow`: dừng, nhắc khởi động vào Android và chờ hoàn tất. Không đọc được trạng thái: cảnh báo ở bước Xác nhận.
+- `misc` báo bản OTA chưa hợp nhất: dừng ở bước Kiểm tra, nhắc khởi động vào Android và chờ hoàn tất. Không đọc được trạng thái: cảnh báo ở bước Xác nhận. Phân vùng `-cow` trong `super` không tính là OTA dở, vì Android giữ nó lại tới lần cập nhật sau.
 - Không đủ ổ trống cho tổng dung lượng, hoặc ổ đích là FAT32: dừng trước khi đọc.
 - Thiếu GPT của một LUN mà máy có: dừng.
 

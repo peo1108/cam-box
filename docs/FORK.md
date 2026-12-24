@@ -13,6 +13,7 @@
 | Danh sách phiên bản của Cam đưa bản ổn định mới nhất lên đầu | `crates/ltbox-core/src/github.rs`, `crates/ltbox-gui/src/update/root.rs` |
 | Cam đứng đầu nhóm KernelSU và mang nhãn khuyên dùng | `crates/ltbox-gui/src/root_choice.rs` |
 | Tên, icon, ID ứng dụng, thư mục dữ liệu, repo tự cập nhật | bảng dưới |
+| Sao lưu firmware đang chạy thành thư mục flash lại được | mục [Sao lưu firmware](#sao-lưu-firmware) |
 | Trang Thiết lập máy mới, Ứng dụng, Màn hình | bảng [Công cụ thiết bị](#công-cụ-thiết-bị) |
 | Menu bên trái chia nhóm, khai báo trong `NAV_SECTIONS` (thay `NAV_MAIN` và `NAV_TOOLS`) | `crates/ltbox-gui/src/{navigation.rs,view/chrome.rs}` |
 | Bỏ README tiếng Hàn/Trung, icon động macOS 26 | `READMEs/`, `misc/macos/AppIcon.icon` |
@@ -45,6 +46,26 @@ File mới:
 | `crates/ltbox-gui/src/view/{settings.rs,components/review.rs}` | Dùng chung nút chọn phân đoạn; sửa một chú thích |
 | `crates/ltbox-gui/src/{demo.rs,main_tests.rs}` | Cảnh demo và test menu |
 | `crates/ltbox-gui/{lang/*.json,fonts/lucide.toml}` | Chuỗi giao diện và ba icon |
+
+## Sao lưu firmware
+
+Công tắc Flash | Sao lưu ở trang Flash firmware. Bản lưu được Flash firmware và Flash firmware đơn giản nhận như firmware gốc. Thiết kế: [spec](superpowers/specs/2026-12-25-firmware-backup-design.md).
+
+| File | Nội dung |
+|---|---|
+| `crates/ltbox-device/src/firmware_backup/{mod,gpt,xml}.rs` | Phân loại phân vùng, kế hoạch đọc, ảnh GPT, `rawprogram<LUN>.xml` |
+| `crates/ltbox-device/src/edl/backup_read.rs` | Đọc sector và phân vùng qua Firehose; đọc lại sector cuối vì USB có thể làm hỏng nó |
+| `crates/ltbox-patch/src/super_metadata.rs` | Kiểm tra metadata của `super`, đổi slot B thành A |
+| `crates/ltbox-gui/src/{model/wizard,update,view,workers}/firmware_backup.rs` | Công tắc, bốn bước, hai worker |
+
+Hai chế độ flash không bị sửa. Chúng luôn đưa máy về slot A, nên ROM chạy ở slot B được chuyển thành firmware slot A ngay trong bản lưu.
+
+Giới hạn:
+
+- Bản lưu nặng khoảng 22 GB trên TB323FU, riêng `super` 20 GB.
+- RPMB và chỉ số rollback lưu trong đó không nằm trong bản lưu.
+- Flash firmware đơn giản giữ dữ liệu người dùng. Nếu dữ liệu đến từ hệ thống mới hơn thì máy có thể không khởi động; khi đó dùng Flash firmware và chọn xóa dữ liệu.
+- Bản lưu mang GPT và dữ liệu riêng của máy, không dùng cho máy khác.
 
 ## Tên
 

@@ -278,6 +278,24 @@ mod tests {
         over_memory[1..5].copy_from_slice(&u32::MAX.to_le_bytes());
         assert!(lzma_decode(&over_memory).is_none());
     }
+    /// A partition dump is the image followed by unused space.
+    #[test]
+    fn partition_padding_does_not_change_the_verdict() {
+        let mut wrapper = vec![0; LZMA_OFFSET];
+        wrapper.extend_from_slice(&compress(&fixture(true), None));
+        for (image, want) in [
+            (wrapper, EfispLoad::Yes),
+            (fixture(true), EfispLoad::Yes),
+            (fixture(false), EfispLoad::No),
+        ] {
+            for fill in [0, 0xff] {
+                let mut dump = image.clone();
+                dump.resize(1 << 20, fill);
+                assert_eq!(detect(&dump), want, "{fill:#x}");
+            }
+        }
+    }
+
     #[test]
     fn truncated_adrp_lookahead_is_undetermined() {
         let mut data = fixture(true);

@@ -3251,6 +3251,7 @@ dependencies = [
  "dirs",
  "flate2",
  "fs4",
+ "gptman",
  "iced",
  "iced_lucide",
  "ltbox-core",

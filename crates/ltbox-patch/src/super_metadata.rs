@@ -274,14 +274,6 @@ impl SuperMetadata {
         Ok(())
     }
 
-    /// Whether an OTA left copy-on-write partitions. They stay behind after a
-    /// finished merge until the next update, so they do not prove a pending one.
-    pub fn has_cow(&self) -> bool {
-        self.owners
-            .iter()
-            .any(|(name, _)| name.ends_with(COW_SUFFIX))
-    }
-
     /// Exchange the slot suffix of every partition and group, and reseal.
     fn swap_slots(&mut self) -> Result<()> {
         for at in self.partitions.entries().chain(self.groups.entries()) {
@@ -524,19 +516,18 @@ mod tests {
     }
 
     #[test]
-    fn leftover_cow_partitions_are_reported_but_not_refused() {
-        let source = after_ota();
-        let slot_b = parse_active(&source, Slot::B).unwrap();
-        assert!(slot_b.has_cow());
+    fn leftover_cow_partitions_are_not_refused() {
+        // They stay behind after a finished merge until the next update.
+        let slot_b = parse_active(&after_ota(), Slot::B).unwrap();
+        assert!(slot_b.owners.iter().any(|(name, _)| name == "system_b-cow"));
         assert_eq!(slot_b.check_backup_ready(Slot::B), Ok(()));
-        assert!(!parse_active(&source, Slot::A).unwrap().has_cow());
     }
 
     #[test]
     fn a_damaged_copy_falls_back_to_its_backup() {
         let mut source = after_ota();
         copy_mut(&mut source, 1)[300] ^= 1;
-        assert!(parse_active(&source, Slot::B).unwrap().has_cow());
+        assert!(parse_active(&source, Slot::B).is_ok());
         let repaired = region_as_slot_a(&source).unwrap();
         assert!(repaired == region_as_slot_a(&after_ota()).unwrap());
         copy_mut(&mut source, SLOTS + 1)[300] ^= 1;
@@ -604,6 +595,5 @@ mod tests {
         head.resize(len, 0);
         let parsed = parse_active(&head, Slot::A).unwrap();
         assert_eq!(parsed.check_backup_ready(Slot::A), Ok(()));
-        assert!(!parsed.has_cow());
     }
 }

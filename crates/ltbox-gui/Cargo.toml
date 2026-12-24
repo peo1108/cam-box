@@ -52,3 +52,4 @@ iced_lucide = { workspace = true }
 syn = { version = "3", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 avbtool-rs = { workspace = true }
+gptman = { workspace = true }

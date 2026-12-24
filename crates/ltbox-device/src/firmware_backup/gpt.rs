@@ -1,6 +1,7 @@
 //! GPT images for a backup: the tablet's own table, with slot A selected.
 
 use super::ActiveSlot;
+use crate::edl::GptPartitionInfo;
 
 /// Type GUID Qualcomm's boot control HAL gives the partitions of the slot that
 /// is not running, `77036cd4-03d5-42bb-8ed1-37e5a88baa34` in GPT byte order.
@@ -110,6 +111,34 @@ pub fn build(
         backup,
         backup_from_end,
     })
+}
+
+/// The partitions `primary` (as passed to [`build`]) describes.
+pub fn partitions(
+    lun: u8,
+    primary: &[u8],
+    sector_size: usize,
+) -> Result<Vec<GptPartitionInfo>, GptError> {
+    let err = |e: &dyn std::fmt::Display| GptError(format!("LUN {lun}: {e}"));
+    // gptman reads ahead of the last entry, which can end the table.
+    let mut table = primary.to_vec();
+    table.resize(primary.len() + sector_size, 0);
+    let gpt = gptman::GPT::read_from(&mut std::io::Cursor::new(table), sector_size as u64)
+        .map_err(|e| err(&e))?;
+    let mut parts = Vec::new();
+    for (_, part) in gpt.iter().filter(|(_, part)| part.is_used()) {
+        let num_sectors = part.size().map_err(|e| err(&e))?;
+        parts.push(GptPartitionInfo {
+            lun,
+            name: part.partition_name.as_str().to_owned(),
+            start_sector: part.starting_lba,
+            num_sectors,
+            size_bytes: num_sectors
+                .checked_mul(sector_size as u64)
+                .ok_or_else(|| err(&"partition is too large"))?,
+        });
+    }
+    Ok(parts)
 }
 
 /// Undo what the boot control HAL did when it switched to slot B.
@@ -224,6 +253,26 @@ pub(crate) mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn partitions_come_from_the_table_that_is_saved() {
+        let disk = disk(4096, &[("boot_a", REAL, 0), ("misc", REAL, 0)]);
+        let mut table = primary(&disk, 4096).to_vec();
+        let rows = partitions(4, &table, 4096).unwrap();
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|p| {
+                let place = (p.start_sector, p.num_sectors, p.size_bytes);
+                (p.lun, p.name.as_str(), place)
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [(4, "boot_a", (64, 4, 16384)), (4, "misc", (68, 4, 16384)),]
+        );
+        table[2 * 4096 + 40] ^= 1;
+        assert!(partitions(4, &table, 4096).is_err());
     }
 
     #[test]

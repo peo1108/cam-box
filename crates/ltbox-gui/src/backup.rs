@@ -82,7 +82,7 @@ pub(crate) fn format_recorded_at(value: &str) -> String {
         .unwrap_or_else(|_| value.to_string())
 }
 
-fn path_component(value: &str, fallback: &str) -> String {
+pub(crate) fn path_component(value: &str, fallback: &str) -> String {
     let value = value.trim();
     let sanitized: String = value
         .chars()
@@ -145,6 +145,9 @@ fn reserve_backup_dir(
     Err(std::io::Error::other("backup directory names exhausted"))
 }
 
+const MANIFEST_PURPOSE: &str =
+    "Manual identification only; not used for restore validation. Images may already be modified.";
+
 #[derive(Serialize)]
 struct BackupManifest<'a> {
     version: u8,
@@ -153,6 +156,9 @@ struct BackupManifest<'a> {
     fingerprint: Option<String>,
     recorded_at: String,
     slot: Option<&'a str>,
+    /// Slot the images were read from, when they were converted to `slot`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_slot: Option<&'a str>,
     purpose: &'static str,
     files: Vec<BackupFile>,
 }
@@ -191,34 +197,8 @@ pub(crate) fn write_backup_manifest(
         {
             continue;
         }
-        let mut file = std::fs::File::open(&path).map_err(|error| error.to_string())?;
-        let mut hash = Sha256::new();
-        let mut size_bytes = 0;
-        let mut buffer = [0u8; 64 * 1024];
-        loop {
-            let len = file.read(&mut buffer).map_err(|error| error.to_string())?;
-            if len == 0 {
-                break;
-            }
-            hash.update(&buffer[..len]);
-            size_bytes += len as u64;
-        }
-        let avb = if path.extension().is_some_and(|extension| extension == "img") {
-            ltbox_patch::avb::extract_image_avb_info(&path).ok()
-        } else {
-            None
-        };
-        files.push(BackupFile {
-            filename: path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned(),
-            size_bytes,
-            sha256: base16ct::lower::encode_string(&hash.finalize()),
-            fingerprint: avb.as_ref().and_then(ltbox_patch::avb::build_fingerprint),
-            rollback_index: avb.as_ref().map(|info| info.rollback_index),
-        });
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        files.push(describe_file(&path, name.into_owned())?);
     }
     let manifest = BackupManifest {
         version: 1,
@@ -230,10 +210,85 @@ pub(crate) fn write_backup_manifest(
             .or_else(|| files.iter().find_map(|file| file.fingerprint.clone())),
         recorded_at: Local::now().to_rfc3339(),
         slot,
-        purpose: "Manual identification only; not used for restore validation. Images may already be modified.",
+        source_slot: None,
+        purpose: MANIFEST_PURPOSE,
         files,
     };
-    let mut bytes = serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?;
+    save_manifest(dir, &manifest)
+}
+
+/// Manifest of a firmware backup: every file below `dir`, as slot A firmware.
+pub(crate) fn write_firmware_manifest(
+    dir: &Path,
+    model: Option<&str>,
+    fingerprint: Option<&str>,
+    source_slot: &str,
+) -> Result<(), String> {
+    let mut paths = Vec::new();
+    collect_files(dir, "", &mut paths)?;
+    paths.sort();
+    let files = paths
+        .into_iter()
+        .map(|name| describe_file(&dir.join(&name), name))
+        .collect::<Result<_, _>>()?;
+    let manifest = BackupManifest {
+        version: 1,
+        operation: "firmware_backup",
+        model,
+        fingerprint: fingerprint.map(str::to_owned),
+        recorded_at: Local::now().to_rfc3339(),
+        slot: Some("_a"),
+        source_slot: Some(source_slot),
+        purpose: MANIFEST_PURPOSE,
+        files,
+    };
+    save_manifest(dir, &manifest)
+}
+
+/// Names of all files below `dir`, relative to it and separated by `/`.
+fn collect_files(dir: &Path, prefix: &str, names: &mut Vec<String>) -> Result<(), String> {
+    for entry in std::fs::read_dir(dir).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        let kind = entry.file_type().map_err(|error| error.to_string())?;
+        if kind.is_dir() {
+            collect_files(&entry.path(), &format!("{name}/"), names)?;
+        } else {
+            names.push(name);
+        }
+    }
+    Ok(())
+}
+
+fn describe_file(path: &Path, filename: String) -> Result<BackupFile, String> {
+    let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let mut hash = Sha256::new();
+    let mut size_bytes = 0;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let len = file.read(&mut buffer).map_err(|error| error.to_string())?;
+        if len == 0 {
+            break;
+        }
+        hash.update(&buffer[..len]);
+        size_bytes += len as u64;
+    }
+    let avb = if path.extension().is_some_and(|extension| extension == "img") {
+        ltbox_patch::avb::extract_image_avb_info(path).ok()
+    } else {
+        None
+    };
+    Ok(BackupFile {
+        filename,
+        size_bytes,
+        sha256: base16ct::lower::encode_string(&hash.finalize()),
+        fingerprint: avb.as_ref().and_then(ltbox_patch::avb::build_fingerprint),
+        rollback_index: avb.as_ref().map(|info| info.rollback_index),
+    })
+}
+
+fn save_manifest(dir: &Path, manifest: &BackupManifest<'_>) -> Result<(), String> {
+    let mut bytes = serde_json::to_vec_pretty(manifest).map_err(|error| error.to_string())?;
     bytes.push(b'\n');
     // Each caller owns a freshly reserved directory. Never replace a pre-existing manifest.
     let mut output = std::fs::OpenOptions::new()

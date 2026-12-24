@@ -327,6 +327,7 @@ pub(crate) enum RootMsg {
     RootProvider(Provider),
     RootMode(RootMode),
     RootSkrootFlavor(SkrootFlavor),
+    RootGkiVariant(ltbox_patch::cam_gki::Variant),
     RootVersion(VerChoice),
     RootReleasesLoaded(
         std::time::Instant,

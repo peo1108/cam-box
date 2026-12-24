@@ -21,6 +21,9 @@ use ltbox_core::{LtboxError, Result, live_tr, tr_args};
 /// Models Cam publishes a GKI kernel for that this app can root.
 const MODELS: &[&str] = &["TB323FU", "TB324ZC"];
 
+/// Models that also get the kernel with Google's later fixes (`gkifix-`).
+const FIXED_MODELS: &[&str] = &["TB323FU"];
+
 /// Staged kernels under the work directory.
 const STAGE_DIR: &str = "cam_gki";
 
@@ -35,6 +38,48 @@ pub fn supported_model(model: &str) -> Option<&'static str> {
     MODELS.contains(&known).then_some(known)
 }
 
+/// Which of Cam's two kernels for a ROM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Variant {
+    /// The ROM's own kernel plus Cam.
+    #[default]
+    Standard,
+    /// The same kernel with later upstream fixes; still a beta.
+    Fixed,
+}
+
+impl Variant {
+    /// Start of the release file names.
+    pub fn asset_prefix(self) -> &'static str {
+        match self {
+            Self::Standard => "gki-",
+            Self::Fixed => "gkifix-",
+        }
+    }
+
+    /// `variant` in the metadata.
+    fn wire(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Fixed => "fixed",
+        }
+    }
+}
+
+/// A kernel to install: a canonical model name and the variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CamKernel {
+    model: &'static str,
+    variant: Variant,
+}
+
+/// The kernel to look for, when Cam publishes `variant` for `model`.
+pub fn kernel_for(model: &str, variant: Variant) -> Option<CamKernel> {
+    let model = supported_model(model)?;
+    (variant == Variant::Standard || FIXED_MODELS.contains(&model))
+        .then_some(CamKernel { model, variant })
+}
+
 /// The published description of one kernel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct KernelInfo {
@@ -46,7 +91,7 @@ struct KernelInfo {
     stock_boot_sha256: String,
     /// Missing in releases up to 1.2.7, which then fit only the named ROM.
     stock_kernel_sha256: Option<String>,
-    /// `fixed` marks the beta `gkifix` kernels.
+    /// See [`Variant::wire`]; missing means standard.
     variant: Option<String>,
 }
 
@@ -61,8 +106,17 @@ impl KernelInfo {
         Ok(info)
     }
 
-    fn is_for(&self, model: &str) -> bool {
-        self.model == model && self.variant.as_deref().is_none_or(|v| v == "standard")
+    fn is_for(&self, wanted: CamKernel) -> bool {
+        let variant = self.variant.as_deref().unwrap_or("standard");
+        self.model == wanted.model && variant == wanted.variant.wire()
+    }
+
+    /// The ROM, for the log; names the variant unless it is the standard one.
+    fn rom_label(&self) -> String {
+        match self.variant.as_deref() {
+            None | Some("standard") => self.rom.clone(),
+            Some(variant) => format!("{} ({variant})", self.rom),
+        }
     }
 }
 
@@ -88,13 +142,13 @@ fn kernel_file(dir: &Path, info: &KernelInfo) -> PathBuf {
 /// Release asset name and URL.
 type Asset = (String, String);
 
-/// Metadata assets of the regular kernels, as `(json, image)` pairs.
-fn kernel_assets(assets: &[Asset]) -> Vec<(&Asset, &Asset)> {
+/// Metadata assets of one variant, as `(json, image)` pairs.
+fn kernel_assets(assets: &[Asset], variant: Variant) -> Vec<(&Asset, &Asset)> {
     assets
         .iter()
         .filter_map(|json| {
             let stem = json.0.strip_suffix(".json")?;
-            stem.strip_prefix("gki-")?;
+            stem.strip_prefix(variant.asset_prefix())?;
             let image = format!("{stem}.Image.xz");
             Some((json, assets.iter().find(|(name, _)| *name == image)?))
         })
@@ -122,9 +176,9 @@ fn check_kernel(kernel: &[u8], info: &KernelInfo) -> Result<()> {
     )))
 }
 
-/// Download every kernel the release has for `model`. Which one fits is known
+/// Download every kernel of the wanted model and variant in the release. Which one fits is known
 /// only once `boot` is dumped, when the network step is over.
-pub fn stage(repo: &str, tag: Option<&str>, model: &str, work_dir: &Path) -> Result<()> {
+pub fn stage(repo: &str, tag: Option<&str>, wanted: CamKernel, work_dir: &Path) -> Result<()> {
     let dir = work_dir.join(STAGE_DIR);
     if dir.exists() {
         fs::remove_dir_all(&dir)?;
@@ -133,12 +187,15 @@ pub fn stage(repo: &str, tag: Option<&str>, model: &str, work_dir: &Path) -> Res
     let client = GitHubClient::new(repo)?.with_relay();
     let (tag, assets) = client.selected_release_assets(tag)?;
     let mut found = false;
-    for (index, (json, image)) in kernel_assets(&assets).into_iter().enumerate() {
+    for (index, (json, image)) in kernel_assets(&assets, wanted.variant)
+        .into_iter()
+        .enumerate()
+    {
         let json_path = dir.join(format!("{index}.download"));
         download_to_file(&json.1, &json_path)?;
         let info = KernelInfo::parse(&fs::read(&json_path)?, &json.0)?;
         fs::remove_file(&json_path)?;
-        if !info.is_for(model) {
+        if !info.is_for(wanted) {
             continue;
         }
         let kernel_path = kernel_file(&dir, &info);
@@ -155,17 +212,19 @@ pub fn stage(repo: &str, tag: Option<&str>, model: &str, work_dir: &Path) -> Res
         live_tr!(
             "GKI",
             "log_cam_gki_kernel_ready",
-            rom = info.rom,
+            rom = info.rom_label(),
             version = info.cam_version
         );
         found = true;
     }
     if !found {
-        return Err(LtboxError::Patch(tr_args!(
-            "err_cam_gki_no_kernel",
-            release = tag,
-            model = model
-        )));
+        let model = wanted.model;
+        return Err(LtboxError::Patch(match wanted.variant {
+            Variant::Standard => {
+                tr_args!("err_cam_gki_no_kernel", release = tag, model = model)
+            }
+            Variant::Fixed => tr_args!("err_cam_gki_no_fixed", release = tag, model = model),
+        }));
     }
     Ok(())
 }
@@ -187,8 +246,8 @@ fn staged(dir: &Path) -> Result<Vec<KernelInfo>> {
 
 /// The kernel built from this stock boot: the ROM's whole image, else any ROM
 /// with the same stock kernel (the newest, when several share it).
-fn matching<'a>(infos: &'a [KernelInfo], boot: &[u8], model: &str) -> Result<&'a KernelInfo> {
-    let infos = || infos.iter().filter(|info| info.is_for(model));
+fn matching<'a>(infos: &'a [KernelInfo], boot: &[u8], wanted: CamKernel) -> Result<&'a KernelInfo> {
+    let infos = || infos.iter().filter(|info| info.is_for(wanted));
     let boot_sha = sha256(boot);
     if let Some(info) = infos().find(|info| same(&info.stock_boot_sha256, &boot_sha)) {
         return Ok(info);
@@ -211,15 +270,15 @@ fn matching<'a>(infos: &'a [KernelInfo], boot: &[u8], model: &str) -> Result<&'a
 
 /// Put the matching staged kernel into `work_dir/boot.img`, giving
 /// `work_dir/new-boot.img`. Refuses a boot that is not a matching stock one.
-pub fn patch_boot(work_dir: &Path, model: &str) -> Result<PathBuf> {
+pub fn patch_boot(work_dir: &Path, wanted: CamKernel) -> Result<PathBuf> {
     let dir = work_dir.join(STAGE_DIR);
     let stock = fs::read(work_dir.join("boot.img"))?;
     let infos = staged(&dir)?;
-    let info = matching(&infos, &stock, model)?;
+    let info = matching(&infos, &stock, wanted)?;
     live_tr!(
         "GKI",
         "log_cam_gki_matched",
-        rom = info.rom,
+        rom = info.rom_label(),
         version = info.cam_version
     );
     let kernel = fs::read(kernel_file(&dir, info))?;
@@ -321,6 +380,18 @@ mod tests {
 
     const TRAILER: [u8; 16384] = [0x11; 16384];
     const MODEL: &str = "TB323FU";
+    const STANDARD: CamKernel = CamKernel {
+        model: MODEL,
+        variant: Variant::Standard,
+    };
+    const FIXED: CamKernel = CamKernel {
+        model: MODEL,
+        variant: Variant::Fixed,
+    };
+
+    fn standard(model: &str) -> CamKernel {
+        kernel_for(model, Variant::Standard).unwrap()
+    }
 
     /// Laid out like the Y700's boot: header, kernel, GKI signature, vbmeta, zeros, footer.
     fn boot(kernel: &[u8], vbmeta: &[u8]) -> Vec<u8> {
@@ -395,19 +466,22 @@ mod tests {
         let new = boot(b"stock", b"rom B");
         let other_rom = boot(b"stock", b"rom C");
         let mut infos = vec![info("043", &old, b"1"), info("088", &new, b"2")];
-        assert_eq!(matching(&infos, &old, MODEL).unwrap().target, "043");
-        assert_eq!(matching(&infos, &new, MODEL).unwrap().target, "088");
+        assert_eq!(matching(&infos, &old, STANDARD).unwrap().target, "043");
+        assert_eq!(matching(&infos, &new, STANDARD).unwrap().target, "088");
         // 1.2.7 and older do not name the stock kernel.
-        assert!(matching(&infos, &other_rom, MODEL).is_err());
+        assert!(matching(&infos, &other_rom, STANDARD).is_err());
 
         for info in &mut infos {
             info.stock_kernel_sha256 = Some(sha256(b"stock"));
         }
-        assert_eq!(matching(&infos, &other_rom, MODEL).unwrap().target, "088");
+        assert_eq!(
+            matching(&infos, &other_rom, STANDARD).unwrap().target,
+            "088"
+        );
         // An image that already carries another kernel is not stock.
         let patched = pack(&new, b"cam").unwrap();
-        assert!(matching(&infos, &patched, MODEL).is_err());
-        assert!(matching(&infos, &old, "TB522FU").is_err());
+        assert!(matching(&infos, &patched, STANDARD).is_err());
+        assert!(matching(&infos, &old, standard("TB324ZC")).is_err());
     }
 
     #[test]
@@ -418,9 +492,10 @@ mod tests {
             let mut theirs = info("theirs", &stock, b"1");
             theirs.model = other.into();
             theirs.stock_kernel_sha256 = Some(sha256(b"stock"));
+            let (model, other) = (standard(model), standard(other));
             assert!(matching(std::slice::from_ref(&theirs), &stock, model).is_err());
             let mut ours = info("ours", b"another rom", b"2");
-            ours.model = model.into();
+            ours.model = model.model.into();
             ours.stock_kernel_sha256 = Some(sha256(b"stock"));
             let both = [ours, theirs];
             assert_eq!(matching(&both, &stock, model).unwrap().target, "ours");
@@ -429,11 +504,32 @@ mod tests {
     }
 
     #[test]
-    fn beta_variant_is_never_matched() {
+    fn only_the_chosen_variant_is_matched() {
         let stock = boot(b"stock", b"rom A");
         let mut fixed = info("043", &stock, b"1");
         fixed.variant = Some("fixed".into());
-        assert!(matching(&[fixed], &stock, MODEL).is_err());
+        assert!(matching(std::slice::from_ref(&fixed), &stock, STANDARD).is_err());
+        let plain = info("043", &stock, b"2");
+        assert!(matching(std::slice::from_ref(&plain), &stock, FIXED).is_err());
+        let both = [plain, fixed];
+        for (wanted, kernel) in [(STANDARD, b"2"), (FIXED, b"1")] {
+            let found = matching(&both, &stock, wanted).unwrap();
+            assert_eq!(found.kernel_sha256, sha256(kernel));
+        }
+        let mut unknown = info("043", &stock, b"3");
+        unknown.variant = Some("next".into());
+        for wanted in [STANDARD, FIXED] {
+            assert!(matching(std::slice::from_ref(&unknown), &stock, wanted).is_err());
+        }
+    }
+
+    #[test]
+    fn the_fixed_kernel_is_offered_only_where_cam_builds_it() {
+        assert_eq!(kernel_for("tb323fu", Variant::Fixed), Some(FIXED));
+        assert!(kernel_for("TB324ZC", Variant::Standard).is_some());
+        for model in ["TB324ZC", "TB322FC", "TB522FU", ""] {
+            assert_eq!(kernel_for(model, Variant::Fixed), None, "{model}");
+        }
     }
 
     #[test]
@@ -449,7 +545,7 @@ mod tests {
                 (info("088", &stock, b"cam 088"), b"cam 088"),
             ],
         );
-        let output = patch_boot(work.path(), MODEL).unwrap();
+        let output = patch_boot(work.path(), STANDARD).unwrap();
         assert_eq!(fs::read(output).unwrap(), boot(b"cam 088", b"rom B"));
         assert_eq!(fs::read(work.path().join("boot.img")).unwrap(), stock);
     }
@@ -462,13 +558,13 @@ mod tests {
             let work = tempfile::tempdir().unwrap();
             let published = info("088", &stock, b"cam");
             stage_local(work.path(), dumped, &[(published, kernel)]);
-            assert!(patch_boot(work.path(), MODEL).is_err());
+            assert!(patch_boot(work.path(), STANDARD).is_err());
             assert!(!work.path().join("new-boot.img").exists());
         }
     }
 
     #[test]
-    fn only_regular_kernels_with_an_image_are_listed() {
+    fn only_kernels_of_the_variant_with_an_image_are_listed() {
         let assets: Vec<(String, String)> = [
             "CamKernelSU.apk",
             "gki-y700g5-088-33450.Image.xz",
@@ -479,14 +575,19 @@ mod tests {
         ]
         .map(|name| (name.to_owned(), String::new()))
         .into();
-        let names: Vec<_> = kernel_assets(&assets)
-            .into_iter()
-            .map(|(json, image)| (json.0.as_str(), image.0.as_str()))
-            .collect();
-        assert_eq!(
-            names,
-            [("gki-y700g5-088-33450.json", "gki-y700g5-088-33450.Image.xz")]
-        );
+        for (variant, stem) in [
+            (Variant::Standard, "gki-y700g5-088-33450"),
+            (Variant::Fixed, "gkifix-y700g5-088-33450"),
+        ] {
+            let names: Vec<_> = kernel_assets(&assets, variant)
+                .into_iter()
+                .map(|(json, image)| (json.0.clone(), image.0.clone()))
+                .collect();
+            assert_eq!(
+                names,
+                [(format!("{stem}.json"), format!("{stem}.Image.xz"))]
+            );
+        }
     }
 
     #[test]
@@ -516,7 +617,11 @@ mod tests {
         let info = KernelInfo::parse(&json, "kernel.json").unwrap();
         let xz = fs::File::open(fixture.join("kernel.xz")).unwrap();
         let kernel = unpack_kernel(xz, &info).unwrap();
-        let model = info.model.clone();
+        let variant = match info.variant.as_deref() {
+            Some("fixed") => Variant::Fixed,
+            _ => Variant::Standard,
+        };
+        let wanted = kernel_for(&info.model, variant).expect("a published kernel");
         let stock_path = fixture.join("stock.img");
         let work = tempfile::tempdir().unwrap();
         stage_local(
@@ -524,8 +629,7 @@ mod tests {
             &fs::read(&stock_path).unwrap(),
             &[(info, &kernel)],
         );
-        let model = supported_model(&model).expect("a model with a kernel");
-        let output = patch_boot(work.path(), model).unwrap();
+        let output = patch_boot(work.path(), wanted).unwrap();
         // The pipeline's GBL step, which needs a signed stock image.
         let avb = crate::avb::extract_image_avb_info(&stock_path).unwrap();
         assert!(avb.public_key_sha1.is_some_and(|key| !key.is_empty()));
@@ -542,26 +646,32 @@ mod tests {
     #[ignore = "downloads from GitHub"]
     fn live_release_kernels_are_staged() {
         let repo = "peo1108/Cam-Kernel-SU";
-        for (model, tag, kernels) in [
-            ("TB323FU", None, 2),
-            ("TB323FU", Some("cam-v1.2.8-beta.7"), 2),
-            ("TB324ZC", Some("cam-v1.2.8-beta.8"), 1),
+        for (wanted, tag, kernels) in [
+            (STANDARD, None, 2),
+            (STANDARD, Some("cam-v1.2.8-beta.8"), 2),
+            (FIXED, Some("cam-v1.2.8-beta.8"), 2),
+            (standard("TB324ZC"), Some("cam-v1.2.8-beta.8"), 1),
         ] {
             let work = tempfile::tempdir().unwrap();
-            stage(repo, tag, model, work.path()).unwrap();
+            stage(repo, tag, wanted, work.path()).unwrap();
             let dir = work.path().join(STAGE_DIR);
             let infos = staged(&dir).unwrap();
-            assert_eq!(infos.len(), kernels, "{model} {tag:?}");
+            assert_eq!(infos.len(), kernels, "{wanted:?} {tag:?}");
             for info in &infos {
-                assert_eq!(info.model, model);
+                assert!(info.is_for(wanted));
                 check_kernel(&fs::read(kernel_file(&dir, info)).unwrap(), info).unwrap();
             }
         }
-        // 1.2.7 predates the Wuji kernel.
-        let work = tempfile::tempdir().unwrap();
-        let error = stage(repo, Some("cam-v1.2.7"), "TB324ZC", work.path())
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("err_cam_gki_no_kernel"), "{error}");
+        // 1.2.7 predates the Wuji kernel and the fixed variant.
+        for (wanted, key) in [
+            (standard("TB324ZC"), "err_cam_gki_no_kernel"),
+            (FIXED, "err_cam_gki_no_fixed"),
+        ] {
+            let work = tempfile::tempdir().unwrap();
+            let error = stage(repo, Some("cam-v1.2.7"), wanted, work.path())
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(key), "{error}");
+        }
     }
 }

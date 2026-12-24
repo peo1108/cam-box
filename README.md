@@ -21,6 +21,7 @@ Cam Box là bản fork độc lập của [LTBox](https://github.com/miner7222/L
 ## Khác gì so với LTBox
 
 - **Cam Kernel SU** có sẵn trong nhóm KernelSU (chế độ LKM, thêm GKI cho TB323FU và TB324ZC), đứng đầu và được khuyên dùng. Bản ổn định mới nhất luôn đứng đầu danh sách phiên bản.
+  - TB323FU có hai kernel GKI để chọn: **Thường** (kernel gốc của ROM, chỉ thêm Cam; mặc định) và **Vá lỗi** (thêm các bản vá bảo mật, chống treo, chống khựng; còn thử nghiệm). Chọn Vá lỗi thì danh sách chỉ hiện các bản phát hành có kernel đó.
   - Kernel GKI cho TB324ZC (Y700 Wuji) đã chạy được trên máy thật, và cần Cam Kernel SU **1.2.8-beta.8 trở lên** (bản thử nghiệm; bản ổn định 1.2.7 chưa có). Kernel trong bản đó làm từ ROM **2.0.10.165**; máy có kernel gốc khác thì Cam Box dừng trước khi ghi.
 - Cài song song được với LTBox: tên file, thư mục dữ liệu và ID ứng dụng đều riêng.
 - Tự cập nhật từ repo này, không lấy bản của LTBox.

@@ -135,7 +135,7 @@ pub fn stage_root_manager_apk(cfg: &RootPipelineConfig) -> Result<Option<PathBuf
         fs::remove_file(&manager_apk).ok();
     }
 
-    if cfg.gki_mode && cfg.cam_gki_model.is_none() {
+    if cfg.gki_mode && cfg.cam_gki.is_none() {
         let Some(kernel_zip) = cfg.gki_kernel_zip.as_ref() else {
             return Ok(None);
         };

@@ -168,7 +168,7 @@ fn build_fixture_output(
         kernel_version: Some("6.1.0".into()),
         kernel_gki_branch: None,
         gki_mode: false,
-        cam_gki_model: None,
+        cam_gki: None,
         kpm_paths: Vec::new(),
         superkey: String::new(),
         magisk_forks_apk: None,

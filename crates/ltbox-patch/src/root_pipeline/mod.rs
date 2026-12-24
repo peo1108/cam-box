@@ -198,9 +198,9 @@ pub struct RootPipelineConfig {
     /// GKI mode → patch `boot.img` via `gki::patch_boot` instead of the
     /// Magisk/KSU ramdisk path.
     pub gki_mode: bool,
-    /// GKI mode with Cam's published kernel instead of a file: the canonical
-    /// model it is for ([`crate::cam_gki::supported_model`]).
-    pub cam_gki_model: Option<&'static str>,
+    /// GKI mode with Cam's published kernel instead of a file
+    /// ([`crate::cam_gki::kernel_for`]).
+    pub cam_gki: Option<crate::cam_gki::CamKernel>,
     /// APatch: `.kpm` modules to embed.
     pub kpm_paths: Vec<PathBuf>,
     /// APatch: empty for default signature/UID auth, or an optional user key
@@ -491,10 +491,10 @@ pub fn provider_repo(provider: RootProvider) -> Option<&'static str> {
 pub fn stage_root_payload(cfg: &RootPipelineConfig) -> Result<()> {
     fs::create_dir_all(&cfg.work_dir)?;
     if cfg.gki_mode {
-        if let Some(model) = cfg.cam_gki_model {
+        if let Some(kernel) = cfg.cam_gki {
             let repo = provider_repo(RootProvider::CamKernelSU)
                 .ok_or_else(|| LtboxError::Patch("Cam provider repo missing".into()))?;
-            crate::cam_gki::stage(repo, cfg.release_tag.as_deref(), model, &cfg.work_dir)?;
+            crate::cam_gki::stage(repo, cfg.release_tag.as_deref(), kernel, &cfg.work_dir)?;
         }
         return Ok(());
     }
@@ -686,8 +686,8 @@ pub fn build_patched_artifacts(
     }
 
     let (patched_root_image, skroot_root_key) =
-        if let Some(model) = cfg.cam_gki_model.filter(|_| cfg.gki_mode) {
-            (crate::cam_gki::patch_boot(&cfg.work_dir, model)?, None)
+        if let Some(kernel) = cfg.cam_gki.filter(|_| cfg.gki_mode) {
+            (crate::cam_gki::patch_boot(&cfg.work_dir, kernel)?, None)
         } else if cfg.gki_mode {
             // GKI: swap kernel blob from user's AnyKernel3 zip — no GitHub fetch.
             let kernel_zip = cfg.gki_kernel_zip.as_ref().ok_or_else(|| {
@@ -928,7 +928,7 @@ mod root_target_tests {
             kernel_version: None,
             kernel_gki_branch: None,
             gki_mode: false,
-            cam_gki_model: None,
+            cam_gki: None,
             kpm_paths: Vec::new(),
             superkey: String::new(),
             magisk_forks_apk: None,

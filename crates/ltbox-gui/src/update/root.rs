@@ -49,9 +49,11 @@ impl App {
             return false;
         }
         if self.root.is_cam_gki()
-            && ltbox_patch::cam_gki::supported_model(&self.device.model).is_none()
+            && ltbox_patch::cam_gki::kernel_for(&self.device.model, self.root.gki_variant).is_none()
         {
             self.root.provider = None;
+            self.root.gki_variant = Default::default();
+            self.root.release_tag = None;
             self.root.step = RootStep::Provider;
             self.error_msg = Some(tr_args!(
                 "model_unsupported",
@@ -111,6 +113,7 @@ impl App {
         let request = RootRequest {
             family,
             mode: self.root.mode,
+            gki_variant: self.root.gki_variant,
             provider,
             version: self.root.version,
             file_path: self.root.file_path.clone(),
@@ -155,6 +158,7 @@ impl App {
                     _ => None,
                 };
                 self.root.mode = None;
+                self.root.gki_variant = Default::default();
                 self.root.skroot_flavor = None;
                 self.root.version = None;
                 self.root.nightly_source = None;
@@ -196,6 +200,7 @@ impl App {
                     // GKI offers only Cam or a file, so an LKM pick must not carry over.
                     self.root.provider = None;
                     self.root.release_tag = None;
+                    self.root.gki_variant = Default::default();
                 }
                 self.root.mode = Some(m);
                 self.root.file_path = None;
@@ -211,6 +216,17 @@ impl App {
                     return Task::none();
                 }
                 self.root.skroot_flavor = Some(flavor);
+                Task::none()
+            }
+            RootMsg::RootGkiVariant(variant) => {
+                if ltbox_patch::cam_gki::kernel_for(&self.device.model, variant).is_none() {
+                    return Task::none();
+                }
+                // The variants are not in the same releases.
+                self.root.release_tag = None;
+                self.root.release_request = None;
+                self.root.release_popup_open = false;
+                self.root.gki_variant = variant;
                 Task::none()
             }
             RootMsg::RootVersion(v) => {
@@ -316,6 +332,11 @@ impl App {
                         Provider::APatch => RootProvider::APatch,
                     };
                     let nightly = self.root.step == RootStep::NightlySource;
+                    // Offer only releases that have the chosen kernel.
+                    let kernel_prefix = self
+                        .root
+                        .is_cam_gki()
+                        .then(|| self.root.gki_variant.asset_prefix());
                     let Some(repo) = provider_repo(provider) else {
                         return Task::none();
                     };
@@ -347,7 +368,7 @@ impl App {
                                         )
                                     } else if provider == RootProvider::CamKernelSU {
                                         // Its betas outnumber the five listed releases.
-                                        client.recent_releases_stable_first()
+                                        client.recent_releases_stable_first(kernel_prefix)
                                     } else {
                                         client.recent_published_releases()
                                     }
@@ -641,6 +662,45 @@ mod tests {
         assert_eq!(app.root.release_tag.as_deref(), Some("cam-v1.2.8"));
         assert!(!app.root.release_popup_open);
         assert_ne!(app.root.step, RootStep::Provider);
+    }
+
+    #[test]
+    fn the_fixed_kernel_is_chosen_only_where_cam_builds_it() {
+        use ltbox_patch::cam_gki::Variant;
+        for (model, expected) in [("TB323FU", Variant::Fixed), ("TB324ZC", Variant::Standard)] {
+            let mut app = gki_app(model);
+            let _ = app.update_root(RootMsg::RootProvider(Provider::CamKernelSU));
+            assert_eq!(app.root.gki_variant, Variant::Standard);
+            let _ = app.update_root(RootMsg::RootGkiVariant(Variant::Fixed));
+            assert_eq!(app.root.gki_variant, expected, "{model}");
+        }
+    }
+
+    #[test]
+    fn changing_the_kernel_variant_drops_the_chosen_release() {
+        use ltbox_patch::cam_gki::Variant;
+        let mut app = gki_app("TB323FU");
+        let _ = app.update_root(RootMsg::RootProvider(Provider::CamKernelSU));
+        app.root.release_tag = Some("cam-v1.2.7".into());
+        let _ = app.update_root(RootMsg::RootGkiVariant(Variant::Fixed));
+        assert!(app.root.release_tag.is_none() && app.root.is_cam_gki());
+        // Another mode starts over with the standard kernel.
+        let _ = app.update_root(RootMsg::RootMode(RootMode::Lkm));
+        assert_eq!(app.root.gki_variant, Variant::Standard);
+    }
+
+    #[test]
+    fn the_fixed_kernel_does_not_start_on_another_model() {
+        use ltbox_patch::cam_gki::Variant;
+        let mut app = gki_app("TB323FU");
+        let _ = app.update_root(RootMsg::RootProvider(Provider::CamKernelSU));
+        let _ = app.update_root(RootMsg::RootGkiVariant(Variant::Fixed));
+        app.root.step = RootStep::Confirm;
+        app.device.model = "TB324ZC".into();
+        let _ = app.update_root(RootMsg::RootExecStart);
+        assert_eq!(app.root.step, RootStep::Provider);
+        assert_eq!(app.root.gki_variant, Variant::Standard);
+        assert!(app.root.provider.is_none() && app.error_msg.is_some());
     }
 
     #[test]

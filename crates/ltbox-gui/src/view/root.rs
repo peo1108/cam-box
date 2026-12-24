@@ -7,6 +7,13 @@ use iced::{Element, Length, Theme};
 use ltbox_core::tr_args;
 use theme::with_alpha;
 
+fn gki_variant_label(variant: ltbox_patch::cam_gki::Variant) -> &'static str {
+    match variant {
+        ltbox_patch::cam_gki::Variant::Standard => "root_gki_standard",
+        ltbox_patch::cam_gki::Variant::Fixed => "root_gki_fixed",
+    }
+}
+
 impl App {
     pub(crate) fn view_root_wizard(&self) -> Element<'_, Message> {
         // Run-ID / kernel-version popups are overlays from `view()`'s layer
@@ -621,6 +628,9 @@ impl App {
                     self.t("root_recommended_tip"),
                 ),
             ));
+            if self.root.is_cam_gki() {
+                content = content.push(self.gki_variant_choice());
+            }
         }
         let mut content = content
             .push(
@@ -669,6 +679,37 @@ impl App {
             ));
         }
         scrollable(content).height(Length::Fill).into()
+    }
+
+    /// Cam's two GKI kernels; empty on a model that has only one.
+    fn gki_variant_choice(&self) -> Element<'_, Message> {
+        use ltbox_patch::cam_gki::{Variant, kernel_for};
+        if kernel_for(&self.device.model, Variant::Fixed).is_none() {
+            return column![].into();
+        }
+        let chosen = self.root.gki_variant;
+        let options = [Variant::Standard, Variant::Fixed]
+            .map(|variant| {
+                (
+                    self.t(gki_variant_label(variant)).to_string(),
+                    variant == chosen,
+                    Message::Root(RootMsg::RootGkiVariant(variant)),
+                )
+            })
+            .into();
+        let desc = match chosen {
+            Variant::Standard => "root_gki_standard_desc",
+            Variant::Fixed => "root_gki_fixed_desc",
+        };
+        column![
+            super::settings::settings_segmented_control(options, true),
+            text(self.t(desc))
+                .size(theme::text_size::BODY_SMALL)
+                .style(muted_style),
+        ]
+        .spacing(6)
+        .padding([10, 0])
+        .into()
     }
 
     pub(crate) fn root_folder_step(&self) -> Element<'_, Message> {
@@ -921,7 +962,11 @@ impl App {
         if self.root.is_cam_gki() {
             grid_rows.push(confirm_definition_row(
                 self.t("root_step_kernel"),
-                self.t(Provider::CamKernelSU.label_key()),
+                &format!(
+                    "{} · {}",
+                    self.t(Provider::CamKernelSU.label_key()),
+                    self.t(gki_variant_label(self.root.gki_variant))
+                ),
             ));
             if let Some(tag) = self.root.release_tag.as_deref() {
                 grid_rows.push(confirm_definition_row(self.t("root_confirm_release"), tag));

@@ -369,7 +369,7 @@ fn a17_root_pipeline_outputs_only_the_detected_system_owner() {
         kernel_version: None,
         kernel_gki_branch: None,
         gki_mode: false,
-        cam_gki_model: None,
+        cam_gki: None,
         kpm_paths: Vec::new(),
         superkey: String::new(),
         magisk_forks_apk: None,

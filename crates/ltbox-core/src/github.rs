@@ -89,6 +89,11 @@ fn recent_releases(releases: Vec<Release>) -> Vec<PublishedRelease> {
     newest_first(releases).into_iter().take(5).collect()
 }
 
+fn with_asset(mut releases: Vec<Release>, prefix: &str) -> Vec<Release> {
+    releases.retain(|release| release.assets.iter().any(|a| a.name.starts_with(prefix)));
+    releases
+}
+
 /// Like [`recent_releases`], with the newest stable release moved to the front.
 /// Frequent betas can otherwise push it out of the list altogether.
 fn stable_first_releases(releases: Vec<Release>) -> Vec<PublishedRelease> {
@@ -345,9 +350,17 @@ impl GitHubClient {
         self.published_releases().map(recent_releases)
     }
 
-    /// Five releases led by the newest stable one, then the newest others.
-    pub fn recent_releases_stable_first(&self) -> Result<Vec<PublishedRelease>> {
-        self.published_releases().map(stable_first_releases)
+    /// Five releases led by the newest stable one, then the newest others. With
+    /// `asset_prefix`, only those that have an asset whose name starts with it.
+    pub fn recent_releases_stable_first(
+        &self,
+        asset_prefix: Option<&str>,
+    ) -> Result<Vec<PublishedRelease>> {
+        let mut releases = self.published_releases()?;
+        if let Some(prefix) = asset_prefix {
+            releases = with_asset(releases, prefix);
+        }
+        Ok(stable_first_releases(releases))
     }
 
     fn published_releases(&self) -> Result<Vec<Release>> {
@@ -946,6 +959,26 @@ mod tests {
                 "cam-v1.2.8-beta.3"
             ]
         );
+    }
+
+    #[test]
+    fn releases_without_the_wanted_asset_are_left_out_before_the_list_is_cut() {
+        let release = |id: u32, asset: &str| {
+            format!(
+                r#"{{"id": {id}, "tag_name": "v{id}", "assets": [{{"name": "{asset}", "browser_download_url": ""}}], "prerelease": true, "published_at": "2026-12-{id:02}T00:00:00Z"}}"#
+            )
+        };
+        let mut json = vec![release(1, "gkifix-a.json")];
+        json.extend((2..=8).map(|id| release(id, "gki-a.json")));
+        let tags = |prefix| -> Vec<String> {
+            let releases = serde_json::from_str(&format!("[{}]", json.join(","))).unwrap();
+            stable_first_releases(with_asset(releases, prefix))
+                .into_iter()
+                .map(|release| release.tag)
+                .collect()
+        };
+        assert_eq!(tags("gkifix-"), ["v1"]);
+        assert_eq!(tags("gki-"), ["v8", "v7", "v6", "v5", "v4"]);
     }
 
     #[test]

@@ -255,6 +255,7 @@ impl Message {
                 | RootMsg::RootProvider(..)
                 | RootMsg::RootMode(..)
                 | RootMsg::RootSkrootFlavor(..)
+                | RootMsg::RootGkiVariant(..)
                 | RootMsg::RootVersion(..)
                 | RootMsg::RootReleasesLoaded(..)
                 | RootMsg::RootReleaseSelect(..)

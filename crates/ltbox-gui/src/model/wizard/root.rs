@@ -45,6 +45,8 @@ pub(crate) struct RootWizard {
     pub(crate) family: Option<Family>,
     pub(crate) mode: Option<RootMode>,
     pub(crate) skroot_flavor: Option<SkrootFlavor>,
+    /// Which of Cam's GKI kernels; only used while [`Self::is_cam_gki`].
+    pub(crate) gki_variant: ltbox_patch::cam_gki::Variant,
     pub(crate) provider: Option<Provider>,
     pub(crate) version: Option<VerChoice>,
     pub(crate) release_tag: Option<String>,

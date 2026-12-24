@@ -183,6 +183,8 @@ fn resolve_provider_version(
 pub(crate) struct RootRequest {
     pub(crate) family: Option<Family>,
     pub(crate) mode: Option<RootMode>,
+    /// Used only with Cam's GKI kernel.
+    pub(crate) gki_variant: ltbox_patch::cam_gki::Variant,
     pub(crate) provider: Option<Provider>,
     pub(crate) version: Option<VerChoice>,
     pub(crate) file_path: Option<String>,
@@ -248,6 +250,7 @@ pub(crate) fn root_worker(
     let RootRequest {
         family,
         mode,
+        gki_variant,
         provider,
         version,
         file_path,
@@ -279,19 +282,19 @@ pub(crate) fn root_worker(
     }
     let family = family.ok_or_else(|| tr("err_root_family_missing"))?;
     // Cam's published kernel, unless a kernel file was picked.
-    let cam_gki_model =
-        if is_gki_route && provider == Some(Provider::CamKernelSU) && file_path.is_none() {
-            Some(
-                ltbox_patch::cam_gki::supported_model(&device_model)
-                    .ok_or_else(|| tr_args!("model_unsupported", model = device_model.as_str()))?,
-            )
-        } else {
-            None
-        };
+    let cam_gki = if is_gki_route && provider == Some(Provider::CamKernelSU) && file_path.is_none()
+    {
+        Some(
+            ltbox_patch::cam_gki::kernel_for(&device_model, gki_variant)
+                .ok_or_else(|| tr_args!("model_unsupported", model = device_model.as_str()))?,
+        )
+    } else {
+        None
+    };
     let is_skroot_route = family == Family::Skroot;
     let (provider, version) =
         resolve_provider_version(is_gki_route, is_skroot_route, provider, version)?;
-    let provider = if cam_gki_model.is_some() {
+    let provider = if cam_gki.is_some() {
         Provider::CamKernelSU
     } else {
         provider
@@ -453,7 +456,7 @@ pub(crate) fn root_worker(
             None
         },
         gki_mode: is_gki_route,
-        cam_gki_model,
+        cam_gki,
         kpm_paths: kpm_paths.clone(),
         // APatch defaults to signature/UID authorization without a preset key.
         superkey: String::new(),
@@ -1038,13 +1041,34 @@ mod tests {
     }
 
     #[test]
+    fn the_fixed_kernel_is_refused_on_a_model_without_one() {
+        let app = crate::App::default();
+        let result = root_worker(
+            RootRequest {
+                family: Some(Family::KernelSU),
+                mode: Some(RootMode::Gki),
+                gki_variant: ltbox_patch::cam_gki::Variant::Fixed,
+                provider: Some(Provider::CamKernelSU),
+                device_model: "TB324ZC".into(),
+                ..RootRequest::default()
+            },
+            app.live_labels(),
+            PhaseReporter::from_labels(vec!["prepare".into()]),
+        );
+        let expected = tr_args!("model_unsupported", model = "TB324ZC");
+        assert_eq!(result.unwrap_err(), expected);
+    }
+
+    #[test]
     fn a_release_without_a_cam_kernel_asks_for_a_newer_one() {
         // Tests install no translator, so read the English text itself.
         let english: std::collections::HashMap<String, String> =
             serde_json::from_str(include_str!("../../lang/en.json")).unwrap();
-        let text = &english["err_cam_gki_no_kernel"];
-        for part in ["{release}", "{model}", "newer release"] {
-            assert!(text.contains(part), "{text}");
+        for key in ["err_cam_gki_no_kernel", "err_cam_gki_no_fixed"] {
+            let text = &english[key];
+            for part in ["{release}", "{model}", "newer release"] {
+                assert!(text.contains(part), "{text}");
+            }
         }
     }
 

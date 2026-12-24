@@ -90,7 +90,7 @@ pub struct ApplyReport { pub items: Vec<(String, PackageOutcome)>, pub connectio
 `#[cfg(test)] FakeShell` maps a command to queued replies, records commands and pushes, and fails the test on an unexpected command.
 
 - [ ] Rules tests:
-  - `com.tencent.mm` is bloat; `com.zui.game` is bloat; `com.zui.gamex` is not (exact unless the pattern ends in `.`).
+  - `com.tencent.mm` is bloat as a system package only (a prefix never marks the user's own apps); `com.zui.game` is bloat; `com.zui.gamex` is not (exact unless the pattern ends in `.`).
   - `com.lenovo.lsf` is bloat; `com.lenovo.lsf.device` is protected.
   - Protected, never bloat: `com.lenovo.ota`, `com.tblenovo.lenovowhatsnew`, `com.lenovo.tbengine`, `com.topjohnwu.magisk`, `io.github.vvb2060.magisk`, `me.weishu.kernelsu`, `com.rifsxd.ksunext`, `org.bakasu.bakasu`, `cam.caesar.vn`, `me.bmax.apatch`, `com.linux.permissionmanager`.
   - No bloat pattern is itself protected.

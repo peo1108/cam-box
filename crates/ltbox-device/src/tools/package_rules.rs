@@ -1,6 +1,8 @@
 //! Which packages must never be touched and which are known preinstalled
 //! clutter on ZUI / ZUXOS. A pattern ending in `.` is a prefix, any other one
 //! is an exact name; both ignore case. Protected always wins over bloat.
+//! A bloat prefix covers system packages only: the user's own apps share the
+//! vendors (games above all), and only an exact name may mark those.
 
 const PROTECTED: &[&str] = &[
     "android",
@@ -142,6 +144,14 @@ const BLOAT: &[(&str, &str)] = &[
     ("com.changba.", "Changba (karaoke)"),
     ("com.kuaishou.", "Kuaishou"),
     ("com.snda.", "Shanda"),
+    // Preinstalled, often not as system packages, under the prefixes above.
+    ("com.netease.cloudmusic", "NetEase"),
+    ("com.qihoo.aiwork", "Qihoo 360"),
+    ("com.qiyi.video.pad", "iQiyi"),
+    ("com.sina.weibo", "Weibo / Sina"),
+    ("com.sohu.inputmethod.sogou.oem", "Sohu"),
+    ("com.ss.android.ugc.aweme", "ByteDance (Douyin/Toutiao)"),
+    ("com.youku.phone", "Youku"),
     // Common global stubs.
     (
         "com.amazon.mShop.android.shopping",
@@ -185,13 +195,13 @@ pub fn is_protected(pkg: &str) -> bool {
 }
 
 /// What a known preinstalled package is, or `None` if it is not one or is protected.
-pub fn bloat_label(pkg: &str) -> Option<&'static str> {
+pub fn bloat_label(pkg: &str, system: bool) -> Option<&'static str> {
     if is_protected(pkg) {
         return None;
     }
     BLOAT
         .iter()
-        .find(|(pattern, _)| matches(pattern, pkg))
+        .find(|(pattern, _)| (system || !pattern.ends_with('.')) && matches(pattern, pkg))
         .map(|&(_, label)| label)
 }
 
@@ -219,12 +229,42 @@ mod tests {
             "COM.ZUI.GAME",
             "com.ucmobile",
         ] {
-            assert!(bloat_label(bloat).is_some(), "{bloat}");
+            assert!(bloat_label(bloat, true).is_some(), "{bloat}");
         }
-        assert_eq!(bloat_label("com.zui.gamex"), None);
-        assert_eq!(bloat_label("com.tencent"), None);
+        assert_eq!(bloat_label("com.zui.gamex", true), None);
+        assert_eq!(bloat_label("com.tencent", true), None);
         assert!(is_protected("com.lenovo.lsf.device"));
         assert!(!is_protected("com.lenovo.lsf"));
+    }
+
+    #[test]
+    fn a_prefix_rule_marks_system_packages_only() {
+        for game in [
+            "com.tencent.ig",
+            "com.tencent.igce",
+            "com.supercell.clashofclans",
+        ] {
+            assert_eq!(bloat_label(game, false), None, "{game}");
+        }
+        assert_eq!(bloat_label("com.baidu.map.location", true), Some("Baidu"));
+        assert_eq!(bloat_label("com.baidu.map.location", false), None);
+    }
+
+    #[test]
+    fn preinstalled_apps_known_by_name_are_bloat_system_or_not() {
+        for (pkg, label) in [
+            ("com.netease.cloudmusic", "NetEase"),
+            ("com.qihoo.aiwork", "Qihoo 360"),
+            ("com.qiyi.video.pad", "iQiyi"),
+            ("com.sina.weibo", "Weibo / Sina"),
+            ("com.sohu.inputmethod.sogou.oem", "Sohu"),
+            ("com.ss.android.ugc.aweme", "ByteDance (Douyin/Toutiao)"),
+            ("com.youku.phone", "Youku"),
+        ] {
+            for system in [false, true] {
+                assert_eq!(bloat_label(pkg, system), Some(label), "{pkg}");
+            }
+        }
     }
 
     #[test]
@@ -246,7 +286,8 @@ mod tests {
             "com.linux.permissionmanager",
         ] {
             assert!(is_protected(pkg), "{pkg}");
-            assert_eq!(bloat_label(pkg), None, "{pkg}");
+            assert_eq!(bloat_label(pkg, true), None, "{pkg}");
+            assert_eq!(bloat_label(pkg, false), None, "{pkg}");
         }
     }
 

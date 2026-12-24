@@ -64,7 +64,7 @@ Ba trang mới cần ADB trong hệ thống. Chưa có ADB thì trang vẫn mở
 
 **Tab Gỡ**
 - Quét rồi hiện danh sách có nhãn: rác, app thường, hệ thống, đã gỡ, được bảo vệ. Có ô tìm, lọc "chỉ app rác" và "ẩn app hệ thống".
-- Gỡ, Vô hiệu hóa, Phục hồi các app đã chọn; hộp xác nhận nêu tên app. App rác được chọn sẵn.
+- Gỡ, Vô hiệu hóa, Phục hồi các app đã chọn; hộp xác nhận nêu tên app. App rác được chọn sẵn. Luật tên đúng đánh dấu rác dù là app hệ thống hay không; luật tiền tố (tên hãng) chỉ đánh dấu app hệ thống, để game và app người dùng tự cài không bị coi là rác.
 - Gỡ chỉ áp dụng cho user 0. Máy không cho gỡ (Android 17 chặn một số app hệ thống) thì chuyển sang vô hiệu hóa và báo rõ. Phục hồi xử lý được cả hai trường hợp.
 - Lưu danh sách đã gỡ ra file để phục hồi sau này.
 - Không chọn được app được bảo vệ. Giữ danh sách cũ và thêm Manager của mọi hãng root mà Cam Box hỗ trợ.

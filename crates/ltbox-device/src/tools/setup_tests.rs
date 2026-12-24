@@ -218,6 +218,42 @@ fn debloat_removes_installed_bloat_only_and_keeps_data() {
 }
 
 #[test]
+fn debloat_leaves_the_users_games_alone() {
+    let mut sh = FakeShell::default();
+    scan_replies(
+        &mut sh,
+        "package:/a=com.tencent.ig\npackage:/a=com.tencent.igce\n\
+         package:/a=com.supercell.clashofclans\npackage:/a=com.sina.weibo",
+        "",
+        "",
+    );
+    sh.reply("pm uninstall -k --user 0 com.sina.weibo", "Success");
+    assert_eq!(one(&mut sh, &plan(&[SetupStep::Debloat])), done("1"));
+    assert_eq!(
+        commands(&sh)[4..],
+        ["pm uninstall -k --user 0 com.sina.weibo"]
+    );
+}
+
+#[test]
+fn only_what_scan_labels_is_junk() {
+    let mut sh = FakeShell::default();
+    scan_replies(
+        &mut sh,
+        "package:/a=com.tencent.ig\npackage:/a=com.sina.weibo\npackage:/a=com.lenovo.ota",
+        "",
+        "package:com.lenovo.ota",
+    );
+    let junk: Vec<String> = scan(&mut sh)
+        .unwrap()
+        .into_iter()
+        .filter(is_junk)
+        .map(|p| p.name)
+        .collect();
+    assert_eq!(junk, ["com.sina.weibo"]);
+}
+
+#[test]
 fn debloat_reports_what_could_not_be_removed() {
     let mut sh = FakeShell::default();
     scan_replies(&mut sh, "package:/a=com.zui.game", "", "");

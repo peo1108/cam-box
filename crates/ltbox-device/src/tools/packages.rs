@@ -92,7 +92,7 @@ pub fn scan(sh: &mut dyn DeviceShell) -> Result<Vec<PackageEntry>, AdbError> {
             },
             system,
             protected: is_protected(name),
-            bloat: bloat_label(name),
+            bloat: bloat_label(name, system),
         })
         .collect();
     entries.sort_by(|a, b| (group(a), &a.name).cmp(&(group(b), &b.name)));
@@ -300,6 +300,34 @@ mod tests {
         ]
         .map(|(n, st, sy, p, b)| (n.to_string(), st, sy, p, b));
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn scan_leaves_the_users_own_apps_unlabelled() {
+        let mut sh = scan_shell(
+            "package:/a=com.tencent.ig\npackage:/a=com.tencent.igce\n\
+             package:/a=com.supercell.clashofclans\npackage:/a=com.sina.weibo\n\
+             package:/a=com.baidu.map.location",
+            "package:com.baidu.map.location",
+            "",
+            "package:com.baidu.map.location\npackage:com.tencent.gone",
+        );
+        let junk: Vec<_> = scan(&mut sh)
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.bloat.is_some())
+            .map(|e| (e.name, e.state))
+            .collect();
+        // A removed package is only listed when it is a system one.
+        assert_eq!(
+            junk,
+            [
+                ("com.baidu.map.location", PackageState::Installed),
+                ("com.sina.weibo", PackageState::Installed),
+                ("com.tencent.gone", PackageState::Removed),
+            ]
+            .map(|(name, state)| (name.to_string(), state))
+        );
     }
 
     #[test]

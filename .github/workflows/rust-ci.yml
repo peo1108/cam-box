@@ -485,17 +485,9 @@ jobs:
   build-macos:
     needs: release-version
     name: Build macos_universal
-    # macos-26 is the Apple Silicon (arm64) runner; the x86_64 slice
-    # cross-builds on it natively (Apple clang + the universal SDK), so one
-    # runner produces the lipo'd universal binary. macOS needs no apt-style
-    # native deps — libusb is vendored static (LIBUSB_STATIC=1), Metal and
-    # the rest are system frameworks. Free runner minutes for public repos.
-    # macos-26 (Xcode 26) is used so make-app.sh can compile the dynamic Liquid
-    # Glass icon (AppIcon.icon -> Assets.car + CFBundleIconName) with `actool`,
-    # which ships in every Xcode 26 — no Icon Composer needed. If actool is ever
-    # unavailable, make-app.sh still ships the committed misc/macos/AppIcon.icns
-    # (static glass), so the icon never regresses to the old art.
-    runs-on: macos-26
+    # Reserve Apple Silicon capacity for native tests. Xcode 26 on Intel
+    # can build both slices with the same SDK and combine them with lipo.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     env:
       CI_CACHE_LABEL: macOS universal dependency cache
@@ -558,6 +550,7 @@ jobs:
           set -euo pipefail
           tag="${{ steps.meta.outputs.tag }}"
           tar_name="CamBox-macos_universal-${tag}.tar.gz"
+          lipo dist/macos/CamBox.app/Contents/MacOS/cambox -verify_arch arm64 x86_64
           mv "dist/macos/CamBox-macos-universal.tar.gz" "${tar_name}"
           shasum -a 256 "${tar_name}" | awk '{print $1"  "$2}' > "${tar_name}.sha256"
           echo "tarball=${tar_name}" >> "${GITHUB_OUTPUT}"
@@ -591,13 +584,8 @@ jobs:
 
 
   test-macos:
-    # macOS test gate — distinct from the universal packaging job so validation
-    # can run in parallel with the slower two-slice release build. Both Mac
-    # slices of the universal binary are tested natively: arm64 on macos-26 and
-    # x86_64 on macos-26-intel. (macos-26 = the Apple Silicon image; the bare
-    # `macos-26` label is arm64. macos-26-intel = the standard x64 image —
-    # macos-26-large is the separate "larger" x64 runner.) Standard runners are
-    # free for public repos.
+    # Exercise both architectures natively. Use the macOS 15 Apple Silicon
+    # image to avoid the macOS 26 arm64 queue.
     name: Test macos_${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -607,7 +595,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64,  runner: macos-26 }
+          - { arch: arm64,  runner: macos-15 }
           - { arch: x86_64, runner: macos-26-intel }
     steps:
       - uses: actions/checkout@v7

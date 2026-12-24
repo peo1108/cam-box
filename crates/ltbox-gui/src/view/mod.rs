@@ -16,6 +16,8 @@ mod reboot;
 mod root;
 mod settings;
 mod setup;
+#[cfg(test)]
+pub(crate) use chrome::sidebar_height;
 pub(crate) use setup::setup_outcome_text;
 pub(crate) mod styles;
 mod sysupdate;

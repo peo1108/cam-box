@@ -5,6 +5,25 @@ use crate::*;
 use iced::widget::{self, Space, column, container, row, scrollable, text};
 use iced::{Element, Length, Theme};
 
+const TITLE_BAR_HEIGHT: f32 = 32.0;
+const STATUS_BAR_HEIGHT: f32 = 32.0;
+const SHELL_RULE_WIDTH: f32 = 1.0;
+/// The borderless window's outline, at the top and at the bottom.
+const FRAME_WIDTH: f32 = 1.0;
+
+/// What a window of this height leaves to the sidebar: everything but the two
+/// bars, their dividers and, with custom chrome, the window outline.
+#[cfg(test)]
+pub(crate) fn sidebar_height(window_height: f32) -> f32 {
+    let status = STATUS_BAR_HEIGHT + SHELL_RULE_WIDTH;
+    let title = if crate::SYSTEM_WINDOW_CHROME {
+        0.0
+    } else {
+        TITLE_BAR_HEIGHT + SHELL_RULE_WIDTH + 2.0 * FRAME_WIDTH
+    };
+    window_height - status - title
+}
+
 /// M3 single-line snackbar height.
 const TOAST_HEIGHT: f32 = 48.0;
 
@@ -16,7 +35,7 @@ impl App {
             // Custom borderless title bar (Windows / Linux). macOS uses the
             // native system title bar, so skip the in-app one.
             main = main.push(self.title_bar());
-            main = main.push(widget::rule::horizontal(1).style(shell_rule_style));
+            main = main.push(widget::rule::horizontal(SHELL_RULE_WIDTH).style(shell_rule_style));
         }
         let row_area: Element<'_, Message> = match self.window_size_class() {
             WindowSizeClass::Expanded => row![self.sidebar(), self.content()]
@@ -52,7 +71,7 @@ impl App {
             container(main)
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .padding(1)
+                .padding(FRAME_WIDTH)
                 .style(|t: &Theme| container::Style {
                     border: iced::Border {
                         color: pal_of(t).outline_variant,
@@ -316,7 +335,7 @@ impl App {
             .on_double_click(Message::Window(WindowMsg::WindowToggleMaximize));
 
         let btn_w = 46;
-        let btn_h = 32;
+        let btn_h = TITLE_BAR_HEIGHT;
 
         let minimize_content: Element<'_, Message> =
             container(lucide_icon(icon::win_minimize(), 12.0, |t: &Theme| {
@@ -527,9 +546,9 @@ impl App {
         let label_alpha = self.sidebar_visual_progress();
         let collapsed = size_class == WindowSizeClass::Compact && !self.sidebar_expanded;
         // Center the 56px indicator inside the 80px rail.
-        let list_padding = if collapsed { [12, 12] } else { [12, 8] };
+        let list_padding = [NAV_LIST_PADDING, if collapsed { 12.0 } else { 8.0 }];
         let mut col = column![]
-            .spacing(1)
+            .spacing(NAV_LIST_GAP)
             .padding(list_padding)
             // Keep compact items anchored while the panel shrinks on exit.
             .align_x(iced::Alignment::Start);
@@ -551,7 +570,13 @@ impl App {
 
         // M3: when the destination list is longer than the drawer, it scrolls
         // inside the drawer, including when keyboard focus reveals a destination.
+        // The bar only appears then, which takes a short, wide window.
         let body: Element<'_, Message> = widget::scrollable(col)
+            .direction(scrollable::Direction::Vertical(
+                scrollable::Scrollbar::new()
+                    .width(NAV_SCROLLBAR_WIDTH)
+                    .scroller_width(NAV_SCROLLBAR_WIDTH),
+            ))
             .style(m3_scrollable_style)
             .width(Length::Fill)
             .height(Length::Fill)
@@ -833,9 +858,9 @@ impl App {
         // Top divider is an explicit 1 px rule so it meets the sidebar's right
         // divider as a single line per direction (M3: one divider per shared edge).
         column![
-            widget::rule::horizontal(1).style(shell_rule_style),
+            widget::rule::horizontal(SHELL_RULE_WIDTH).style(shell_rule_style),
             container(status_row)
-                .height(32)
+                .height(STATUS_BAR_HEIGHT)
                 .padding([4, 20])
                 .align_y(iced::Alignment::Center)
                 .width(Length::Fill)

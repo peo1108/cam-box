@@ -4,12 +4,11 @@ use iced::widget::column;
 pub(crate) fn sec_hdr<'a>(label: &str, label_alpha: f32, collapsed: bool) -> Element<'a, Message> {
     // Reserve the same vertical slot for the divider and label so the
     // destinations stay in place throughout the hover transition.
-    const HEADER_HEIGHT: f32 = 40.0;
     if collapsed {
         return container(widget::rule::horizontal(1).style(shell_rule_style))
             .padding([0, 12])
             .width(Length::Fixed(NAV_BTN_COLLAPSED_WIDTH))
-            .height(Length::Fixed(HEADER_HEIGHT))
+            .height(Length::Fixed(NAV_HEADER_HEIGHT))
             .align_y(iced::Alignment::Center)
             .into();
     }
@@ -29,7 +28,7 @@ pub(crate) fn sec_hdr<'a>(label: &str, label_alpha: f32, collapsed: bool) -> Ele
             }),
     )
     .padding([0, 20])
-    .height(Length::Fixed(HEADER_HEIGHT))
+    .height(Length::Fixed(NAV_HEADER_HEIGHT))
     .align_y(iced::Alignment::Center)
     .into()
 }

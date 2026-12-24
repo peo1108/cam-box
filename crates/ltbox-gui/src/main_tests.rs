@@ -891,6 +891,16 @@ fn sidebar_sections_follow_the_workflow() {
     }
 }
 
+// The full list is the Windows one, which has Mirror.
+#[cfg(windows)]
+#[test]
+fn the_whole_sidebar_fits_the_smallest_window() {
+    let needed = nav_list_height(NAV_SECTIONS);
+    let available = crate::view::sidebar_height(crate::MIN_WINDOW_HEIGHT);
+    assert!(needed <= available, "{needed} > {available}");
+    const { assert!(NAV_BTN_HEIGHT >= 36.0) };
+}
+
 #[test]
 fn sidebar_motion_settles_after_reversing_direction() {
     let mut app = App::default();

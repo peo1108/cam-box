@@ -146,8 +146,8 @@ const DEFAULT_WINDOW_HEIGHT: f32 = 720.0;
 /// (`window::Settings::min_size`). Below the width, wizard cards overlap and
 /// the sidebar tween jumps.
 ///
-/// The 720px height fits the Flash-confirm step without scrolling; taller
-/// step bodies and the navigation list scroll within their panels.
+/// The 720px height fits the Flash-confirm step and the whole navigation list
+/// without scrolling; taller step bodies scroll within their panels.
 const MIN_WINDOW_WIDTH: f32 = 820.0;
 const MIN_WINDOW_HEIGHT: f32 = 720.0;
 /// macOS uses native window chrome (title bar, traffic lights, resize edges);

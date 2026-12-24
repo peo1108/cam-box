@@ -770,11 +770,31 @@ impl App {
 }
 
 /// Navigation-drawer item and compact-rail geometry.
-pub(crate) const NAV_BTN_HEIGHT: f32 = 48.0;
+pub(crate) const NAV_BTN_HEIGHT: f32 = 40.0;
 /// Keep the same item height during drawer expansion to avoid vertical jumps.
 pub(crate) const NAV_BTN_COLLAPSED_HEIGHT: f32 = NAV_BTN_HEIGHT;
 pub(crate) const NAV_BTN_COLLAPSED_WIDTH: f32 = 56.0;
 pub(crate) const NAV_INDICATOR_COLLAPSED_HEIGHT: f32 = 32.0;
+/// Group heading in the labelled form, divider slot in the rail.
+pub(crate) const NAV_HEADER_HEIGHT: f32 = 24.0;
+pub(crate) const NAV_LIST_GAP: f32 = 1.0;
+/// Above and below the destination list.
+pub(crate) const NAV_LIST_PADDING: f32 = 8.0;
+/// Thin enough to stay clear of the rail's 56px indicator.
+pub(crate) const NAV_SCROLLBAR_WIDTH: f32 = 4.0;
+
+/// Height of the whole destination list, the same in the rail and the drawer.
+/// It has to fit the smallest window without scrolling.
+#[cfg(test)]
+pub(crate) fn nav_list_height(sections: &[NavSection]) -> f32 {
+    let entries: usize = sections.iter().map(|s| s.items.len()).sum();
+    let headings = sections.iter().filter(|s| s.title_key.is_some()).count();
+    let gaps = (entries + headings).saturating_sub(1);
+    entries as f32 * NAV_BTN_HEIGHT
+        + headings as f32 * NAV_HEADER_HEIGHT
+        + gaps as f32 * NAV_LIST_GAP
+        + 2.0 * NAV_LIST_PADDING
+}
 
 /// Collapsed sidebar rail width (icon-only). This is also the fixed baseline
 /// used for window-size classification: using the adaptive rendered width

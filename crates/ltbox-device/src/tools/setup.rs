@@ -268,7 +268,6 @@ fn active_rate(sh: &mut dyn DeviceShell) -> Result<Option<u16>, AdbError> {
 
 fn refresh(sh: &mut dyn DeviceShell, hz: u16, lock: bool) -> StepResult {
     let value = format!("{hz}.0");
-    sh.shell(&format!("settings put system peak_refresh_rate {value}"))?;
     // ZUI applies its own choice above peak_refresh_rate; without this the
     // panel stays at 120 Hz.
     sh.shell(&format!("settings put system key_all_rates {value}"))?;
@@ -277,13 +276,25 @@ fn refresh(sh: &mut dyn DeviceShell, hz: u16, lock: bool) -> StepResult {
     } else {
         sh.shell("settings delete system min_refresh_rate")?;
     }
-    let peak = sh.shell("settings get system peak_refresh_rate")?;
-    if peak.trim() != value {
-        return Ok(failed("setup_refresh_failed", &peak));
-    }
+    // Its app com.zui.pp answers key_all_rates, some time later, by putting
+    // peak_refresh_rate back to the highest rate, so peak is written after it.
+    sh.pause(Duration::from_secs(1));
+    let put_peak = format!("settings put system peak_refresh_rate {value}");
+    let get_peak = "settings get system peak_refresh_rate";
+    sh.shell(&put_peak)?;
     // A dozing screen runs at a low rate, so wake it before reading.
     sh.shell("input keyevent KEYCODE_WAKEUP")?;
     sh.pause(Duration::from_secs(2));
+    let mut peak = sh.shell(get_peak)?;
+    if peak.trim() != value {
+        // That answer came after the write.
+        sh.shell(&put_peak)?;
+        sh.pause(Duration::from_secs(1));
+        peak = sh.shell(get_peak)?;
+    }
+    if peak.trim() != value {
+        return Ok(failed("setup_refresh_failed", &peak));
+    }
     Ok(StepOutcome::Done(match active_rate(sh)? {
         Some(active) if active != hz => format!("{hz} Hz ({active} Hz)"),
         _ => format!("{hz} Hz"),

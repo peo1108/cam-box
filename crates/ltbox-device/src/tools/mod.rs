@@ -144,7 +144,58 @@ pub(crate) struct FakeShell {
         std::collections::HashMap<String, std::collections::VecDeque<Result<String, AdbError>>>,
     push_failures: Vec<String>,
     pub(crate) serial: Option<String>,
+    pub(crate) zui: Option<ZuiRates>,
     pub(crate) log: Vec<Event>,
+}
+
+/// ZUI's own reaction to `key_all_rates`: some time after that write, its
+/// system app puts `peak_refresh_rate` back to the panel's highest.
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct ZuiRates {
+    pub(crate) peak: String,
+    /// The reset lands during this many pauses after the write, and again
+    /// after that many more when `again` is set.
+    delay: u32,
+    again: bool,
+    pending: Option<u32>,
+}
+
+#[cfg(test)]
+impl ZuiRates {
+    pub(crate) fn new(delay: u32, again: bool) -> Self {
+        Self {
+            delay,
+            again,
+            ..Self::default()
+        }
+    }
+
+    /// The reply, for the commands on the two settings this models.
+    fn shell(&mut self, cmd: &str) -> Option<String> {
+        if cmd == "settings get system peak_refresh_rate" {
+            return Some(self.peak.clone());
+        }
+        if let Some(value) = cmd.strip_prefix("settings put system peak_refresh_rate ") {
+            self.peak = value.into();
+        } else if cmd.starts_with("settings put system key_all_rates ") {
+            self.pending = Some(self.delay);
+        } else {
+            return None;
+        }
+        Some(String::new())
+    }
+
+    fn pause(&mut self) {
+        match self.pending {
+            Some(1) => {
+                self.peak = "165.0".into();
+                self.pending = self.again.then_some(1);
+            }
+            Some(n) => self.pending = Some(n - 1),
+            None => {}
+        }
+    }
 }
 
 #[cfg(test)]
@@ -172,6 +223,9 @@ impl FakeShell {
 impl DeviceShell for FakeShell {
     fn shell(&mut self, cmd: &str) -> Result<String, AdbError> {
         self.log.push(Event::Shell(cmd.into()));
+        if let Some(reply) = self.zui.as_mut().and_then(|zui| zui.shell(cmd)) {
+            return Ok(reply);
+        }
         self.replies
             .get_mut(cmd)
             .and_then(std::collections::VecDeque::pop_front)
@@ -189,6 +243,9 @@ impl DeviceShell for FakeShell {
 
     fn pause(&mut self, d: Duration) {
         self.log.push(Event::Pause(d));
+        if let Some(zui) = &mut self.zui {
+            zui.pause();
+        }
     }
 
     fn connection_serial(&self) -> Option<String> {

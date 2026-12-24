@@ -10,80 +10,9 @@ use theme::with_alpha;
 const SETTINGS_ROW_HEIGHT: f32 = 56.0;
 const SETTINGS_CONTROL_HEIGHT: f32 = 40.0;
 
-/// Material switch bound to `on_toggle(!selected)`. The message is a parameter
-/// because more than one setting is a plain on/off toggle.
-fn settings_switch(
-    selected: bool,
-    on_toggle: impl Fn(bool) -> Message,
-) -> Element<'static, Message> {
-    if painting::active() {
-        return painted_switch(selected, on_toggle);
-    }
-    let thumb_size = if selected { 24.0 } else { 16.0 };
-    let thumb = container(Space::new())
-        .width(thumb_size)
-        .height(thumb_size)
-        .style(move |t: &Theme| container::Style {
-            background: Some(
-                if selected {
-                    pal_of(t).on_primary
-                } else {
-                    pal_of(t).outline
-                }
-                .into(),
-            ),
-            border: iced::Border {
-                radius: theme::shape::FULL.into(),
-                ..Default::default()
-            },
-            ..Default::default()
-        });
-    let track = container(thumb)
-        .width(52.0)
-        .height(32.0)
-        .padding(if selected { 4.0 } else { 8.0 })
-        .align_x(if selected {
-            iced::alignment::Horizontal::Right
-        } else {
-            iced::alignment::Horizontal::Left
-        })
-        .center_y(32.0)
-        .style(move |t: &Theme| {
-            let style = m3_settings_switch_style(
-                t,
-                widget::toggler::Status::Active {
-                    is_toggled: selected,
-                },
-            );
-            container::Style {
-                background: Some(style.background),
-                border: iced::Border {
-                    color: style.background_border_color,
-                    width: 2.0,
-                    radius: theme::shape::FULL.into(),
-                },
-                ..Default::default()
-            }
-        });
-    button(track)
-        .padding(8)
-        .height(48.0)
-        .width(68.0)
-        .on_press(on_toggle(!selected))
-        .style(|t: &Theme, status| button::Style {
-            background: theme::state_layer_bg(status, pal_of(t).on_surface).map(Into::into),
-            border: iced::Border {
-                radius: theme::shape::FULL.into(),
-                ..Default::default()
-            },
-            ..Default::default()
-        })
-        .into()
-}
-
-/// [`settings_switch`] of the painted theme: a sun or a star crossing a brushed
+/// Switch bound to `on_toggle(!selected)`: a sun or a star crossing a brushed
 /// strip of sky. Off, the strip and the thumb are ink outlines.
-fn painted_switch(
+fn settings_switch(
     selected: bool,
     on_toggle: impl Fn(bool) -> Message,
 ) -> Element<'static, Message> {
@@ -111,10 +40,11 @@ fn painted_switch(
                 ..Default::default()
             }
         },
+        false,
     );
     let size = if selected { 26.0 } else { 20.0 };
     let thumb = container(
-        widget::svg(crate::brush::switch_thumb(selected))
+        widget::svg(crate::brush::day_mark(selected))
             .width(size)
             .height(size)
             .style(move |t: &Theme, _| widget::svg::Style {
@@ -238,32 +168,39 @@ fn settings_card(title: String, rows: Vec<Element<'static, Message>>) -> Element
         .into()
 }
 
-fn segment_divider_style(t: &Theme, enabled: bool) -> widget::rule::Style {
-    let p = pal_of(t);
-    widget::rule::Style {
-        color: if painting::active() {
-            iced::Color::TRANSPARENT
-        } else if enabled {
-            p.outline
-        } else {
-            with_alpha(p.on_surface, 0.12)
-        },
-        radius: 0.0.into(),
-        fill_mode: widget::rule::FillMode::Full,
-        snap: true,
-    }
-}
-
 pub(super) fn settings_segmented_control(
     options: Vec<(String, bool, Message)>,
     enabled: bool,
+) -> Element<'static, Message> {
+    segmented_control(options, enabled, Length::Shrink)
+}
+
+/// [`settings_segmented_control`] as wide as its parent, in equal segments:
+/// for controls stacked in one column.
+pub(super) fn even_segmented_control(
+    options: Vec<(String, bool, Message)>,
+    enabled: bool,
+) -> Element<'static, Message> {
+    segmented_control(options, enabled, Length::Fill)
+}
+
+fn segmented_control(
+    options: Vec<(String, bool, Message)>,
+    enabled: bool,
+    width: Length,
 ) -> Element<'static, Message> {
     let height = SETTINGS_CONTROL_HEIGHT;
     let border_width = 1.0;
     let segment_height = Length::Fixed(height - 2.0 * border_width);
     let inner_radius = height / 2.0 - border_width;
     let segment_count = options.len();
-    let mut segments = row![].height(segment_height);
+    // An even segment is centred by its width; padding would only crowd it.
+    let padding = if width == Length::Fill {
+        0.0
+    } else {
+        SETTINGS_SEGMENT_HORIZONTAL_PADDING
+    };
+    let mut segments = row![].width(width).height(segment_height);
     for (index, (label, selected, message)) in options.into_iter().enumerate() {
         let radius = iced::border::Radius {
             top_left: if index == 0 { inner_radius } else { 0.0 },
@@ -280,24 +217,23 @@ pub(super) fn settings_segmented_control(
             },
         };
         if index > 0 {
-            segments = segments.push(
-                widget::rule::vertical(1)
-                    .style(move |theme: &Theme| segment_divider_style(theme, enabled)),
-            );
+            segments = segments.push(Space::new().width(1));
         }
         let label = text(label)
             .size(SETTINGS_SEGMENT_TEXT_SIZE)
             .font(theme::emphasis::medium())
             .wrapping(iced::widget::text::Wrapping::None);
         let cell = container(label)
+            .width(width)
             .height(segment_height)
-            .padding([0.0, SETTINGS_SEGMENT_HORIZONTAL_PADDING])
+            .padding([0.0, padding])
             .align_x(iced::alignment::Horizontal::Center)
             .align_y(iced::alignment::Vertical::Center);
         segments = segments.push(
             button(cell)
                 .on_press_maybe(enabled.then_some(message))
                 .padding(0)
+                .width(width)
                 .height(segment_height)
                 .brush_style(move |t: &Theme, status| {
                     m3_segment_button_style(t, status, selected, radius)
@@ -307,6 +243,7 @@ pub(super) fn settings_segmented_control(
 
     button::brush_frame(
         container(segments)
+            .width(width)
             .height(Length::Fixed(height))
             .padding(border_width),
         move |t: &Theme| container::Style {
@@ -321,6 +258,7 @@ pub(super) fn settings_segmented_control(
             },
             ..Default::default()
         },
+        false,
     )
 }
 
@@ -454,30 +392,6 @@ impl App {
             theme_control,
         );
 
-        let seed_control = settings_segmented_control(
-            [
-                ThemeSeed::Painted,
-                ThemeSeed::Indigo,
-                ThemeSeed::Teal,
-                ThemeSeed::Slate,
-            ]
-            .into_iter()
-            .map(|seed| {
-                (
-                    self.t(seed.label_key()).to_string(),
-                    self.theme_seed == seed,
-                    Message::Settings(SettingsMsg::SetThemeSeed(seed)),
-                )
-            })
-            .collect(),
-            true,
-        );
-        let seed_row = settings_row(
-            self.t("settings_theme_seed").to_string(),
-            self.t("settings_theme_seed_desc").to_string(),
-            seed_control,
-        );
-
         let font_control = settings_switch(self.use_system_font, |v| {
             Message::Settings(SettingsMsg::SetUseSystemFont(v))
         });
@@ -488,7 +402,7 @@ impl App {
         );
         let appearance_card = settings_card(
             self.t("settings_appearance_title").to_string(),
-            vec![language_row, theme_row, seed_row, font_row],
+            vec![language_row, theme_row, font_row],
         );
 
         let driver_userspace = self.t("settings_qcom_driver_mode_userspace").to_string();

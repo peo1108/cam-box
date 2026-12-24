@@ -291,7 +291,7 @@ impl App {
                     .padding([0, 14])
                     .width(Length::Fill)
                     .on_press(Message::Quick(Action::Choose(cmd)))
-                    .style(move |t, status| expressive_choice_style(t, status, selected, false)),
+                    .brush_style(move |t, status| dialog_choice_style(t, status, selected)),
             );
         }
         let list = widget::scrollable(rows)
@@ -320,12 +320,12 @@ impl App {
             .spacing(12),
         )
         .width(530)
-        .padding(16)
-        .style(|t| container::Style {
-            shadow: theme::elevation(3, theme::is_dark(t)),
-            // Opaque: it covers the page, so no painting may show through.
-            background: Some(pal_of(t).surface_container.into()),
-            ..theme::surface_card_style(t, theme::SurfaceLevel::Default, theme::shape::LG)
+        .padding(20);
+        let card = focus_button::sheet(card, |t| {
+            (
+                pal_of(t).surface_container,
+                theme::elevation(3, theme::is_dark(t)),
+            )
         });
         let reveal = self.popup_reveal.amount();
         let backdrop = widget::mouse_area(

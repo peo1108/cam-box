@@ -44,6 +44,7 @@ mod navigation;
 mod operation_execution;
 mod operation_phase;
 mod painting;
+mod paper;
 mod pickers;
 mod platform_installers;
 mod poll_state;
@@ -121,7 +122,7 @@ use crate::focus_button::{self as button, button};
 use iced::widget::{Space, row, text};
 use iced::{Element, Length, Subscription, Task, Theme};
 
-use theme::{Palette, ThemeSeed, palette_for, with_alpha};
+use theme::{Palette, palette_for, with_alpha};
 
 /// Palette lookup from `iced` style closures that only have `&Theme`.
 fn pal_of(t: &Theme) -> Palette {

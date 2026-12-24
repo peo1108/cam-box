@@ -1,11 +1,9 @@
-//! The "painted" theme: a painting behind the window, translucent paper-like
+//! The look of the window: a painting behind the window, translucent paper-like
 //! surfaces over it, and a display face for headings.
 //!
-//! Light mode shows a watercolor landscape, dark mode a starry night. Every
-//! helper returns the plain Material value while another accent is active, so
-//! call sites need no branch of their own.
+//! Light mode shows a watercolor landscape, dark mode a starry night.
 
-use crate::theme::{self, DARK, LIGHT, Palette, ThemeSeed, mix_color, with_alpha};
+use crate::theme::{self, DARK, LIGHT, Palette, mix_color, with_alpha};
 use iced::widget::image::Handle;
 use iced::{Color, Element, Font, Length, color};
 use std::sync::LazyLock;
@@ -35,6 +33,7 @@ pub const WATERCOLOR: Palette = Palette {
     on_surface_variant: color!(0x474858),
     outline: color!(0x747482),
     outline_variant: color!(0xD6CDBE),
+    scrim: color!(0x1B2340),
     ..LIGHT
 };
 
@@ -65,11 +64,41 @@ pub const STARRY_NIGHT: Palette = Palette {
     on_surface_variant: color!(0xCBD4E8),
     outline: color!(0x8A9ABD),
     outline_variant: color!(0x3C4F7B),
+    scrim: color!(0x040817),
     ..DARK
 };
 
 /// The sun on a switch in the watercolor.
 pub const SUN: Color = color!(0xFFC94D);
+
+/// Colours on the paper of a popup besides its own.
+pub struct Sheet {
+    /// Its sun or star, and its hills. Faint enough that text over them keeps
+    /// its contrast.
+    pub sky: Color,
+    pub hills: Color,
+    pub tape: Color,
+    /// How much whiter the paper is inside, where it tore.
+    pub fibre: f32,
+}
+
+pub fn sheet(dark: bool) -> Sheet {
+    if dark {
+        Sheet {
+            sky: with_alpha(STARRY_NIGHT.primary, 0.30),
+            hills: color!(0x0A1228, 0.35),
+            tape: with_alpha(STARRY_NIGHT.primary, 0.62),
+            fibre: 0.42,
+        }
+    } else {
+        Sheet {
+            sky: color!(0xE8806A, 0.30),
+            hills: color!(0x5F7390, 0.16),
+            tape: color!(0x7F9CC4, 0.62),
+            fibre: 0.75,
+        }
+    }
+}
 
 /// Opacity of the one sheet of paper between the painting and the window.
 pub const PAGE: f32 = 0.72;
@@ -99,29 +128,21 @@ pub fn set_display_face(allowed: bool) {
     DISPLAY_FACE.store(allowed, Ordering::Relaxed);
 }
 
-pub fn active() -> bool {
-    theme::runtime_seed() == ThemeSeed::Painted
-}
-
 /// `c` as paper over the painting.
 pub fn paper(c: Color, alpha: f32) -> Color {
-    if active() { with_alpha(c, alpha) } else { c }
+    with_alpha(c, alpha)
 }
 
 /// Two pigments running into each other, `k` of `b` at the far end.
 pub fn wash(a: Color, b: Color, k: f32) -> iced::Background {
-    if active() {
-        iced::gradient::Linear::new(iced::Degrees(100.0))
-            .add_stop(0.0, a)
-            .add_stop(1.0, mix_color(a, b, k))
-            .into()
-    } else {
-        a.into()
-    }
+    iced::gradient::Linear::new(iced::Degrees(100.0))
+        .add_stop(0.0, a)
+        .add_stop(1.0, mix_color(a, b, k))
+        .into()
 }
 
 fn display_face() -> bool {
-    active() && DISPLAY_FACE.load(Ordering::Relaxed)
+    DISPLAY_FACE.load(Ordering::Relaxed)
 }
 
 pub fn heading_font() -> Font {
@@ -145,9 +166,6 @@ pub fn heading_size(size: f32) -> f32 {
 
 /// Put the painting behind the window content.
 pub fn backdrop<'a, M: 'a>(content: Element<'a, M>) -> Element<'a, M> {
-    if !active() {
-        return content;
-    }
     let handle = if theme::runtime_dark() {
         &NIGHT_IMAGE
     } else {

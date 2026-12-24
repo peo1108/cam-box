@@ -1,10 +1,11 @@
-//! Material 3 Expressive color system — indigo-seed tonal palettes.
+//! Material 3 Expressive color system. The window uses the palettes in
+//! [`crate::painting`], built on the indigo-seed bases here.
 //!
 //! Roles per m3.material.io/styles/color/roles. All hand-picked colors
 //! go through [`Palette`] so light/dark + re-theming live in one place.
 
 use iced::{Color, color};
-use std::sync::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Semantic color slots per Material 3.
 #[derive(Debug, Clone, Copy)]
@@ -151,291 +152,32 @@ pub const DARK: Palette = Palette {
     shadow: color!(0x000000),
 };
 
-/// Teal seed palette, generated to the same role structure as the indigo base.
-pub const TEAL_LIGHT: Palette = Palette {
-    primary: color!(0x006A6A),
-    on_primary: color!(0xFFFFFF),
-    primary_container: color!(0x9CF1EF),
-    on_primary_container: color!(0x002020),
+static RUNTIME_DARK: AtomicBool = AtomicBool::new(false);
 
-    secondary: color!(0x4A6363),
-    secondary_container: color!(0xCCE8E7),
-    on_secondary_container: color!(0x051F1F),
-
-    tertiary: color!(0x4B607C),
-    on_tertiary: color!(0xFFFFFF),
-
-    error: LIGHT.error,
-    on_error: LIGHT.on_error,
-    error_container: LIGHT.error_container,
-    on_error_container: LIGHT.on_error_container,
-
-    success: LIGHT.success,
-    on_success: LIGHT.on_success,
-    warning: LIGHT.warning,
-    warning_container: LIGHT.warning_container,
-    on_warning_container: LIGHT.on_warning_container,
-
-    background: color!(0xF7FAF9),
-
-    surface: color!(0xF7FAF9),
-    surface_bright: color!(0xF7FAF9),
-    inverse_surface: color!(0x2E3131),
-    inverse_on_surface: color!(0xEFF2F1),
-    inverse_primary: color!(0x80D5D3),
-    surface_container_lowest: color!(0xFFFFFF),
-    surface_container_low: color!(0xF0F4F3),
-    surface_container: color!(0xEAEEED),
-    surface_container_high: color!(0xE4E8E7),
-    surface_container_highest: color!(0xDEE2E1),
-    on_surface: LIGHT.on_surface,
-    on_surface_variant: color!(0x3F4948),
-
-    outline: color!(0x6F7978),
-    outline_variant: color!(0xBFC9C8),
-
-    scrim: color!(0x000000),
-    shadow: color!(0x000000),
-};
-
-pub const TEAL_DARK: Palette = Palette {
-    primary: color!(0x80D5D3),
-    on_primary: color!(0x003737),
-    primary_container: color!(0x004F4F),
-    on_primary_container: color!(0x9CF1EF),
-
-    secondary: color!(0xB0CCCB),
-    secondary_container: color!(0x324B4A),
-    on_secondary_container: color!(0xCCE8E7),
-
-    tertiary: color!(0xB3C8E9),
-    on_tertiary: color!(0x1C314C),
-
-    error: DARK.error,
-    on_error: DARK.on_error,
-    error_container: DARK.error_container,
-    on_error_container: DARK.on_error_container,
-
-    success: DARK.success,
-    on_success: DARK.on_success,
-    warning: DARK.warning,
-    warning_container: DARK.warning_container,
-    on_warning_container: DARK.on_warning_container,
-
-    background: color!(0x111414),
-
-    surface: color!(0x111414),
-    surface_bright: color!(0x363A39),
-    inverse_surface: color!(0xDEE2E1),
-    inverse_on_surface: color!(0x2E3131),
-    inverse_primary: color!(0x006A6A),
-    surface_container_lowest: color!(0x0C0F0F),
-    surface_container_low: color!(0x191C1C),
-    surface_container: color!(0x1D2020),
-    surface_container_high: color!(0x272B2A),
-    surface_container_highest: color!(0x323535),
-    on_surface: DARK.on_surface,
-    on_surface_variant: color!(0xBFC9C8),
-
-    outline: color!(0x899392),
-    outline_variant: color!(0x3F4948),
-
-    scrim: color!(0x000000),
-    shadow: color!(0x000000),
-};
-
-/// Slate seed palette: a cool blue-grey accent kept clear of the error
-/// containers. Hand-derived from seed #5A6B7D.
-pub const SLATE_LIGHT: Palette = Palette {
-    primary: color!(0x445E78),
-    on_primary: color!(0xFFFFFF),
-    primary_container: color!(0xD0E4F9),
-    on_primary_container: color!(0x091E32),
-
-    secondary: color!(0x53606E),
-    secondary_container: color!(0xD6E4F2),
-    on_secondary_container: color!(0x101D29),
-
-    tertiary: color!(0x6A5778),
-    on_tertiary: color!(0xFFFFFF),
-
-    error: LIGHT.error,
-    on_error: LIGHT.on_error,
-    error_container: LIGHT.error_container,
-    on_error_container: LIGHT.on_error_container,
-
-    success: LIGHT.success,
-    on_success: LIGHT.on_success,
-    warning: LIGHT.warning,
-    warning_container: LIGHT.warning_container,
-    on_warning_container: LIGHT.on_warning_container,
-
-    background: color!(0xF8F9FC),
-
-    surface: color!(0xF8F9FC),
-    surface_bright: color!(0xF8F9FC),
-    inverse_surface: color!(0x2D3135),
-    inverse_on_surface: color!(0xEFF0F4),
-    inverse_primary: color!(0xA9C7E6),
-    surface_container_lowest: color!(0xFFFFFF),
-    surface_container_low: color!(0xF2F4F7),
-    surface_container: color!(0xECEEF2),
-    surface_container_high: color!(0xE6E8EC),
-    surface_container_highest: color!(0xE0E3E7),
-    on_surface: LIGHT.on_surface,
-    on_surface_variant: color!(0x42474E),
-
-    outline: color!(0x72787F),
-    outline_variant: color!(0xC2C7CF),
-
-    scrim: color!(0x000000),
-    shadow: color!(0x000000),
-};
-
-pub const SLATE_DARK: Palette = Palette {
-    primary: color!(0xA9C7E6),
-    on_primary: color!(0x12314A),
-    primary_container: color!(0x2B4760),
-    on_primary_container: color!(0xD0E4F9),
-
-    secondary: color!(0xBAC8D6),
-    secondary_container: color!(0x3B4856),
-    on_secondary_container: color!(0xD6E4F2),
-
-    tertiary: color!(0xD6BEE4),
-    on_tertiary: color!(0x3A2A47),
-
-    error: DARK.error,
-    on_error: DARK.on_error,
-    error_container: DARK.error_container,
-    on_error_container: DARK.on_error_container,
-
-    success: DARK.success,
-    on_success: DARK.on_success,
-    warning: DARK.warning,
-    warning_container: DARK.warning_container,
-    on_warning_container: DARK.on_warning_container,
-
-    background: color!(0x111417),
-
-    surface: color!(0x111417),
-    surface_bright: color!(0x37393E),
-    inverse_surface: color!(0xE1E2E8),
-    inverse_on_surface: color!(0x2E3135),
-    inverse_primary: color!(0x445E78),
-    surface_container_lowest: color!(0x0C0E12),
-    surface_container_low: color!(0x191C20),
-    surface_container: color!(0x1D2024),
-    surface_container_high: color!(0x282A2E),
-    surface_container_highest: color!(0x33353A),
-    on_surface: DARK.on_surface,
-    on_surface_variant: color!(0xC2C7CF),
-
-    outline: color!(0x8C9199),
-    outline_variant: color!(0x42474E),
-
-    scrim: color!(0x000000),
-    shadow: color!(0x000000),
-};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ThemeSeed {
-    /// A painting behind the window; see [`crate::painting`].
-    #[default]
-    Painted,
-    Indigo,
-    Teal,
-    Slate,
-}
-
-impl ThemeSeed {
-    pub const fn label_key(self) -> &'static str {
-        match self {
-            Self::Painted => "theme_seed_painted",
-            Self::Indigo => "theme_seed_indigo",
-            Self::Teal => "theme_seed_teal",
-            Self::Slate => "theme_seed_slate",
-        }
-    }
-
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::Painted => "painted",
-            Self::Indigo => "indigo",
-            Self::Teal => "teal",
-            Self::Slate => "slate",
-        }
-    }
-
-    pub fn from_code(code: &str) -> Option<Self> {
-        match code {
-            "painted" => Some(Self::Painted),
-            "indigo" => Some(Self::Indigo),
-            "teal" => Some(Self::Teal),
-            "slate" => Some(Self::Slate),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-struct RuntimeTheme {
-    seed: ThemeSeed,
-    dark_mode: bool,
-}
-
-static RUNTIME_THEME: RwLock<RuntimeTheme> = RwLock::new(RuntimeTheme {
-    seed: ThemeSeed::Indigo,
-    dark_mode: false,
-});
-
-pub fn set_runtime_theme(seed: ThemeSeed, dark_mode: bool) {
-    if let Ok(mut runtime) = RUNTIME_THEME.write() {
-        *runtime = RuntimeTheme { seed, dark_mode };
-    }
-}
-
-fn runtime_theme() -> RuntimeTheme {
-    RUNTIME_THEME.read().map_or(
-        RuntimeTheme {
-            seed: ThemeSeed::Indigo,
-            dark_mode: false,
-        },
-        |runtime| *runtime,
-    )
+pub fn set_runtime_dark(dark_mode: bool) {
+    RUNTIME_DARK.store(dark_mode, Ordering::Relaxed);
 }
 
 /// Current runtime dark-mode flag (kept in sync by `sync_runtime_theme`), for view code
 /// with no `&iced::Theme` in hand.
 pub fn runtime_dark() -> bool {
-    runtime_theme().dark_mode
+    RUNTIME_DARK.load(Ordering::Relaxed)
 }
 
-/// Accent currently in effect, for style code with no `App` in hand.
-pub fn runtime_seed() -> ThemeSeed {
-    runtime_theme().seed
-}
-
-pub fn palette_for(seed: ThemeSeed, dark_mode: bool) -> Palette {
-    match (seed, dark_mode) {
-        (ThemeSeed::Painted, false) => crate::painting::WATERCOLOR,
-        (ThemeSeed::Painted, true) => crate::painting::STARRY_NIGHT,
-        (ThemeSeed::Indigo, false) => LIGHT,
-        (ThemeSeed::Indigo, true) => DARK,
-        (ThemeSeed::Teal, false) => TEAL_LIGHT,
-        (ThemeSeed::Teal, true) => TEAL_DARK,
-        (ThemeSeed::Slate, false) => SLATE_LIGHT,
-        (ThemeSeed::Slate, true) => SLATE_DARK,
+pub fn palette_for(dark_mode: bool) -> Palette {
+    if dark_mode {
+        crate::painting::STARRY_NIGHT
+    } else {
+        crate::painting::WATERCOLOR
     }
 }
 
 pub fn active_palette_for(t: &iced::Theme) -> Palette {
-    let runtime = runtime_theme();
-    palette_for(runtime.seed, is_dark(t))
+    palette_for(is_dark(t))
 }
 
-pub fn iced_palette(seed: ThemeSeed, dark_mode: bool) -> iced::theme::Palette {
-    let p = palette_for(seed, dark_mode);
+pub fn iced_palette(dark_mode: bool) -> iced::theme::Palette {
+    let p = palette_for(dark_mode);
     iced::theme::Palette {
         background: p.background,
         text: p.on_surface,
@@ -506,11 +248,12 @@ pub fn state_layer_bg(status: iced::widget::button::Status, layer_color: Color) 
 pub fn tooltip_style(t: &iced::Theme, _radius: f32) -> iced::widget::container::Style {
     let p = active_palette_for(t);
     iced::widget::container::Style {
-        background: Some(p.inverse_surface.into()),
-        text_color: Some(p.inverse_on_surface),
+        background: Some(p.surface_container_highest.into()),
+        text_color: Some(p.on_surface),
         border: iced::Border {
-            radius: shape::XS.into(),
-            ..Default::default()
+            color: p.outline,
+            width: 1.0,
+            radius: shape::MD.into(),
         },
         ..Default::default()
     }
@@ -732,7 +475,7 @@ pub fn elevation(level: u8, dark_mode: bool) -> iced::Shadow {
 }
 
 #[cfg(test)]
-mod slate_seed_tests {
+mod palette_tests {
     use super::*;
 
     /// WCAG 2.x relative luminance of an sRGB colour.
@@ -778,8 +521,6 @@ mod slate_seed_tests {
     #[test]
     fn text_pairs_meet_aa_contrast_in_light_and_dark() {
         for (mode, p) in [
-            ("slate light", SLATE_LIGHT),
-            ("slate dark", SLATE_DARK),
             ("watercolor", crate::painting::WATERCOLOR),
             ("starry night", crate::painting::STARRY_NIGHT),
         ] {
@@ -841,8 +582,6 @@ mod slate_seed_tests {
     #[test]
     fn accent_containers_are_clear_of_the_error_container() {
         for (mode, p) in [
-            ("slate light", SLATE_LIGHT),
-            ("slate dark", SLATE_DARK),
             ("watercolor", crate::painting::WATERCOLOR),
             ("starry night", crate::painting::STARRY_NIGHT),
         ] {
@@ -859,26 +598,6 @@ mod slate_seed_tests {
         }
         // The threshold rejects the retired Rose container.
         assert!(hue_distance(color!(0xFFD9E3), LIGHT.error_container) < 120.0);
-    }
-
-    #[test]
-    fn slate_borrows_the_shared_status_roles() {
-        for (p, base) in [(SLATE_LIGHT, LIGHT), (SLATE_DARK, DARK)] {
-            assert_eq!(p.error_container, base.error_container);
-            assert_eq!(p.on_surface, base.on_surface);
-            assert_eq!(p.success, base.success);
-            assert_eq!(p.warning_container, base.warning_container);
-        }
-    }
-
-    #[test]
-    fn a_saved_rose_seed_starts_on_the_default() {
-        assert_eq!(ThemeSeed::from_code("rose"), None);
-        assert_eq!(ThemeSeed::from_code("slate"), Some(ThemeSeed::Slate));
-        assert_eq!(ThemeSeed::Slate.code(), "slate");
-        assert_eq!(ThemeSeed::Slate.label_key(), "theme_seed_slate");
-        assert_eq!(crate::app::startup_theme_seed("rose"), ThemeSeed::Painted);
-        assert_eq!(crate::app::startup_theme_seed("slate"), ThemeSeed::Slate);
     }
 }
 

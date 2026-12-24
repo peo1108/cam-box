@@ -127,7 +127,7 @@ pub(crate) fn dialog_choice<'a>(
     .padding([8, 16])
     .width(Length::Fill)
     .on_press_maybe(action)
-    .style(move |t, status| dialog_choice_style(t, status, selected))
+    .brush_style(move |t, status| dialog_choice_style(t, status, selected))
     .into()
 }
 
@@ -196,30 +196,21 @@ pub(crate) fn m3_log_text_field_with_action<'a>(
 /// plain `container` does not capture pointer events); modality is decided by
 /// the caller wrapping this in `opaque` or not.
 fn m3_dialog_layers(inner: Element<'_, Message>) -> Element<'_, Message> {
-    let card = container(inner).style(move |t: &Theme| {
+    let card = button::sheet(inner, |t| {
         let p = pal_of(t);
-        container::Style {
-            background: Some(p.surface_container_high.into()),
-            border: iced::Border {
-                color: p.outline_variant,
-                width: 1.0,
-                // M3 puts every dialog at the extra-large step; the mockup
-                // squares its cards down to 12, but dialogs are the one
-                // component the spec keeps round.
-                radius: theme::shape::XL.into(),
-            },
-            shadow: iced::Shadow {
+        (
+            p.surface_container_high,
+            iced::Shadow {
                 color: with_alpha(p.shadow, 0.3),
                 offset: iced::Vector::new(0.0, 8.0),
                 blur_radius: 24.0,
             },
-            ..Default::default()
-        }
+        )
     });
     let scrim = container(Space::new().width(Length::Fill).height(Length::Fill))
         .width(Length::Fill)
         .height(Length::Fill)
-        // M3 modal scrim: the `scrim` role (black) at 32%.
+        // M3 modal scrim: the `scrim` role at 32%.
         .style(|t: &Theme| container::Style {
             background: Some(with_alpha(pal_of(t).scrim, 0.32).into()),
             ..Default::default()

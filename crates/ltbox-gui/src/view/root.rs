@@ -356,7 +356,7 @@ impl App {
         ]
         .spacing(6)
         .into();
-        let mut body = column![].spacing(2);
+        let mut body = column![].spacing(CHOICE_GAP);
         if self.root.release_request.is_some() {
             body = body.push(
                 text(self.t("root_release_loading"))
@@ -539,7 +539,7 @@ impl App {
             }
         };
 
-        let mut cards = column![].spacing(2.0).width(Length::Fill);
+        let mut cards = column![].spacing(CHOICE_GAP).width(Length::Fill);
         for f in families {
             cards = cards.push(mk(f));
         }
@@ -592,7 +592,7 @@ impl App {
             }
         };
 
-        let mut cards = column![].spacing(2.0).width(Length::Fill);
+        let mut cards = column![].spacing(CHOICE_GAP).width(Length::Fill);
         for &p in providers {
             cards = cards.push(card(p, self.root.provider == Some(p)));
         }
@@ -763,7 +763,9 @@ impl App {
                 metrics,
             )
         };
-        let cards = column![lkm_card, gki_card].spacing(2.0).width(Length::Fill);
+        let cards = column![lkm_card, gki_card]
+            .spacing(CHOICE_GAP)
+            .width(Length::Fill);
         wizard_selection_step(
             content_width,
             tr_args!(
@@ -804,7 +806,7 @@ impl App {
             metrics,
         );
 
-        let cards = column![lite, pro].spacing(2.0).width(Length::Fill);
+        let cards = column![lite, pro].spacing(CHOICE_GAP).width(Length::Fill);
         wizard_selection_step(
             content_width,
             self.t("root_skroot_flavor_title").to_string(),
@@ -847,7 +849,7 @@ impl App {
             }
         };
 
-        let cards = column![mk(VerChoice::Stable), mk(VerChoice::Nightly)].spacing(2.0);
+        let cards = column![mk(VerChoice::Stable), mk(VerChoice::Nightly)].spacing(CHOICE_GAP);
 
         wizard_selection_step(
             content_width,
@@ -913,7 +915,7 @@ impl App {
                 mk(NightlySource::AutoDetect),
                 mk(NightlySource::ManualInput)
             ]
-            .spacing(2.0),
+            .spacing(CHOICE_GAP),
             chip,
         ]
         .spacing(14.0)

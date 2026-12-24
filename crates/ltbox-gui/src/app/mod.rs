@@ -90,7 +90,6 @@ pub(crate) struct App {
     /// recomputed on theme-choice change.
     pub(crate) dark_mode: bool,
     pub(crate) theme_choice: ThemeChoice,
-    pub(crate) theme_seed: ThemeSeed,
     /// Persisted font-source preference. The runtime font is bound before iced
     /// starts, so editing this field only affects the next launch.
     pub(crate) use_system_font: bool,
@@ -349,27 +348,13 @@ impl PickerTarget {
     }
 }
 
-/// Accent seed restored at startup. A code this build no longer offers (a
-/// retired seed such as "rose") falls back to the default seed.
-pub(crate) fn startup_theme_seed(saved: &str) -> ThemeSeed {
-    ThemeSeed::from_code(saved).unwrap_or_default()
-}
-
 impl Default for App {
     fn default() -> Self {
         let persisted = settings_store::load();
         ltbox_core::github_relay::set_allowed(persisted.github_relay_allowed);
         ltbox_core::model::set_skip_model_check(persisted.skip_model_check);
         let lang = Language::from_code(&persisted.language).unwrap_or(Language::En);
-        // Upgrade path: prefer `theme`, fall back to legacy `dark_mode`.
-        let theme_choice = ThemeChoice::from_code(&persisted.theme).unwrap_or({
-            if persisted.theme.is_empty() && persisted.dark_mode {
-                ThemeChoice::Dark
-            } else {
-                ThemeChoice::System
-            }
-        });
-        let theme_seed = startup_theme_seed(&persisted.theme_seed);
+        let theme_choice = ThemeChoice::from_code(&persisted.theme).unwrap_or_default();
         let qcom_driver_mode = effective_qcom_driver_mode(
             ltbox_device::driver::QcomDriverMode::from_code(&persisted.qcom_driver_mode),
         );
@@ -379,7 +364,7 @@ impl Default for App {
             ThemeChoice::Dark => true,
             ThemeChoice::System => theme_detect::system_prefers_dark(),
         };
-        theme::set_runtime_theme(theme_seed, dark_mode);
+        theme::set_runtime_dark(dark_mode);
         install_core_translator(lang);
         let translations = Translations::load(lang);
         let ready_log = translations.t("log_ready").to_string();
@@ -389,7 +374,6 @@ impl Default for App {
             current_view: View::default(),
             dark_mode,
             theme_choice,
-            theme_seed,
             use_system_font: persisted.use_system_font,
             settings: SettingsState { language: lang },
             translations,
@@ -611,17 +595,13 @@ impl App {
     pub(crate) fn theme(&self) -> Theme {
         self.sync_runtime_theme();
         Theme::custom(
-            format!(
-                "Cam Box {} {}",
-                self.theme_seed.code(),
-                if self.dark_mode { "dark" } else { "light" }
-            ),
-            theme::iced_palette(self.theme_seed, self.dark_mode),
+            format!("Cam Box {}", if self.dark_mode { "dark" } else { "light" }),
+            theme::iced_palette(self.dark_mode),
         )
     }
 
     pub(crate) fn sync_runtime_theme(&self) {
-        theme::set_runtime_theme(self.theme_seed, self.dark_mode);
+        theme::set_runtime_dark(self.dark_mode);
         painting::set_display_face(
             !self.use_system_font
                 && matches!(
@@ -646,7 +626,7 @@ impl App {
     }
 
     pub(crate) fn pal(&self) -> Palette {
-        palette_for(self.theme_seed, self.dark_mode)
+        palette_for(self.dark_mode)
     }
 
     pub(crate) fn parse_manual_rollback(&self, input: &str) -> Result<u64, String> {
@@ -732,7 +712,7 @@ impl App {
         settings_store::save(&settings_store::PersistedSettings {
             language: self.settings.language.code().to_string(),
             theme: self.theme_choice.code().to_string(),
-            theme_seed: self.theme_seed.code().to_string(),
+            retired_accent: None,
             sidebar_pinned: self.sidebar_pinned,
             use_system_font: self.use_system_font,
             // Legacy field kept readable by older builds.

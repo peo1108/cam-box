@@ -6,9 +6,9 @@ use crate::*;
 /// `theme_detect::system_prefers_dark`; Light/Dark override.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum ThemeChoice {
-    #[default]
     System,
     Light,
+    #[default]
     Dark,
 }
 impl ThemeChoice {

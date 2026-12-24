@@ -61,6 +61,10 @@ fn dashboard_action_availability(
     }
 }
 
+/// The device pictures are 5:3.
+const PORTRAIT_WIDTH: f32 = 300.0;
+const PORTRAIT_HEIGHT: f32 = 180.0;
+
 fn dashboard_quick_action_style(t: &Theme, status: button::Status) -> button::Style {
     let p = pal_of(t);
     let mut style = dash_icon_btn_style(t, status);
@@ -379,12 +383,21 @@ impl App {
         let unreadable_group = !needs_choice
             && self.device.connection == ConnectionStatus::None
             && self.device_choice.is_multiple();
-        // Reserve the portrait's height even before a model is known.
+        let has_portrait = !needs_choice && !self.device.model.is_empty();
+        let first_read = !self.first_poll_done
+            && self.queries.poll_in_flight.is_some()
+            && nothing_read
+            && !needs_choice;
+        // The first read already holds the portrait's place.
         let mut identity = row![]
-            .height(64.0)
-            .spacing(16.0)
+            .height(if has_portrait || first_read {
+                PORTRAIT_HEIGHT
+            } else {
+                64.0
+            })
+            .spacing(20.0)
             .align_y(iced::Alignment::Center);
-        if !needs_choice && !self.device.model.is_empty() {
+        if has_portrait {
             let portrait: Element<'_, Message> = match device_portrait(&self.device.model) {
                 DevicePortrait::Png(handle) => iced::widget::image(handle)
                     .content_fit(iced::ContentFit::ScaleDown)
@@ -396,8 +409,8 @@ impl App {
             identity = identity.push(
                 // Not `center_x(Fill)`: it would override the fixed width.
                 container(portrait)
-                    .width(Length::Fixed(92.0))
-                    .height(Length::Fixed(64.0))
+                    .width(Length::Fixed(PORTRAIT_WIDTH))
+                    .height(Length::Fixed(PORTRAIT_HEIGHT))
                     .align_x(iced::alignment::Horizontal::Left)
                     .align_y(iced::alignment::Vertical::Center),
             );
@@ -433,11 +446,7 @@ impl App {
                 device_identity_detail(model, &self.device.android_version),
             )
         };
-        if !self.first_poll_done
-            && self.queries.poll_in_flight.is_some()
-            && nothing_read
-            && !needs_choice
-        {
+        if first_read {
             let placeholder = |width: f32, height: f32| {
                 container(Space::new())
                     .width(width)
@@ -452,7 +461,7 @@ impl App {
                     })
             };
             identity = identity
-                .push(placeholder(84.0, 56.0))
+                .push(placeholder(PORTRAIT_WIDTH, PORTRAIT_HEIGHT))
                 .push(column![placeholder(190.0, 15.0), placeholder(118.0, 11.0)].spacing(10));
         } else {
             identity = identity.push(

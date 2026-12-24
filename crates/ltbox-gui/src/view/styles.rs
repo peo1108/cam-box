@@ -3,7 +3,7 @@
 use crate::focus_button as button;
 use crate::*;
 use iced::Theme;
-use iced::widget::{checkbox, container, pick_list, scrollable, text_editor, text_input, toggler};
+use iced::widget::{checkbox, container, pick_list, scrollable, text_editor, text_input};
 use theme::{is_dark, mix_color, with_alpha};
 
 /// `on_surface_variant` — secondary labels / descriptions.
@@ -79,7 +79,7 @@ pub(crate) fn m3_text_input_style(t: &Theme, status: text_input::Status) -> text
                 border_color
             },
             width: if focused { 2.0 } else { 1.0 },
-            radius: theme::shape::XS.into(),
+            radius: theme::shape::MD.into(),
         },
         icon: if disabled {
             with_alpha(p.on_surface, 0.38)
@@ -145,7 +145,7 @@ pub(crate) fn m3_pick_list_style(t: &Theme, status: pick_list::Status) -> pick_l
         border: iced::Border {
             color: p.outline,
             width: 1.0,
-            radius: theme::shape::SM.into(),
+            radius: theme::shape::MD.into(),
         },
     };
     match status {
@@ -154,7 +154,7 @@ pub(crate) fn m3_pick_list_style(t: &Theme, status: pick_list::Status) -> pick_l
             border: iced::Border {
                 color: p.primary,
                 width: 1.0,
-                radius: theme::shape::SM.into(),
+                radius: theme::shape::MD.into(),
             },
             ..active
         },
@@ -164,17 +164,15 @@ pub(crate) fn m3_pick_list_style(t: &Theme, status: pick_list::Status) -> pick_l
 pub(crate) fn m3_pick_list_menu_style(t: &Theme) -> iced::widget::overlay::menu::Style {
     let p = pal_of(t);
     iced::widget::overlay::menu::Style {
-        // M3 exposed dropdown menus use an on-surface state layer for the
-        // selected / hovered simple item instead of swapping surface tones.
         background: p.surface_container.into(),
         border: iced::Border {
-            color: iced::Color::TRANSPARENT,
-            width: 0.0,
-            radius: theme::shape::XS.into(),
+            color: p.outline,
+            width: 1.0,
+            radius: theme::shape::MD.into(),
         },
         text_color: p.on_surface,
-        selected_text_color: p.on_surface,
-        selected_background: with_alpha(p.on_surface, theme::state::HOVER).into(),
+        selected_text_color: p.on_secondary_container,
+        selected_background: p.secondary_container.into(),
         shadow: theme::elevation(2, is_dark(t)),
     }
 }
@@ -223,43 +221,9 @@ pub(crate) fn m3_segment_button_style(
 }
 
 /// M3 switch treatment for the Settings system-font preference.
-pub(crate) fn m3_settings_switch_style(t: &Theme, status: toggler::Status) -> toggler::Style {
-    let p = pal_of(t);
-    let (is_toggled, hovered, disabled) = match status {
-        toggler::Status::Active { is_toggled } => (is_toggled, false, false),
-        toggler::Status::Hovered { is_toggled } => (is_toggled, true, false),
-        toggler::Status::Disabled { is_toggled } => (is_toggled, false, true),
-    };
-    let alpha = if disabled { 0.38 } else { 1.0 };
-    let track = if is_toggled {
-        if hovered {
-            mix_color(p.primary, p.on_primary, theme::state::HOVER)
-        } else {
-            p.primary
-        }
-    } else if hovered {
-        mix_color(p.surface_container_high, p.on_surface, theme::state::HOVER)
-    } else {
-        p.surface_container_high
-    };
-    let outline = if is_toggled { p.primary } else { p.outline };
-    let thumb = if is_toggled { p.on_primary } else { p.outline };
-    toggler::Style {
-        background: with_alpha(track, alpha).into(),
-        background_border_width: 2.0,
-        background_border_color: with_alpha(outline, alpha),
-        foreground: with_alpha(thumb, alpha).into(),
-        foreground_border_width: 0.0,
-        foreground_border_color: iced::Color::TRANSPARENT,
-        text_color: None,
-        border_radius: None,
-        padding_ratio: 0.16,
-    }
-}
-
 pub(crate) fn m3_checkbox_style(t: &Theme, status: checkbox::Status) -> checkbox::Style {
     let p = pal_of(t);
-    let radius = if painting::active() { 5.0 } else { 2.0 };
+    let radius = 5.0;
     let is_checked = match status {
         checkbox::Status::Active { is_checked }
         | checkbox::Status::Hovered { is_checked }
@@ -512,25 +476,12 @@ pub(crate) fn shell_rule_style(t: &Theme) -> iced::widget::rule::Style {
     }
 }
 
-/// Divider between a bar and what it borders. The painted theme has none; the
-/// rule keeps its space, so nothing moves.
+/// Space between a bar and what it borders, where the painting runs through
+/// without a break.
 pub(crate) fn bar_rule_style(t: &Theme) -> iced::widget::rule::Style {
-    let mut style = shell_rule_style(t);
-    if painting::active() {
-        style.color = iced::Color::TRANSPARENT;
-    }
-    style
-}
-
-/// Border-less surface fill for the shell and page bars. Clear in the painted
-/// theme, where the picture runs through them without a break. Each
-/// shared edge carries exactly one divider, an explicit `Rule` widget, so
-/// adjacent 1-px borders do not double up at the corners.
-pub(crate) fn panel_bg(t: &Theme) -> container::Style {
-    let p = pal_of(t);
-    container::Style {
-        background: (!painting::active()).then(|| p.surface_container_low.into()),
-        ..Default::default()
+    iced::widget::rule::Style {
+        color: iced::Color::TRANSPARENT,
+        ..shell_rule_style(t)
     }
 }
 
@@ -576,6 +527,37 @@ pub(crate) fn sel_card_btn_style(
     selected: bool,
 ) -> button::Style {
     sel_card_btn_style_for(t, status, selected, false)
+}
+
+/// Space between [`painted_choice_style`] rows, so each keeps its own outline.
+pub(crate) const CHOICE_GAP: f32 = 10.0;
+
+/// Wizard choice for the brush: an ink outline at rest, a full stroke of paint
+/// once selected. The radio remains the non-color selection cue.
+pub(crate) fn painted_choice_style(
+    t: &Theme,
+    status: button::Status,
+    selected: bool,
+    destructive: bool,
+) -> button::Style {
+    let mut style = expressive_choice_style(t, status, selected, destructive);
+    style.border.radius = 18.0.into();
+    if selected {
+        return style;
+    }
+    let p = pal_of(t);
+    let (veil, edge, ink) = match status {
+        button::Status::Disabled => (0.25, p.outline, 0.38),
+        button::Status::Hovered | button::Status::Pressed => (0.65, p.primary, 1.0),
+        button::Status::Active => (0.40, p.outline, 0.75),
+    };
+    style.background = Some(with_alpha(p.surface_container_low, veil).into());
+    if status == button::Status::Disabled {
+        style.text_color = with_alpha(p.on_surface, 0.38);
+    }
+    style.border.width = 1.0;
+    style.border.color = with_alpha(edge, ink);
+    style
 }
 
 /// Filled expressive wizard row. Selection changes shape and color;

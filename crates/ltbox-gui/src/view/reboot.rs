@@ -210,7 +210,7 @@ impl App {
         )
         .padding([10, 12])
         .width(Length::Fill)
-        .style(|t, status| expressive_choice_style(t, status, false, false))
+        .brush_style(|t, status| dialog_choice_style(t, status, false))
         .on_press(Message::ToggleRebootSlots);
         let busy = self.reboot_busy_reason();
         let mut page = column![
@@ -281,7 +281,7 @@ impl App {
                     button(line)
                         .padding([10, 12])
                         .width(Length::Fill)
-                        .style(|t, status| expressive_choice_style(t, status, false, false))
+                        .brush_style(|t, status| dialog_choice_style(t, status, false))
                         .on_press(Message::Reboot(RebootMsg::RebootRequest(target))),
                 );
             } else {
@@ -380,7 +380,7 @@ impl App {
                     .on_press(Message::Reboot(RebootMsg::RebootRequest(target)))
                     .padding(0)
                     .width(Length::Fill)
-                    .style(|t: &Theme, status| expressive_choice_style(t, status, false, false))
+                    .brush_style(|t: &Theme, status| dialog_choice_style(t, status, false))
                     .into()
             } else {
                 card_inner.into()
@@ -402,7 +402,7 @@ impl App {
                     )
                     .padding([8, 12])
                     .width(Length::Fill)
-                    .style(|t, status| expressive_choice_style(t, status, false, false))
+                    .brush_style(|t, status| dialog_choice_style(t, status, false))
                     .on_press(Message::ToggleRebootSlots),
                 );
                 cards = cards.push(container(widget::rule::horizontal(1)).padding([4, 12]));
@@ -428,20 +428,13 @@ impl App {
         };
         let card = container(page)
             .width(372)
-            .padding(iced::Padding::new(12.0).top(top_padding))
-            .style(|t: &Theme| {
-                let p = pal_of(t);
-                container::Style {
-                    background: Some(p.surface_container_low.into()),
-                    border: iced::Border {
-                        width: 1.0,
-                        color: p.outline_variant,
-                        radius: theme::shape::XL.into(),
-                    },
-                    shadow: theme::elevation(3, theme::is_dark(t)),
-                    ..Default::default()
-                }
-            });
+            .padding(iced::Padding::new(12.0).top(top_padding));
+        let card = button::sheet(card, |t| {
+            (
+                pal_of(t).surface_container_low,
+                theme::elevation(3, theme::is_dark(t)),
+            )
+        });
         let reveal = self.popup_reveal.amount();
         let backdrop = widget::mouse_area(
             container(Space::new())

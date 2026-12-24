@@ -1,4 +1,4 @@
-//! Hand-painted shapes for the controls of the painted theme.
+//! Hand-painted shapes for the controls.
 //!
 //! Each shape is an SVG generated for the exact size of its control, so the
 //! bristles and the ink keep their weight on a narrow button and a wide one.
@@ -6,6 +6,7 @@
 //! An SVG holds a single colour, set when it is drawn. iced darkens the
 //! see-through pixels of one with colours of its own.
 
+use crate::paper;
 use crate::theme::{self, mix_color};
 use iced::advanced::svg::{self, Handle, Svg};
 use iced::widget::button::Style;
@@ -18,7 +19,7 @@ use std::fmt::Write as _;
 /// Room around the control for bristles that run past its edge.
 const PAD: f32 = 4.0;
 /// Distinct hands: controls of one size do not all look stamped.
-const HANDS: u64 = 6;
+const HANDS: u64 = paper::SHEETS;
 /// Resizing a window makes shapes of many sizes; start over past this many.
 const CACHE_LIMIT: usize = 256;
 
@@ -46,6 +47,22 @@ enum Shape {
     Patch(u32),
     /// An inked edge.
     Ink(u32),
+    /// Part of the paper of a popup.
+    Paper(paper::Layer),
+    /// Sun or, at night, a swirling star in the top right corner of a sheet.
+    Sky(bool),
+    /// Hills along the foot of a sheet.
+    Hills,
+}
+
+impl Shape {
+    /// Room on its canvas around the control.
+    fn pad(self) -> f32 {
+        match self {
+            Shape::Paper(_) | Shape::Sky(_) | Shape::Hills => paper::MARGIN,
+            _ => PAD,
+        }
+    }
 }
 
 /// Paint what `style` describes: a fill with no border becomes a stroke of
@@ -61,27 +78,7 @@ pub(crate) fn paint(
     let corner = |radius: f32| radius.min(bounds.width.min(bounds.height) / 2.0) as u32;
     let left = corner(style.border.radius.top_left);
     let right = corner(style.border.radius.top_right);
-    // Whole-pixel canvas: iced scales an SVG by its rounded-up size.
-    let size = (bounds.width.ceil() as u32, bounds.height.ceil() as u32);
-    if size.0 == 0 || size.1 == 0 {
-        return;
-    }
-    let canvas = Rectangle {
-        x: bounds.x - PAD,
-        y: bounds.y - PAD,
-        width: size.0 as f32 + 2.0 * PAD,
-        height: size.1 as f32 + 2.0 * PAD,
-    };
-    let mut draw = |shape, color: Color| {
-        let svg = Svg::new(cached(Key {
-            shape,
-            size,
-            hand: seed % HANDS,
-        }))
-        .color(Color { a: 1.0, ..color })
-        .opacity(color.a);
-        svg::Renderer::draw_svg(renderer, svg, canvas, clip);
-    };
+    let mut draw = |shape, color| draw(renderer, bounds, clip, shape, seed, color);
     let fill = match style.background {
         Some(Background::Color(c)) => Some((c, c)),
         Some(Background::Gradient(iced::Gradient::Linear(linear))) => {
@@ -119,6 +116,82 @@ pub(crate) fn paint(
     }
 }
 
+/// The paper of a popup: torn, taped down over another sheet, with scenery on
+/// it. `style` gives its colour, its line and its shadow.
+pub(crate) fn sheet(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    clip: Rectangle,
+    style: &Style,
+    seed: u64,
+    dark: bool,
+) {
+    use paper::Layer;
+    let Some(Background::Color(face)) = style.background else {
+        return;
+    };
+    let art = crate::painting::sheet(dark);
+    let line = |a| theme::with_alpha(style.border.color, a);
+    let mut draw = |shape, color, bounds| draw(renderer, bounds, clip, shape, seed, color);
+    draw(
+        Shape::Paper(Layer::Under),
+        mix_color(face, style.border.color, 0.28),
+        bounds,
+    );
+    draw(
+        Shape::Paper(Layer::Shadow),
+        style.shadow.color,
+        bounds + style.shadow.offset,
+    );
+    for (shape, color) in [
+        (
+            Shape::Paper(Layer::Fibre),
+            mix_color(face, Color::WHITE, art.fibre),
+        ),
+        (Shape::Paper(Layer::Face), face),
+        (Shape::Sky(dark), art.sky),
+        (Shape::Hills, art.hills),
+        (
+            Shape::Paper(Layer::Fold),
+            mix_color(face, Color::WHITE, art.fibre * 0.7),
+        ),
+        (Shape::Paper(Layer::Rim), line(0.55)),
+        (Shape::Paper(Layer::Tape), art.tape),
+    ] {
+        draw(shape, color, bounds);
+    }
+}
+
+fn draw(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    clip: Rectangle,
+    shape: Shape,
+    seed: u64,
+    color: Color,
+) {
+    // Whole-pixel canvas: iced scales an SVG by its rounded-up size.
+    let size = (bounds.width.ceil() as u32, bounds.height.ceil() as u32);
+    if size.0 == 0 || size.1 == 0 {
+        return;
+    }
+    let pad = shape.pad();
+    let canvas = Rectangle {
+        x: bounds.x - pad,
+        y: bounds.y - pad,
+        width: size.0 as f32 + 2.0 * pad,
+        height: size.1 as f32 + 2.0 * pad,
+    };
+    let svg = Svg::new(cached(Key {
+        shape,
+        size,
+        hand: seed % HANDS,
+    }))
+    .color(Color { a: 1.0, ..color })
+    .opacity(color.a);
+    svg::Renderer::draw_svg(renderer, svg, canvas, clip);
+}
+
 fn cached(key: Key) -> Handle {
     CACHE.with_borrow_mut(|cache| {
         if cache.len() >= CACHE_LIMIT {
@@ -133,7 +206,8 @@ fn cached(key: Key) -> Handle {
 
 fn render(key: Key) -> String {
     let (w, h) = (key.size.0 as f32, key.size.1 as f32);
-    let (cw, ch) = (w + 2.0 * PAD, h + 2.0 * PAD);
+    let pad = key.shape.pad();
+    let (cw, ch) = (w + 2.0 * pad, h + 2.0 * pad);
     let mut rng = Rng(key.hand + 1);
     let body = match key.shape {
         Shape::Stroke(left, right) => stroke(w, h, left as f32, right as f32, &mut rng),
@@ -156,6 +230,9 @@ fn render(key: Key) -> String {
             };
             filled(side(1.0).chain(side(-1.0).rev()))
         }
+        Shape::Paper(layer) => paper::render(layer, w, h, key.hand),
+        Shape::Sky(dark) => paper::on_face(w, h, key.hand, &sky(w, h, dark)),
+        Shape::Hills => paper::on_face(w, h, key.hand, &hills(w, h, &mut rng)),
     };
     format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{cw}" height="{ch}" viewBox="0 0 {cw} {ch}">{body}</svg>"#
@@ -206,16 +283,95 @@ fn streaks(w: f32, h: f32, rng: &mut Rng) -> String {
         let x0 = PAD + 10.0 + w * rng.range(0.0, 0.4);
         let x1 = (x0 + w * rng.range(0.25, 0.6)).min(PAD + w - 12.0);
         // Never through the middle, where a streak would strike out the label.
-        let from_edge = rng.range(0.10, 0.24);
-        let y = PAD
-            + h * if i % 2 == 0 {
-                from_edge
-            } else {
-                1.0 - from_edge
-            };
+        let from_edge = rng.range(0.10, 0.24) * h.min(40.0);
+        let y = PAD + if i % 2 == 0 { from_edge } else { h - from_edge };
         if x1 > x0 {
             bristle(&mut out, (x0, x1), y, 0.0, rng.range(0.6, 1.2));
         }
+    }
+    out
+}
+
+fn sky(w: f32, h: f32, dark: bool) -> String {
+    let r = (w.min(h) * 0.13).clamp(16.0, 40.0);
+    let (cx, cy) = (paper::MARGIN + w - r * 1.7, paper::MARGIN + r * 1.5);
+    let mut out = format!(
+        r#"<circle cx="{cx:.1}" cy="{cy:.1}" r="{:.1}" fill="url(#r)"/>"#,
+        r * 2.4
+    );
+    if !dark {
+        let _ = write!(
+            out,
+            r##"<circle cx="{cx:.1}" cy="{cy:.1}" r="{r:.1}" fill="#fff" opacity=".8"/>"##
+        );
+        return out;
+    }
+    let _ = write!(
+        out,
+        r##"<circle cx="{cx:.1}" cy="{cy:.1}" r="{:.1}" fill="#fff"/>"##,
+        r * 0.32
+    );
+    // Short strokes winding outwards, each a little off the one before.
+    let mut rng = Rng(7);
+    for i in 0..34 {
+        let turn = i as f32 / 34.0;
+        let near = r * (0.55 + 1.75 * turn) * rng.range(0.94, 1.06);
+        let from = i as f32 * 2.4 + rng.range(-0.2, 0.2);
+        let span = rng.range(0.55, 1.0) * (1.15 - 0.4 * turn);
+        let mut d = String::new();
+        for step in 0..=8 {
+            let s = step as f32 / 8.0;
+            let radius = near * (1.0 + 0.16 * s);
+            // Flattened and tilted, as the light in the picture is.
+            let (sin, cos) = (from + span * s).sin_cos();
+            let (x, y) = (radius * cos, radius * 0.84 * sin);
+            let _ = write!(
+                d,
+                "{}{:.1} {:.1}",
+                if step == 0 { 'M' } else { 'L' },
+                cx + 0.96 * x + 0.28 * y,
+                cy - 0.28 * x + 0.96 * y,
+            );
+        }
+        let _ = write!(
+            out,
+            r##"<path fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="{:.1}" opacity="{:.2}" d="{d}"/>"##,
+            r * rng.range(0.07, 0.14),
+            0.9 - 0.72 * turn,
+        );
+    }
+    out
+}
+
+fn hills(w: f32, h: f32, rng: &mut Rng) -> String {
+    use paper::MARGIN;
+    const REACH: f32 = 20.0;
+    let rise = (h * 0.22).clamp(16.0, 64.0);
+    let mut out = String::new();
+    for ridge in 0..3 {
+        let base = MARGIN + h - rise * (0.72 - 0.24 * ridge as f32);
+        let (p1, p2, p3) = (rng.next(), rng.next(), rng.next());
+        // Past the bounds, out to the torn edge.
+        let (from, wide) = (MARGIN - REACH, w + 2.0 * REACH);
+        let steps = (wide / 6.0).ceil().max(2.0);
+        let line = (0..=steps as u32).map(|i| {
+            let t = i as f32 / steps;
+            // Waves per pixel, not per sheet: hills of one size on every popup.
+            let x = t * wide / 420.0;
+            let wave = 0.55 * (TAU * (x + p1)).sin()
+                + 0.30 * (TAU * (2.3 * x + p2)).sin()
+                + 0.15 * (TAU * (5.1 * x + p3)).sin();
+            (from + t * wide, base - rise * 0.26 * wave)
+        });
+        let foot = [
+            (from + wide, MARGIN + h + REACH),
+            (from, MARGIN + h + REACH),
+        ];
+        let _ = write!(
+            out,
+            r##"<path fill="#fff" opacity=".6" d="{}"/>"##,
+            polygon(line.chain(foot))
+        );
     }
     out
 }
@@ -235,6 +391,8 @@ fn outline(w: f32, h: f32, radius: f32, turns: f32, rng: &mut Rng) -> Vec<Point>
     let r = (radius - INSET).max(3.0).min(w.min(h) / 2.0).max(0.0);
     let (sx, sy, arc) = (w - 2.0 * r, h - 2.0 * r, PI * r / 2.0);
     let length = 2.0 * (sx + sy) + 4.0 * arc;
+    // A longer line wanders more, or a sheet would look ruled.
+    let loose = (length / 900.0).clamp(1.0, 2.0);
     let (p1, p2, p3) = (rng.next(), rng.next(), rng.next());
     let steps = (length * turns / 2.0).ceil().max(8.0);
     (0..=steps as u32)
@@ -243,9 +401,10 @@ fn outline(w: f32, h: f32, radius: f32, turns: f32, rng: &mut Rng) -> Vec<Point>
             let (x, y, nx, ny) = rounded(t.fract() * length, sx, sy, r, arc);
             // Drift keeps the end of the line from landing on its start.
             let drift = if turns > 1.0 { t * 0.8 } else { 0.4 };
-            let wobble =
-                0.5 * (TAU * (2.0 * t + p1)).sin() + 0.3 * (TAU * (5.0 * t + p2)).sin() + drift
-                    - 0.4;
+            let wobble = loose
+                * (0.5 * (TAU * (2.0 * t + p1)).sin() + 0.3 * (TAU * (5.0 * t + p2)).sin())
+                + drift
+                - 0.4;
             let taper = if turns > 1.0 {
                 (t / 0.03).min((turns - t) / 0.03).clamp(0.25, 1.0)
             } else {
@@ -256,7 +415,7 @@ fn outline(w: f32, h: f32, radius: f32, turns: f32, rng: &mut Rng) -> Vec<Point>
                 y: PAD + INSET + y - ny * wobble,
                 nx,
                 ny,
-                half: taper * (0.8 + 0.3 * (TAU * (3.0 * t + p3)).sin()),
+                half: loose.sqrt() * taper * (0.8 + 0.3 * (TAU * (3.0 * t + p3)).sin()),
             }
         })
         .collect()
@@ -299,7 +458,7 @@ fn rounded(mut s: f32, sx: f32, sy: f32, r: f32, arc: f32) -> (f32, f32, f32, f3
     corner(r, r, PI, s - sy)
 }
 
-fn polygon(points: impl Iterator<Item = (f32, f32)>) -> String {
+pub(crate) fn polygon(points: impl Iterator<Item = (f32, f32)>) -> String {
     let mut d = String::new();
     for (i, (x, y)) in points.enumerate() {
         let _ = write!(d, "{}{x:.2} {y:.2}", if i == 0 { 'M' } else { 'L' });
@@ -308,9 +467,10 @@ fn polygon(points: impl Iterator<Item = (f32, f32)>) -> String {
     d
 }
 
-/// Thumb of a switch: a sun by day, a star by night. Off, only its outline.
+/// Thumb of a switch and mark of a radio: a sun by day, a star by night. Off,
+/// only its outline.
 /// The caller sets its colour.
-pub(crate) fn switch_thumb(on: bool) -> Handle {
+pub(crate) fn day_mark(on: bool) -> Handle {
     let dark = theme::runtime_dark();
     let key = (on, dark);
     thread_local! {
@@ -367,10 +527,10 @@ fn is_dark(c: Color) -> bool {
 }
 
 /// Small repeatable generator: a control must look the same on every frame.
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 
 impl Rng {
-    fn next(&mut self) -> f32 {
+    pub(crate) fn next(&mut self) -> f32 {
         // SplitMix64.
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
@@ -378,7 +538,7 @@ impl Rng {
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
     }
-    fn range(&mut self, from: f32, to: f32) -> f32 {
+    pub(crate) fn range(&mut self, from: f32, to: f32) -> f32 {
         from + (to - from) * self.next()
     }
 }
@@ -401,6 +561,9 @@ mod tests {
                 Shape::Patch(12),
                 Shape::Ink(0),
                 Shape::Ink(20),
+                Shape::Sky(false),
+                Shape::Sky(true),
+                Shape::Hills,
             ] {
                 for hand in 0..HANDS {
                     let svg = render(key(shape, size, hand));
@@ -414,9 +577,11 @@ mod tests {
     #[test]
     fn the_ink_stays_inside_its_canvas() {
         for hand in 0..HANDS {
-            for p in outline(120.0, 40.0, 12.0, 1.03, &mut Rng(hand + 1)) {
-                assert!((PAD - 2.0..=PAD + 122.0).contains(&p.x), "{}", p.x);
-                assert!((PAD - 2.0..=PAD + 42.0).contains(&p.y), "{}", p.y);
+            for (w, h) in [(120.0, 40.0), (560.0, 480.0)] {
+                for p in outline(w, h, 12.0, 1.03, &mut Rng(hand + 1)) {
+                    assert!((PAD - 2.0..=PAD + w + 2.0).contains(&p.x), "{}", p.x);
+                    assert!((PAD - 2.0..=PAD + h + 2.0).contains(&p.y), "{}", p.y);
+                }
             }
         }
     }

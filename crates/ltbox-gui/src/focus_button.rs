@@ -10,22 +10,25 @@ pub(crate) struct Button<'a, M = Message> {
     action: Option<M>,
     pill: bool,
     painted: Painted,
+    brushed: bool,
 }
 
 /// Style a control resolved while drawing, left here for the brush. Empty for
 /// a control that iced draws itself.
 type Painted = std::rc::Rc<std::cell::Cell<Option<Style>>>;
 
-/// Hand `style` to the brush in the painted theme. iced then draws the content
+/// Hand `style` to the brush. iced then draws the content
 /// alone: the brush adds the background and the edge.
 fn to_brush(painted: &Painted, style: Style) -> Style {
-    if !crate::painting::active() {
-        painted.set(None);
-        return style;
-    }
     painted.set(Some(style));
     Style {
         text_color: style.text_color,
+        // The shadow of a sheet stays with iced; the paint covers its middle.
+        shadow: style.shadow,
+        border: iced::Border {
+            radius: style.border.radius,
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
@@ -83,6 +86,7 @@ pub fn button<'a>(content: impl Into<Element<'a, Message>>) -> Button<'a> {
         action: None,
         pill: false,
         painted: Painted::default(),
+        brushed: false,
     }
 }
 
@@ -113,10 +117,14 @@ impl<'a> Button<'a> {
         self.inner = self.inner.style(style);
         self
     }
-    /// [`style`](Self::style), drawn with a brush in the painted theme.
+    /// [`style`](Self::style), drawn with a brush.
     pub fn brush_style(self, style: impl Fn(&Theme, Status) -> Style + 'a) -> Self {
         let painted = self.painted.clone();
-        self.style(move |t, status| to_brush(&painted, style(t, status)))
+        let button = Self {
+            brushed: true,
+            ..self
+        };
+        button.style(move |t, status| to_brush(&painted, style(t, status)))
     }
     /// The style draws a full pill, so the focus ring takes its round ends.
     pub fn pill_ring(mut self) -> Self {
@@ -139,15 +147,18 @@ impl<'a> From<Button<'a>> for Element<'a, Message> {
                 Ring::Inset
             },
             painted: button.painted,
+            raised: button.brushed,
+            sheet: false,
         })
     }
 }
 
-/// A container whose background and edge are drawn with a brush in the painted
-/// theme, over anything in it that is a brush stroke itself.
+/// A container whose background and edge are drawn with a brush,
+/// over anything in it that is a brush stroke itself.
 pub fn brush_frame<'a>(
     content: iced::widget::Container<'a, Message>,
     style: impl Fn(&Theme) -> iced::widget::container::Style + 'a,
+    sheet: bool,
 ) -> Element<'a, Message> {
     let painted = Painted::default();
     let slot = painted.clone();
@@ -165,7 +176,12 @@ pub fn brush_frame<'a>(
         iced::widget::container::Style {
             background: brushed.background,
             border: brushed.border,
-            shadow: brushed.shadow,
+            // The shadow of a torn sheet follows its edge.
+            shadow: if sheet {
+                Default::default()
+            } else {
+                brushed.shadow
+            },
             ..style
         }
     });
@@ -177,6 +193,8 @@ pub fn brush_frame<'a>(
         cycle: None,
         ring: Ring::Inset,
         painted,
+        raised: false,
+        sheet,
     })
 }
 
@@ -193,6 +211,8 @@ pub fn actionable<'a>(
         cycle: None,
         ring: Ring::Outset,
         painted: Painted::default(),
+        raised: false,
+        sheet: false,
     })
 }
 
@@ -206,6 +226,8 @@ pub fn scope(inner: Element<'_, Message>, enabled: bool) -> Element<'_, Message>
         cycle: None,
         ring: Ring::Inset,
         painted: Painted::default(),
+        raised: false,
+        sheet: false,
     })
 }
 
@@ -228,7 +250,17 @@ struct State {
     armed: Option<keyboard::key::Named>,
     ripple: Option<(iced::time::Instant, iced::Point)>,
     key: Option<String>,
+    /// Which sheet of paper this popup is on, as long as it stays open.
+    paper: u64,
 }
+
+/// The next sheet off the pad: popups in a row are on different paper.
+fn next_sheet() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 impl State {
     fn press(&mut self, key: keyboard::key::Named) {
         if self.focused {
@@ -260,6 +292,42 @@ struct Interaction<'a> {
     cycle: Option<(String, Message)>,
     ring: Ring,
     painted: Painted,
+    /// Draw the content in a layer above the paint, which would cover any
+    /// picture in it otherwise.
+    raised: bool,
+    /// Drawn as the torn paper of a popup.
+    sheet: bool,
+}
+
+/// `content` on the torn paper of a popup. The paper is
+/// opaque: it covers the page.
+pub fn sheet<'a>(
+    content: impl Into<Element<'a, Message>>,
+    style: fn(&Theme) -> (iced::Color, iced::Shadow),
+) -> Element<'a, Message> {
+    let paper = brush_frame(
+        iced::widget::container(iced::widget::Space::new())
+            .width(Length::Fill)
+            .height(Length::Fill),
+        move |t| {
+            let (fill, shadow) = style(t);
+            iced::widget::container::Style {
+                background: Some(fill.into()),
+                border: iced::Border {
+                    color: pal_of(t).outline,
+                    width: 1.0,
+                    radius: crate::theme::shape::XL.into(),
+                },
+                shadow,
+                ..Default::default()
+            }
+        },
+        true,
+    );
+    // Under the content, in a layer of its own, sized by the content.
+    iced::widget::stack![content.into()]
+        .push_under(paper)
+        .into()
 }
 
 /// Keep native cursor, drag selection and copy while rejecting edit events.
@@ -272,6 +340,8 @@ pub fn read_only<'a>(inner: impl Into<Element<'a, Message>>) -> Element<'a, Mess
         cycle: None,
         ring: Ring::Inset,
         painted: Painted::default(),
+        raised: false,
+        sheet: false,
     })
 }
 
@@ -328,6 +398,8 @@ pub fn cycle<'a, T: PartialEq + Clone>(
         cycle: Some((id, previous)),
         ring: Ring::Inset,
         painted: Painted::default(),
+        raised: false,
+        sheet: false,
     })
 }
 
@@ -487,6 +559,7 @@ impl Widget<Message, Theme, Renderer> for Interaction<'_> {
     fn state(&self) -> tree::State {
         tree::State::new(State {
             key: self.identity(),
+            paper: if self.sheet { next_sheet() } else { 0 },
             ..Default::default()
         })
     }
@@ -655,30 +728,49 @@ impl Widget<Message, Theme, Renderer> for Interaction<'_> {
         if self.inert {
             OBSCURED_DEPTH.set(obscured + 1);
         }
-        self.inner.as_widget().draw(
-            &tree.children[0],
-            renderer,
-            theme,
-            style,
-            layout,
-            cursor,
-            viewport,
-        );
+        let draw_inner = |renderer: &mut Renderer| {
+            self.inner.as_widget().draw(
+                &tree.children[0],
+                renderer,
+                theme,
+                style,
+                layout,
+                cursor,
+                viewport,
+            );
+        };
+        if self.raised {
+            use iced::advanced::Renderer as _;
+            renderer.with_layer(*viewport, draw_inner);
+        } else {
+            draw_inner(renderer);
+        }
         OBSCURED_DEPTH.set(obscured);
         let state = tree.state.downcast_ref::<State>();
-        // Within a layer iced draws images over quads and under text, so the
-        // paint lands behind the label although it is drawn after it.
+        // Known only after the content is drawn. It still lands behind: that is
+        // in a layer above, or for a frame, text, which a layer draws last.
         if let Some(style) = self.painted.get() {
             use std::hash::{Hash as _, Hasher as _};
             let mut hasher = std::hash::DefaultHasher::new();
             state.key.hash(&mut hasher);
-            crate::brush::paint(
-                renderer,
-                layout.bounds(),
-                *viewport,
-                &style,
-                hasher.finish(),
-            );
+            if self.sheet {
+                crate::brush::sheet(
+                    renderer,
+                    layout.bounds(),
+                    *viewport,
+                    &style,
+                    state.paper,
+                    crate::theme::is_dark(theme),
+                );
+            } else {
+                crate::brush::paint(
+                    renderer,
+                    layout.bounds(),
+                    *viewport,
+                    &style,
+                    hasher.finish(),
+                );
+            }
         }
         if obscured == 0
             && !self.inert

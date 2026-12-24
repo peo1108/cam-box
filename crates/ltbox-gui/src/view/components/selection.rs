@@ -189,62 +189,26 @@ enum WizardListOptionRole {
 
 /// Radio indicator for a selection row — these rows are a single-choice
 /// group, and without it nothing on the row says so before you click one.
-/// The ring takes the interactive `outline` tone at rest and the row's own
-/// accent once chosen, so a destructive choice reads red rather than primary.
+/// The sun or star of the switches: hollow at rest, full once chosen. A
+/// destructive row is itself red, so its mark takes the label tone.
 pub(crate) fn selection_radio(
     selected: bool,
     enabled: bool,
     destructive: bool,
 ) -> Element<'static, Message> {
-    const RING: f32 = 20.0;
-    const DOT: f32 = 10.0;
-    let dot: Element<'static, Message> = if selected {
-        container(Space::new())
-            .width(Length::Fixed(DOT))
-            .height(Length::Fixed(DOT))
-            .style(move |t: &Theme| {
-                let p = pal_of(t);
-                let accent = if destructive { p.error } else { p.primary };
-                container::Style {
-                    background: Some(
-                        if enabled {
-                            accent
-                        } else {
-                            with_alpha(accent, 0.38)
-                        }
-                        .into(),
-                    ),
-                    border: iced::Border {
-                        radius: theme::shape::FULL.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }
-            })
-            .into()
-    } else {
-        Space::new().into()
-    };
-    container(dot)
-        .width(Length::Fixed(RING))
-        .height(Length::Fixed(RING))
-        .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Center)
-        .style(move |t: &Theme| {
+    const SIZE: f32 = 24.0;
+    widget::svg(crate::brush::day_mark(selected))
+        .width(SIZE)
+        .height(SIZE)
+        .style(move |t: &Theme, _| {
             let p = pal_of(t);
-            let accent = if destructive { p.error } else { p.primary };
-            let ring = if selected { accent } else { p.outline };
-            container::Style {
-                border: iced::Border {
-                    color: if enabled {
-                        ring
-                    } else {
-                        with_alpha(ring, 0.38)
-                    },
-                    width: 2.0,
-                    radius: theme::shape::FULL.into(),
-                },
-                ..Default::default()
+            let color = match (selected, destructive) {
+                (false, _) => p.on_surface_variant,
+                (true, true) => p.on_error_container,
+                (true, false) => p.primary,
+            };
+            widget::svg::Style {
+                color: Some(with_alpha(color, if enabled { 1.0 } else { 0.38 })),
             }
         })
         .into()
@@ -376,27 +340,12 @@ fn wizard_list_option_card_with_role(
     .padding(metrics.padding)
     .width(Length::Fill)
     .align_y(iced::Alignment::Center);
-    let btn = button(inner).padding(0).width(Length::Fill);
-    match msg {
-        Some(m) => btn
-            .on_press(m)
-            .style(move |t: &Theme, status| {
-                expressive_choice_style(t, status, selected, destructive)
-            })
-            .into(),
-        None => btn
-            .style(|t: &Theme, _status| {
-                let p = pal_of(t);
-                button::Style {
-                    background: Some(with_alpha(p.surface_container_low, 0.5).into()),
-                    text_color: with_alpha(p.on_surface, 0.38),
-                    border: iced::Border {
-                        radius: 4.0.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }
-            })
-            .into(),
-    }
+    button(inner)
+        .padding(0)
+        .width(Length::Fill)
+        .on_press_maybe(msg)
+        .brush_style(move |t: &Theme, status| {
+            painted_choice_style(t, status, selected, destructive)
+        })
+        .into()
 }

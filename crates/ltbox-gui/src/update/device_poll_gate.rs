@@ -503,7 +503,6 @@ impl Message {
             Self::Settings(SettingsMsg::SetQcomDriverMode(..)) => PollPolicy::Defer,
             Self::Settings(
                 SettingsMsg::SetLanguage(..)
-                | SettingsMsg::SetThemeSeed(..)
                 | SettingsMsg::SetUseSystemFont(..)
                 | SettingsMsg::RequestQcomDriverMode(..)
                 | SettingsMsg::CancelQcomDriverMode

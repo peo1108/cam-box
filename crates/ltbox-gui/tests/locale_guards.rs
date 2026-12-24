@@ -982,12 +982,6 @@ const SYSUPDATE_LIST_ROWS: &[ListRowCopy] = &[
 ];
 
 const THEME_OPTIONS: &[CopySource] = &[key("theme_system"), key("theme_light"), key("theme_dark")];
-const THEME_SEED_OPTIONS: &[CopySource] = &[
-    key("theme_seed_painted"),
-    key("theme_seed_indigo"),
-    key("theme_seed_teal"),
-    key("theme_seed_slate"),
-];
 const DRIVER_OPTIONS: &[CopySource] = &[
     key("settings_qcom_driver_mode_userspace"),
     key("settings_qcom_driver_mode_kernel"),
@@ -1225,12 +1219,6 @@ const CONSTRAINED_SLOTS: &[ConstrainedSlot] = &[
         name: "settings.theme-pick-list",
         kind: SlotKind::PickList(PickListSlot {
             options: THEME_OPTIONS,
-        }),
-    },
-    ConstrainedSlot {
-        name: "settings.theme-seed-pick-list",
-        kind: SlotKind::PickList(PickListSlot {
-            options: THEME_SEED_OPTIONS,
         }),
     },
     ConstrainedSlot {

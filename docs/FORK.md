@@ -51,12 +51,13 @@ File mới:
 
 ## Giao diện tranh vẽ
 
-Màu nhấn **Tranh vẽ** là mặc định: chế độ sáng dùng tranh màu nước, chế độ tối dùng tranh đêm sao. Chọn màu nhấn khác thì nền trở lại như LTBox. Cấu hình đã lưu màu nhấn cũ được giữ nguyên.
+Cam Box chỉ có một giao diện: chế độ sáng dùng tranh màu nước, chế độ tối dùng tranh đêm sao. Mục chọn màu nhấn của LTBox đã bỏ; màu nhấn trong cấu hình cũ bị bỏ qua.
 
 | File | Nội dung |
 |---|---|
 | `crates/ltbox-gui/src/painting.rs` | Bảng màu, độ trong của các lớp, phông tiêu đề, lớp tranh nền |
-| `crates/ltbox-gui/src/brush.rs` | Nét cọ của nút, thanh chọn và công tắc (mặt trời, ngôi sao), sinh bằng SVG theo kích thước |
+| `crates/ltbox-gui/src/brush.rs` | Nét cọ của nút, dòng lựa chọn, thanh chọn và công tắc (mặt trời, ngôi sao), sinh bằng SVG theo kích thước |
+| `crates/ltbox-gui/src/paper.rs` | Tờ giấy xé của popup: 6 kiểu mép xé, gập góc, lỗ đục, băng dính, bóng đổ |
 | `crates/ltbox-gui/assets/paintings/` | Hai bức tranh và `paint.py` để vẽ lại |
 | `crates/ltbox-gui/fonts/baloo/` | Baloo 2, phông giao diện cho tiếng Việt, Anh và Pháp |
 | `crates/ltbox-gui/fonts/display/` | Charmonman (sáng) và Grechen Fuemen (tối), chỉ cho tên trang và tên máy |

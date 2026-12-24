@@ -383,18 +383,7 @@ fn fab_tooltip<'a>(inner: Element<'a, Message>, label: String) -> Element<'a, Me
         inner,
         container(text(label).size(12))
             .padding([6, 10])
-            .style(|t: &Theme| {
-                let p = pal_of(t);
-                container::Style {
-                    background: Some(p.inverse_surface.into()),
-                    text_color: Some(p.inverse_on_surface),
-                    border: iced::Border {
-                        radius: theme::shape::XS.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }
-            }),
+            .style(|t: &Theme| theme::tooltip_style(t, theme::shape::XS)),
         iced::widget::tooltip::Position::Top,
     )
     .into()
@@ -520,8 +509,7 @@ pub(crate) fn wizard_action_footer<'a>(
         )
         .padding([0, 24])
         .width(Length::Fill)
-        .height(Length::Fixed(WIZARD_ACTION_BAR_HEIGHT - 1.0))
-        .style(|t: &Theme| panel_bg(t)),
+        .height(Length::Fixed(WIZARD_ACTION_BAR_HEIGHT - 1.0)),
     ]
     .width(Length::Fill)
     .height(Length::Fixed(WIZARD_ACTION_BAR_HEIGHT))

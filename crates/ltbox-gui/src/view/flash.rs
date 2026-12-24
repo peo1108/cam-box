@@ -110,7 +110,7 @@ fn flash_confirm_definition_row(
             }
         };
     let mut value_column = column![value_element]
-        .spacing(2)
+        .spacing(CHOICE_GAP)
         .width(Length::Fill)
         .align_x(iced::Alignment::Start);
     if let Some(hint) = hint {
@@ -446,7 +446,7 @@ impl App {
             ),
             row_card,
         ]
-        .spacing(2.0)
+        .spacing(CHOICE_GAP)
         .width(Length::Fill);
         if self.queries.region_pending.is_some() {
             cards = cards.push(
@@ -544,7 +544,7 @@ impl App {
                 metrics,
             ),
         ]
-        .spacing(2.0)
+        .spacing(CHOICE_GAP)
         .width(Length::Fill);
         wizard_selection_step(
             content_width,
@@ -566,7 +566,7 @@ impl App {
         // Erasing `metadata` + `userdata` is the one irreversible choice on
         // this step, so it uses the error role.
         let wipe = lucide_error(icon::tile_wipe(), icon_size);
-        let mut cards = column![].spacing(2.0).width(Length::Fill);
+        let mut cards = column![].spacing(CHOICE_GAP).width(Length::Fill);
         cards = cards
             .push(wizard_list_option_card(
                 shield,

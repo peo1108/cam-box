@@ -447,7 +447,6 @@ impl Message {
             ) => UpdatePolicy::Block,
             Self::Settings(
                 SettingsMsg::SetLanguage(..)
-                | SettingsMsg::SetThemeSeed(..)
                 | SettingsMsg::SetUseSystemFont(..)
                 | SettingsMsg::RequestQcomDriverMode(..)
                 | SettingsMsg::CancelQcomDriverMode

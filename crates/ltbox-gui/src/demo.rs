@@ -380,12 +380,10 @@ pub(crate) fn initialize(app: &mut App) {
     };
 
     app.demo_scene = Some(scene);
-    // `LTBOX_DEMO_THEME=<accent>:<light|dark>` overrides the saved appearance.
-    if let Ok(look) = std::env::var("LTBOX_DEMO_THEME")
-        && let Some((seed, mode)) = look.split_once(':')
-        && let Some(seed) = ThemeSeed::from_code(seed)
+    // `LTBOX_DEMO_THEME=<light|dark>` overrides the saved appearance.
+    if let Ok(mode) = std::env::var("LTBOX_DEMO_THEME")
+        && matches!(mode.as_str(), "light" | "dark")
     {
-        app.theme_seed = seed;
         app.dark_mode = mode == "dark";
         app.theme_choice = if app.dark_mode {
             ThemeChoice::Dark

@@ -14,12 +14,6 @@ impl App {
                 self.persist_settings();
                 Task::none()
             }
-            SettingsMsg::SetThemeSeed(seed) => {
-                self.theme_seed = seed;
-                self.sync_runtime_theme();
-                self.persist_settings();
-                Task::none()
-            }
             SettingsMsg::SetUseSystemFont(use_system_font) => {
                 if self.use_system_font == use_system_font {
                     return Task::none();

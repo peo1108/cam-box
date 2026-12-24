@@ -158,13 +158,13 @@ fn push_front_dedup(list: &mut Vec<String>, path: &str) -> bool {
 pub struct PersistedSettings {
     #[serde(default = "default_language")]
     pub language: String,
-    /// "system" | "light" | "dark". Blank in old configs; the GUI then falls back to
-    /// the legacy `dark_mode` field below.
+    /// "system" | "light" | "dark". Blank in old configs, which start dark.
     #[serde(default = "default_theme")]
     pub theme: String,
-    /// Accent code. Defaults to the painted theme.
-    #[serde(default = "default_theme_seed")]
-    pub theme_seed: String,
+    /// Accent of older builds. Read once by [`PersistedSettings::adopt_dark`],
+    /// never written back.
+    #[serde(default, rename = "theme_seed", skip_serializing)]
+    pub retired_accent: Option<String>,
     /// None preserves the automatic width-based layout of existing installs.
     #[serde(default)]
     pub sidebar_pinned: Option<bool>,
@@ -273,10 +273,6 @@ fn default_theme() -> String {
     String::new()
 }
 
-fn default_theme_seed() -> String {
-    "painted".to_string()
-}
-
 /// Default Qualcomm USB driver family.
 ///
 /// Defaults to `"kernel"` where the kernel driver is a viable default — Windows
@@ -292,15 +288,26 @@ fn default_qcom_driver_mode() -> String {
     }
 }
 
+impl PersistedSettings {
+    /// Older builds saved "system" without being asked, and always with an
+    /// accent. Such a config moves to the dark default once; a choice made
+    /// since then has no accent beside it and stays.
+    fn adopt_dark(&mut self) {
+        if self.retired_accent.take().is_some() && self.theme == "system" {
+            self.theme = "dark".to_string();
+        }
+    }
+}
+
 impl Default for PersistedSettings {
     fn default() -> Self {
         Self {
             language: default_language(),
-            theme: "system".to_string(),
-            theme_seed: default_theme_seed(),
+            theme: "dark".to_string(),
+            retired_accent: None,
             sidebar_pinned: None,
             use_system_font: false,
-            dark_mode: false,
+            dark_mode: true,
             recent_paths: RecentPaths::default(),
             remember_edl_loader: default_remember_edl_loader(),
             github_relay_allowed: false,
@@ -362,6 +369,7 @@ fn load_from(path: &Path) -> PersistedSettings {
         }
     };
     settings.recent_paths.migrate_legacy();
+    settings.adopt_dark();
     settings
 }
 
@@ -563,13 +571,12 @@ mod tests {
     }
 
     #[test]
-    fn default_is_follow_system() {
+    fn default_is_dark() {
         let s = PersistedSettings::default();
         assert_eq!(s.language, "en");
-        assert_eq!(s.theme, "system");
-        assert_eq!(s.theme_seed, "painted");
+        assert_eq!(s.theme, "dark");
         assert!(!s.use_system_font);
-        assert!(!s.dark_mode);
+        assert!(s.dark_mode);
     }
 
     #[test]
@@ -617,18 +624,36 @@ mod tests {
         let s: PersistedSettings = serde_json::from_str(r#"{"dark_mode": true}"#).unwrap();
         assert_eq!(s.language, "en");
         assert_eq!(s.theme, "");
-        assert_eq!(s.theme_seed, "painted");
         assert_eq!(s.qcom_driver_mode, default_qcom_driver_mode());
         assert!(!s.use_system_font);
         assert!(s.dark_mode);
     }
 
     #[test]
-    fn theme_field_roundtrips() {
+    fn theme_field_loads_beside_the_retired_accent() {
         let s: PersistedSettings =
             serde_json::from_str(r#"{"theme": "dark", "theme_seed": "teal"}"#).unwrap();
         assert_eq!(s.theme, "dark");
-        assert_eq!(s.theme_seed, "teal");
+    }
+
+    #[test]
+    fn only_an_old_follow_system_config_moves_to_dark() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        for (saved, expected) in [
+            (r#"{"theme": "system", "theme_seed": "indigo"}"#, "dark"),
+            (r#"{"theme": "light", "theme_seed": "indigo"}"#, "light"),
+            (r#"{"theme": "system"}"#, "system"),
+        ] {
+            std::fs::write(&path, saved).unwrap();
+            let settings = load_from(&path);
+            assert_eq!(settings.theme, expected, "{saved}");
+            assert!(
+                !serde_json::to_string(&settings)
+                    .unwrap()
+                    .contains("theme_seed")
+            );
+        }
     }
 
     #[test]

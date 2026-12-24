@@ -285,7 +285,7 @@ impl App {
 
     pub(crate) fn konabess_target_popup_view(&self) -> Element<'_, Message> {
         let selected = self.konabess.selected_target_index;
-        let mut candidates = column![].spacing(2.0).width(Length::Fill);
+        let mut candidates = column![].spacing(CHOICE_GAP).width(Length::Fill);
         for candidate in &self.konabess.candidates {
             let index = candidate.index;
             let is_selected = selected == Some(index);
@@ -351,8 +351,8 @@ impl App {
                 candidate_button
                     .padding([8.0, 16.0])
                     .width(Length::Fill)
-                    .style(move |theme: &Theme, status| {
-                        expressive_choice_style(theme, status, is_selected, false)
+                    .brush_style(move |theme: &Theme, status| {
+                        painted_choice_style(theme, status, is_selected, false)
                     }),
             );
         }

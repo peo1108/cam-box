@@ -389,7 +389,7 @@ impl App {
             .padding(0)
             .style(|t: &Theme, status| {
                 // Close keeps its distinct red wash, drawn from the theme's
-                // `error` role so it adapts across every theme seed and mode.
+                // `error` role so it adapts in both modes.
                 let p = pal_of(t);
                 let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
                 button::Style {
@@ -409,13 +409,6 @@ impl App {
                 .height(btn_h),
         )
         .width(Length::Fill)
-        .style(move |t: &Theme| {
-            if hit_areas_only {
-                container::Style::default()
-            } else {
-                panel_bg(t)
-            }
-        })
         .into()
     }
 
@@ -875,8 +868,7 @@ impl App {
                 .height(STATUS_BAR_HEIGHT)
                 .padding([4, 20])
                 .align_y(iced::Alignment::Center)
-                .width(Length::Fill)
-                .style(|t: &Theme| panel_bg(t)),
+                .width(Length::Fill),
         ]
         .into()
     }
@@ -1312,31 +1304,28 @@ impl App {
             return container(text("")).into();
         };
         // Snackbars use the inverse surface role pair in both schemes.
-        let pill = container(
-            text(msg)
-                .size(12)
-                .style(|t: &Theme| iced::widget::text::Style {
-                    color: Some(pal_of(t).inverse_on_surface),
-                }),
-        )
-        .padding([0, 16])
-        .height(Length::Fixed(TOAST_HEIGHT))
-        .align_y(iced::alignment::Vertical::Center)
-        .style(|t: &Theme| -> container::Style {
-            let p = pal_of(t);
-            container::Style {
-                background: Some(p.inverse_surface.into()),
+        // One stroke of paint: no shadow, and room for its ragged ends.
+        let pill = button::brush_frame(
+            container(
+                text(msg)
+                    .size(12)
+                    .style(|t: &Theme| iced::widget::text::Style {
+                        color: Some(pal_of(t).inverse_on_surface),
+                    }),
+            )
+            .padding([0, 24])
+            .height(Length::Fixed(TOAST_HEIGHT))
+            .align_y(iced::alignment::Vertical::Center),
+            |t: &Theme| container::Style {
+                background: Some(pal_of(t).inverse_surface.into()),
                 border: iced::Border {
-                    // M3 snackbars sit at the extra-small step and carry a
-                    // shadow, not the full pill radius that chips and the
-                    // nav indicator use.
-                    radius: theme::shape::XS.into(),
+                    radius: theme::shape::MD.into(),
                     ..Default::default()
                 },
-                shadow: theme::elevation(3, theme::is_dark(t)),
                 ..Default::default()
-            }
-        });
+            },
+            false,
+        );
         container(pill)
             .width(Length::Fill)
             .height(Length::Fill)

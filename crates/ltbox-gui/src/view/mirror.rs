@@ -1,12 +1,14 @@
 //! Mirror page view: the options, or the running session.
 
-use super::settings::settings_segmented_control;
+use super::settings::even_segmented_control;
 use crate::focus_button;
 use crate::*;
 use iced::widget::{self, column, container, row, scrollable, text};
 use iced::{Element, Length, Theme};
 
 const MIRROR_LABEL_WIDTH: f32 = 112.0;
+/// Holds the longest label in a quarter of it, in every language.
+const MIRROR_CHOICES_WIDTH: f32 = 500.0;
 
 fn mirror_choices<T: Copy + PartialEq>(
     label: String,
@@ -30,7 +32,12 @@ fn mirror_choices<T: Copy + PartialEq>(
         text(label)
             .size(theme::text_size::BODY_MEDIUM)
             .width(MIRROR_LABEL_WIDTH),
-        settings_segmented_control(options, enabled),
+        // The outer container fills the row; a row forces its full width on the
+        // child itself, past any maximum.
+        container(
+            container(even_segmented_control(options, enabled)).max_width(MIRROR_CHOICES_WIDTH)
+        )
+        .width(Length::Fill),
     ]
     .spacing(12)
     .align_y(iced::Alignment::Center)

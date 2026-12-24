@@ -49,7 +49,7 @@ fn country_choice_row<'a>(
     .width(Length::Fill)
     .padding([0, 20])
     .on_press_maybe(action)
-    .style(move |t, status| dialog_choice_style(t, status, selected))
+    .brush_style(move |t, status| dialog_choice_style(t, status, selected))
     .into()
 }
 
@@ -1621,7 +1621,7 @@ impl App {
             ConfirmField::Country => Vec::new(),
         };
 
-        let mut list = column![].spacing(2);
+        let mut list = column![].spacing(CHOICE_GAP);
         for (label, is_selected, on_press, disabled) in opts {
             let mut btn = button(
                 row![
@@ -1633,12 +1633,8 @@ impl App {
             )
             .padding([12, 16])
             .width(Length::Fill)
-            .style(move |t: &Theme, status| {
-                let mut style = expressive_choice_style(t, status, is_selected, false);
-                if disabled {
-                    style.text_color = with_alpha(pal_of(t).on_surface, 0.38);
-                }
-                style
+            .brush_style(move |t: &Theme, status| {
+                painted_choice_style(t, status, is_selected, false)
             });
             if !disabled {
                 btn = btn.on_press(on_press);

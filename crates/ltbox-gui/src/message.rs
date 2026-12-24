@@ -8,7 +8,7 @@ use crate::{
     GpuCellKey, KitApp, Language, ManualRollbackEditor, MirrorState, MirrorToggle, NightlySource,
     PackageEntry, PartsSortColumn, PickerTarget, Provider, RebootTarget, RescueRegion,
     RollbackSetting, RootMode, SetupLocale, SetupProbe, SetupRun, SetupStep, SkrootFlavor,
-    SysUpdateAction, ThemeChoice, ThemeSeed, UnrootType, VerChoice, View,
+    SysUpdateAction, ThemeChoice, UnrootType, VerChoice, View,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -658,7 +658,6 @@ pub(crate) enum RebootMsg {
 #[allow(clippy::enum_variant_names)]
 pub(crate) enum SettingsMsg {
     SetLanguage(Language),
-    SetThemeSeed(ThemeSeed),
     SetUseSystemFont(bool),
     /// Ask to switch the driver mode: opens the confirm dialog when the mode
     /// differs from the current one. Changes nothing else.

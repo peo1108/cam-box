@@ -519,7 +519,7 @@ impl App {
                         .font(theme::emphasis::medium())
                         .wrapping(iced::widget::text::Wrapping::None),
                 ]
-                .spacing(2.0),
+                .spacing(CHOICE_GAP),
             )
             .padding([10.0, 9.0])
             .width(Length::FillPortion(1))

@@ -293,8 +293,7 @@ fn large_top_app_bar_with_chip<'a>(
         .width(Length::Fill)
         .height(Length::Fixed(WIZARD_TOP_APP_BAR_HEIGHT))
         .padding(padding)
-        .align_x(iced::Alignment::Start)
-        .style(|t: &Theme| panel_bg(t)),
+        .align_x(iced::Alignment::Start),
         widget::rule::horizontal(1).style(bar_rule_style),
     ]
     .into()
@@ -393,10 +392,7 @@ pub(crate) fn wizard_action_bar_with_trailing<'a>(
     if size_class == WindowSizeClass::Compact {
         return column![
             large_top_app_bar(title, subtitle),
-            container(trailing)
-                .width(Length::Fill)
-                .padding([8, 24])
-                .style(|t: &Theme| panel_bg(t)),
+            container(trailing).width(Length::Fill).padding([8, 24]),
             widget::rule::horizontal(1).style(bar_rule_style),
         ]
         .into();
@@ -439,8 +435,7 @@ fn expanded_action_bar<'a>(
             .width(Length::Fill)
             .height(Length::Fixed(WIZARD_TOP_APP_BAR_HEIGHT))
             .padding([0, 24])
-            .align_y(iced::alignment::Vertical::Center)
-            .style(|t: &Theme| panel_bg(t)),
+            .align_y(iced::alignment::Vertical::Center),
         widget::rule::horizontal(1).style(bar_rule_style),
     ]
     .into()

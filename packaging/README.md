@@ -145,7 +145,7 @@ Both formats install:
 /usr/bin/cambox
 /usr/lib/udev/rules.d/51-cambox-qcom.rules
 /usr/share/applications/io.github.peo1108.CamBox.desktop
-/usr/share/icons/hicolor/scalable/apps/io.github.peo1108.CamBox.svg
+/usr/share/icons/hicolor/256x256/apps/io.github.peo1108.CamBox.png
 /usr/share/cambox/cambox.install-source       # `deb` or `rpm`
 /usr/share/doc/cambox/README.md
 ```

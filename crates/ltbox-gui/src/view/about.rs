@@ -85,9 +85,17 @@ static ABOUT_ICON_DARK: std::sync::LazyLock<iced::widget::image::Handle> =
         )
     });
 
+#[cfg(not(target_os = "macos"))]
+static ABOUT_ICON: std::sync::LazyLock<iced::widget::image::Handle> =
+    std::sync::LazyLock::new(|| {
+        iced::widget::image::Handle::from_bytes(
+            include_bytes!("../../assets/icon_256.png").as_slice(),
+        )
+    });
+
 /// App icon for the About panel. macOS uses the rounded squircle PNG —
 /// light or dark variant to match LTBox's current theme; other platforms use
-/// the scalable flat SVG logo so it stays crisp at any size.
+/// the painted logo.
 fn about_app_icon(size: f32) -> Element<'static, Message> {
     #[cfg(target_os = "macos")]
     {
@@ -102,7 +110,10 @@ fn about_app_icon(size: f32) -> Element<'static, Message> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        svg_icon(include_bytes!("../../assets/icon_source.svg"), size)
+        iced::widget::image(ABOUT_ICON.clone())
+            .width(size)
+            .height(size)
+            .into()
     }
 }
 

@@ -16,7 +16,7 @@ const DESKTOP_FILE_TEMPLATE: &str =
     include_str!("../../../misc/desktop/io.github.peo1108.CamBox.desktop");
 
 #[cfg(target_os = "linux")]
-const APP_ICON_SVG: &str = include_str!("../assets/icon_source.svg");
+const APP_ICON: &[u8] = include_bytes!("../assets/icon_256.png");
 
 /// `ltbox --install-udev` entry point. Writes bundled rules, reloads
 /// udev, triggers it, exits. Linux-only — invoke via `sudo` or
@@ -123,9 +123,9 @@ pub(super) fn install_desktop_file() -> ! {
     };
 
     let apps_dir = data_home.join("applications");
-    let icons_dir = data_home.join("icons/hicolor/scalable/apps");
+    let icons_dir = data_home.join("icons/hicolor/256x256/apps");
     let desktop_path = apps_dir.join(format!("{APP_ID}.desktop"));
-    let icon_path = icons_dir.join(format!("{APP_ID}.svg"));
+    let icon_path = icons_dir.join(format!("{APP_ID}.png"));
 
     if let Err(e) = fs::create_dir_all(&apps_dir) {
         eprintln!("[cambox] mkdir {}: {e}", apps_dir.display());
@@ -155,10 +155,17 @@ pub(super) fn install_desktop_file() -> ! {
     }
 
     eprintln!("[cambox] Writing icon            → {}", icon_path.display());
-    if let Err(e) = fs::write(&icon_path, APP_ICON_SVG) {
+    if let Err(e) = fs::write(&icon_path, APP_ICON) {
         eprintln!("[cambox] write {}: {e}", icon_path.display());
         std::process::exit(1);
     }
+
+    // Earlier versions installed a drawn icon, which desktops prefer.
+    let _ = fs::remove_file(
+        data_home
+            .join("icons/hicolor/scalable/apps")
+            .join(format!("{APP_ID}.svg")),
+    );
 
     // Best-effort cache refresh; a missing tool or cache file must not abort
     // the install.

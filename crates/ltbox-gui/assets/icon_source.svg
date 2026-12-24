@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
-  <!-- Cam Box app icon: the Cam triangle emblem in a box. -->
-  <rect x="4" y="4" width="100" height="100" rx="22" fill="#0B0F11"/>
-  <rect x="7" y="7" width="94" height="94" rx="19" fill="none" stroke="#1FD6C1" stroke-width="2.500"/>
-  <path d="M54 24L87 81H21Z" fill="none" stroke="#C3CCCF" stroke-width="8" stroke-linejoin="round"/>
-  <path d="M54 39L75 75.500H33Z" fill="none" stroke="#1FD6C1" stroke-width="3" stroke-linejoin="round"/>
-  <circle cx="54" cy="64" r="3.500" fill="#1FD6C1"/>
-</svg>

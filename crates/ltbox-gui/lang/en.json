@@ -308,7 +308,7 @@
   "err_arb_work_dir_failed": "ARB work folder creation failed: {error}",
   "err_avb_signing_key_unknown": "{work} stopped: {image} is signed with an unknown key ({key}).",
   "err_cam_gki_boot_mismatch": "The boot partition is not a stock one this Cam release supports (ROM: {roms}). If boot is already patched, unroot first. If it is stock, choose a newer Cam release.",
-  "err_cam_gki_no_kernel": "Cam release {release} has no GKI kernel for {model}. Choose another release.",
+  "err_cam_gki_no_kernel": "Cam release {release} has no GKI kernel for {model}. Choose a newer release (it may be a prerelease).",
   "err_country_backup_dir_failed": "Critical backup folder creation failed: {error}",
   "err_country_detect_failed": "Failed to detect the country code in {name}: {error}",
   "err_country_folder_expected": "Change country code expects a folder of country partition images (devinfo, oemowninfo, proinfo, persist); got {path}",

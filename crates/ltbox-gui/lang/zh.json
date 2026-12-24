@@ -308,7 +308,7 @@
   "err_arb_work_dir_failed": "创建 ARB 工作文件夹失败：{error}",
   "err_avb_signing_key_unknown": "{image} 由未知密钥（{key}）签名，已中止{work}。",
   "err_cam_gki_boot_mismatch": "boot 分区不是此 Cam 版本支持的原厂镜像（ROM：{roms}）。如果 boot 已打补丁，请先取消 root；如果是原厂状态，请选择更新的 Cam 版本。",
-  "err_cam_gki_no_kernel": "Cam 发布版本 {release} 没有适用于 {model} 的 GKI 内核。请选择其他版本。",
+  "err_cam_gki_no_kernel": "Cam 发布版本 {release} 没有适用于 {model} 的 GKI 内核。请选择更新的版本（可能是预发布版本）。",
   "err_country_backup_dir_failed": "创建关键备份文件夹失败：{error}",
   "err_country_detect_failed": "{name} 国家代码检测失败：{error}",
   "err_country_folder_expected": "更改国家代码需要包含国家代码分区镜像（devinfo、oemowninfo、proinfo、persist）的文件夹，当前为：{path}",

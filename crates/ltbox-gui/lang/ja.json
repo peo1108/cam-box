@@ -308,7 +308,7 @@
   "err_arb_work_dir_failed": "ARB 作業フォルダーの作成に失敗しました：{error}",
   "err_avb_signing_key_unknown": "{image} が不明な鍵 ({key}) で署名されているため、{work} を中止しました。",
   "err_cam_gki_boot_mismatch": "boot は、この Cam リリースが対応する純正イメージではありません（ROM：{roms}）。パッチ済みの場合は先に root を解除してください。純正の場合は新しい Cam リリースを選択してください。",
-  "err_cam_gki_no_kernel": "Cam リリース {release} には {model} 用の GKI カーネルがありません。別のリリースを選択してください。",
+  "err_cam_gki_no_kernel": "Cam リリース {release} には {model} 用の GKI カーネルがありません。より新しいリリース（プレリリースの場合があります）を選択してください。",
   "err_country_backup_dir_failed": "重要バックアップフォルダーの作成に失敗しました：{error}",
   "err_country_detect_failed": "{name} の国コード検出に失敗しました：{error}",
   "err_country_folder_expected": "国コードの変更には国コードのパーティションイメージ（devinfo、oemowninfo、proinfo、persist）を含むフォルダーが必要です。入力：{path}",

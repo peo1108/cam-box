@@ -308,7 +308,7 @@
   "err_arb_work_dir_failed": "Tạo thư mục làm việc ARB thất bại: {error}",
   "err_avb_signing_key_unknown": "{work} đã dừng: {image} được ký bằng khóa không xác định ({key}).",
   "err_cam_gki_boot_mismatch": "Phân vùng boot không phải bản gốc mà bản Cam này hỗ trợ (ROM: {roms}). Nếu boot đã bị vá, hãy gỡ root trước. Nếu boot còn gốc, hãy chọn bản Cam mới hơn.",
-  "err_cam_gki_no_kernel": "Bản Cam {release} không có kernel GKI cho {model}. Hãy chọn bản khác.",
+  "err_cam_gki_no_kernel": "Bản Cam {release} không có kernel GKI cho {model}. Hãy chọn bản mới hơn (có thể là bản thử nghiệm).",
   "err_country_backup_dir_failed": "Tạo thư mục sao lưu quan trọng thất bại: {error}",
   "err_country_detect_failed": "Không nhận diện được mã quốc gia trong {name}: {error}",
   "err_country_folder_expected": "Đổi mã quốc gia cần một thư mục chứa image phân vùng quốc gia (devinfo, oemowninfo, proinfo, persist); nhận được {path}",

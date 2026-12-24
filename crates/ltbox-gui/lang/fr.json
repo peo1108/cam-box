@@ -308,7 +308,7 @@
   "err_arb_work_dir_failed": "Échec de la création du dossier de travail ARB : {error}",
   "err_avb_signing_key_unknown": "{work} arrêté : {image} est signé avec une clé inconnue ({key}).",
   "err_cam_gki_boot_mismatch": "La partition boot n’est pas une version d’origine prise en charge par cette version de Cam (ROM : {roms}). Si elle est déjà patchée, supprimez d’abord le root. Sinon, choisissez une version de Cam plus récente.",
-  "err_cam_gki_no_kernel": "La version {release} de Cam ne contient pas de noyau GKI pour {model}. Choisissez une autre version.",
+  "err_cam_gki_no_kernel": "La version {release} de Cam ne contient pas de noyau GKI pour {model}. Choisissez une version plus récente (il peut s’agir d’une préversion).",
   "err_country_backup_dir_failed": "Échec de la création du dossier de sauvegarde critique : {error}",
   "err_country_detect_failed": "Impossible de détecter le code pays dans {name} : {error}",
   "err_country_folder_expected": "Changer le code pays attend un dossier d’images de partition pays (devinfo, oemowninfo, proinfo, persist) ; reçu : {path}",

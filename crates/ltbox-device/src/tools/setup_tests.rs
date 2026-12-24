@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 
 use super::*;
-use crate::tools::{Event, FakeShell};
+use crate::tools::{Event, FakeShell, ZuiRates};
 
 /// Writes a one-byte "APK" and counts the calls.
 #[derive(Default)]
@@ -218,6 +218,42 @@ fn debloat_removes_installed_bloat_only_and_keeps_data() {
 }
 
 #[test]
+fn debloat_leaves_the_users_games_alone() {
+    let mut sh = FakeShell::default();
+    scan_replies(
+        &mut sh,
+        "package:/a=com.tencent.ig\npackage:/a=com.tencent.igce\n\
+         package:/a=com.supercell.clashofclans\npackage:/a=com.sina.weibo",
+        "",
+        "",
+    );
+    sh.reply("pm uninstall -k --user 0 com.sina.weibo", "Success");
+    assert_eq!(one(&mut sh, &plan(&[SetupStep::Debloat])), done("1"));
+    assert_eq!(
+        commands(&sh)[4..],
+        ["pm uninstall -k --user 0 com.sina.weibo"]
+    );
+}
+
+#[test]
+fn only_what_scan_labels_is_junk() {
+    let mut sh = FakeShell::default();
+    scan_replies(
+        &mut sh,
+        "package:/a=com.tencent.ig\npackage:/a=com.sina.weibo\npackage:/a=com.lenovo.ota",
+        "",
+        "package:com.lenovo.ota",
+    );
+    let junk: Vec<String> = scan(&mut sh)
+        .unwrap()
+        .into_iter()
+        .filter(is_junk)
+        .map(|p| p.name)
+        .collect();
+    assert_eq!(junk, ["com.sina.weibo"]);
+}
+
+#[test]
 fn debloat_reports_what_could_not_be_removed() {
     let mut sh = FakeShell::default();
     scan_replies(&mut sh, "package:/a=com.zui.game", "", "");
@@ -360,10 +396,10 @@ const WAKE: &str = "input keyevent KEYCODE_WAKEUP";
 const ACTIVE: &str = "dumpsys display | grep -m1 mActiveSfDisplayMode";
 
 #[test]
-fn refresh_writes_both_rate_keys_and_locks_only_when_asked() {
+fn refresh_writes_the_rate_keys_in_the_order_zui_keeps() {
     for (lock, minimum) in [(false, DELETE_MIN), (true, PUT_MIN)] {
         let mut sh = FakeShell::default();
-        for cmd in [PUT_PEAK, PUT_ALL, minimum, WAKE] {
+        for cmd in [PUT_ALL, minimum, PUT_PEAK, WAKE] {
             sh.reply(cmd, "");
         }
         sh.reply(GET_PEAK, "165.0");
@@ -371,42 +407,73 @@ fn refresh_writes_both_rate_keys_and_locks_only_when_asked() {
         let mut plan = plan(&[SetupStep::Refresh]);
         plan.lock_refresh = lock;
         assert_eq!(one(&mut sh, &plan), done("165 Hz"));
-        assert_eq!(
-            commands(&sh),
-            [PUT_PEAK, PUT_ALL, minimum, GET_PEAK, WAKE, ACTIVE]
-        );
         assert_eq!(sh.log.pop(), Some(Event::Shell(SERIALNO.into())));
+        let shell = |cmd: &str| Event::Shell(cmd.into());
         assert_eq!(
-            sh.log[sh.log.len() - 3..],
+            sh.log,
             [
-                Event::Shell(WAKE.into()),
+                shell(PUT_ALL),
+                shell(minimum),
+                Event::Pause(Duration::from_secs(1)),
+                shell(PUT_PEAK),
+                shell(WAKE),
                 Event::Pause(Duration::from_secs(2)),
-                Event::Shell(ACTIVE.into()),
+                shell(GET_PEAK),
+                shell(ACTIVE),
             ]
         );
     }
 }
 
+/// A 120 Hz run on a tablet whose ZUI resets the peak rate.
+fn refresh_on_zui(delay: u32, again: bool) -> (StepOutcome, FakeShell) {
+    let mut sh = FakeShell {
+        zui: Some(ZuiRates::new(delay, again)),
+        ..FakeShell::default()
+    };
+    sh.reply(DELETE_MIN, "");
+    sh.reply(WAKE, "");
+    sh.reply(ACTIVE, "peakRefreshRate=120.0,");
+    let mut plan = plan(&[SetupStep::Refresh]);
+    plan.refresh_hz = 120;
+    (one(&mut sh, &plan), sh)
+}
+
+fn peak_writes(sh: &FakeShell) -> usize {
+    commands(sh)
+        .iter()
+        .filter(|cmd| cmd.starts_with("settings put system peak_refresh_rate "))
+        .count()
+}
+
+#[test]
+fn a_rate_below_the_highest_survives_the_zui_reset() {
+    // The reset lands before the peak write, or only after it.
+    for (delay, writes) in [(1, 1), (2, 2)] {
+        let (outcome, sh) = refresh_on_zui(delay, false);
+        assert_eq!(outcome, done("120 Hz"), "{delay}");
+        assert_eq!(sh.zui.as_ref().unwrap().peak, "120.0", "{delay}");
+        assert_eq!(peak_writes(&sh), writes, "{delay}");
+    }
+}
+
+#[test]
+fn a_reset_that_persists_fails_after_one_more_write() {
+    let (outcome, sh) = refresh_on_zui(1, true);
+    assert_failed_with(&outcome, "165.0");
+    assert_eq!(peak_writes(&sh), 2);
+}
+
 #[test]
 fn refresh_shows_a_different_running_rate() {
     let mut sh = FakeShell::default();
-    for cmd in [PUT_PEAK, PUT_ALL, DELETE_MIN, WAKE] {
+    for cmd in [PUT_ALL, DELETE_MIN, PUT_PEAK, WAKE] {
         sh.reply(cmd, "");
     }
     sh.reply(GET_PEAK, "165.0");
     sh.reply(ACTIVE, "peakRefreshRate=120.00001,");
     let outcome = one(&mut sh, &plan(&[SetupStep::Refresh]));
     assert_eq!(outcome, done("165 Hz (120 Hz)"));
-}
-
-#[test]
-fn a_different_rate_read_back_is_a_failure() {
-    let mut sh = FakeShell::default();
-    for cmd in [PUT_PEAK, PUT_ALL, DELETE_MIN] {
-        sh.reply(cmd, "");
-    }
-    sh.reply(GET_PEAK, "120.0");
-    assert_failed_with(&one(&mut sh, &plan(&[SetupStep::Refresh])), "120.0");
 }
 
 #[test]

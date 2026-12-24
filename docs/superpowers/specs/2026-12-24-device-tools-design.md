@@ -49,7 +49,7 @@ Ba trang mới cần ADB trong hệ thống. Chưa có ADB thì trang vẫn mở
 - Mỗi bước đọc lại giá trị trên máy rồi mới báo thành công.
 - **Gỡ app rác:** cùng danh sách và cách gỡ với trang Ứng dụng, giữ dữ liệu (`-k`).
 - **Giờ:** `Asia/Ho_Chi_Minh`, tắt tự nhận múi giờ.
-- **Tần số quét:** 165/144/120/90/60, chỉ hiện mức máy báo là hỗ trợ; không đọc được thì hiện đủ. Ghi cả `peak_refresh_rate` và `key_all_rates` (thiếu cái sau ZUI kẹt ở 120 Hz).
+- **Tần số quét:** 165/144/120/90/60, chỉ hiện mức máy báo là hỗ trợ; không đọc được thì hiện đủ. Ghi cả `peak_refresh_rate` và `key_all_rates` (thiếu cái sau ZUI kẹt ở 120 Hz). Thứ tự: `key_all_rates`, `min_refresh_rate`, đợi 1 giây, rồi mới `peak_refresh_rate`, vì app `com.zui.pp` của ZUI đặt lại peak về mức cao nhất khi `key_all_rates` đổi; đọc lại, sai thì ghi peak thêm một lần.
 - **CH Play:** bật các gói Google có sẵn trong ROM, tải bản thật cài đè lên bản stub. Android chỉ nhận khi đúng chữ ký Google. Sau đó mở mục Ứng dụng trên máy và nhắc bật "Google Basic Services".
 - **Laban Key:** cài từ bộ app nếu có thư mục `labankey`; không có thì mở trang CH Play và chờ tối đa 5 phút. Cài xong đặt làm bàn phím mặc định.
 - **Ngôn ngữ:** `vi-VNzhzhzh` (mặc định), `vi-VN`, `en-US`, `zh-CN`, hoặc mã tự nhập khớp `^[A-Za-z0-9_,-]+$`. Tùy chọn ghi thêm `persist.sys.locale` (cần root), mặc định tắt. Chờ 3 giây rồi `svc power reboot`; `adb reboot` làm mất giá trị vừa ghi.
@@ -64,7 +64,7 @@ Ba trang mới cần ADB trong hệ thống. Chưa có ADB thì trang vẫn mở
 
 **Tab Gỡ**
 - Quét rồi hiện danh sách có nhãn: rác, app thường, hệ thống, đã gỡ, được bảo vệ. Có ô tìm, lọc "chỉ app rác" và "ẩn app hệ thống".
-- Gỡ, Vô hiệu hóa, Phục hồi các app đã chọn; hộp xác nhận nêu tên app. App rác được chọn sẵn.
+- Gỡ, Vô hiệu hóa, Phục hồi các app đã chọn; hộp xác nhận nêu tên app. App rác được chọn sẵn. Luật tên đúng đánh dấu rác dù là app hệ thống hay không; luật tiền tố (tên hãng) chỉ đánh dấu app hệ thống, để game và app người dùng tự cài không bị coi là rác.
 - Gỡ chỉ áp dụng cho user 0. Máy không cho gỡ (Android 17 chặn một số app hệ thống) thì chuyển sang vô hiệu hóa và báo rõ. Phục hồi xử lý được cả hai trường hợp.
 - Lưu danh sách đã gỡ ra file để phục hồi sau này.
 - Không chọn được app được bảo vệ. Giữ danh sách cũ và thêm Manager của mọi hãng root mà Cam Box hỗ trợ.

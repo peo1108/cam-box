@@ -11,10 +11,18 @@ const SETUP_DETAIL_INDENT: f32 = 30.0;
 
 pub(crate) fn setup_outcome_text(outcome: &StepOutcome) -> String {
     match outcome {
+        StepOutcome::Done(detail) if detail.trim().is_empty() => {
+            without_colon(&tr_args!("setup_result_done", detail = "")).to_string()
+        }
         StepOutcome::Done(detail) => tr_args!("setup_result_done", detail = detail),
         StepOutcome::Failed(why) => tr_args!("apps_result_failed", reason = why),
         StepOutcome::NotRun => ltbox_core::i18n::tr("apps_result_not_run"),
     }
+}
+
+/// A label that leads into a detail, when there is none.
+fn without_colon(label: &str) -> &str {
+    label.trim_end().trim_end_matches([':', '：']).trim_end()
 }
 
 fn setup_error<'a>(copy: String) -> Element<'a, Message> {
@@ -315,5 +323,23 @@ impl App {
             theme::DIALOG_WIDTH_SM,
             true,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_done_step_with_nothing_to_add_ends_without_a_colon() {
+        for &language in LANGUAGES {
+            let label = Translations::load(language)
+                .t("setup_result_done")
+                .replace("{detail}", "");
+            let text = without_colon(&label);
+            assert!(!text.is_empty());
+            assert!(!text.ends_with([':', '：']), "{text:?}");
+            assert_eq!(text, text.trim_end());
+        }
     }
 }

@@ -129,6 +129,7 @@ fn steps_run_in_declaration_order_and_language_reboots_last() {
     time_replies(&mut sh, "Asia/Ho_Chi_Minh");
     language_replies(&mut sh);
     sh.reply(SERIALNO, "SER");
+    sh.reply(SERIALNO, "SER");
     let mut seen = Vec::new();
     let results = run(
         &mut sh,
@@ -318,6 +319,38 @@ fn a_tablet_swapped_while_debloating_is_sent_nothing_more() {
     assert_eq!(got.steps[1].1, StepOutcome::NotRun);
     assert!(got.connection_lost);
     assert_eq!(sh.log.last(), Some(&Event::Shell(SERIALNO.into())));
+}
+
+#[test]
+fn a_refusal_is_not_given_as_the_reason_for_a_later_loss() {
+    const GAME: &str = "pm uninstall -k --user 0 com.zui.game";
+    for more_to_do in [true, false] {
+        let mut sh = FakeShell::default();
+        let mut files = "package:/a=com.zui.game\npackage:/a=com.zui.music".to_string();
+        if more_to_do {
+            files.push_str("\npackage:/a=com.zui.video");
+        }
+        scan_replies(&mut sh, &files, "", "");
+        sh.reply(GAME, "Failure [NOPE]");
+        sh.reply("pm disable-user --user 0 com.zui.game", "SecurityException");
+        sh.reply(SERIALNO, "SER");
+        sh.reply("pm uninstall -k --user 0 com.zui.music", "Success");
+        sh.reply(SERIALNO, "OTHER");
+        let got = report(&mut sh, &plan(&[SetupStep::Debloat]));
+        assert!(got.connection_lost);
+        let StepOutcome::Failed(why) = &got.steps[0].1 else {
+            panic!("{:?}", got.steps);
+        };
+        if more_to_do {
+            assert!(why.contains("setup_connection_lost"), "{why}");
+            assert!(why.contains("err_tools_tablet_gone"), "{why}");
+            assert!(!why.contains("NOPE"), "{why}");
+        } else {
+            // Everything was sent, so the step only failed on what was refused.
+            assert!(why.contains("setup_debloat_failed"), "{why}");
+            assert!(why.contains("NOPE"), "{why}");
+        }
+    }
 }
 
 #[test]
@@ -531,6 +564,7 @@ fn language_waits_for_the_settings_then_reboots() {
             Event::Shell(PUT_LOCALE.into()),
             Event::Shell(GET_LOCALE.into()),
             Event::Pause(Duration::from_secs(3)),
+            Event::Shell(SERIALNO.into()),
             Event::Shell(REBOOT.into()),
         ]
     );
@@ -978,6 +1012,19 @@ fn an_unreadable_serial_is_judged_by_the_one_the_connection_holds() {
 }
 
 #[test]
+fn a_drop_before_the_restart_is_not_reported_as_done() {
+    let mut sh = FakeShell::default();
+    sh.reply(PUT_LOCALE, "");
+    sh.reply(GET_LOCALE, "vi-VN");
+    sh.fail(SERIALNO);
+    let got = report(&mut sh, &plan(&[SetupStep::Language]));
+    assert_failed_with(&got.steps[0].1, "setup_connection_lost");
+    assert_failed_with(&got.steps[0].1, "setup_locale_not_restarted vi-VN");
+    assert!(got.connection_lost);
+    assert!(!commands(&sh).contains(&REBOOT));
+}
+
+#[test]
 fn the_language_restart_is_neither_a_loss_nor_a_failure() {
     for reboot_drops in [false, true] {
         let mut sh = FakeShell::default();
@@ -988,7 +1035,8 @@ fn the_language_restart_is_neither_a_loss_nor_a_failure() {
         } else {
             sh.reply(REBOOT, "");
         }
-        // Asking the restarting tablet would fail.
+        // Asked before the restart; asking the restarting tablet would fail.
+        sh.reply(SERIALNO, "SER");
         sh.fail(SERIALNO);
         let got = report(&mut sh, &plan(&[SetupStep::Language]));
         assert_eq!(got.steps[0].1, done("vi-VN"));

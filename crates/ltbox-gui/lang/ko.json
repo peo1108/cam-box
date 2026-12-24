@@ -1405,6 +1405,7 @@
   "setup_locale_failed": "언어가 저장되지 않았습니다. 다시 읽은 값:",
   "setup_locale_invalid": "잘못된 언어 코드:",
   "setup_locale_lenovo": "Vietnamese (Lenovo)",
+  "setup_locale_not_restarted": "다시 시작하기 전에 연결이 해제되었습니다. 태블릿을 직접 다시 시작하세요. 저장된 언어:",
   "setup_locale_persist_note": "persist.sys.locale을 기록하지 못했습니다(root 필요). 기기 응답:",
   "setup_locale_rule": "영문자, 숫자, - _ , 만 사용하세요 (예: vi-VN,en-US).",
   "setup_locale_vi": "Vietnamese",

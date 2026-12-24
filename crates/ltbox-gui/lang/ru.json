@@ -1405,6 +1405,7 @@
   "setup_locale_failed": "Язык не сохранён. Прочитано:",
   "setup_locale_invalid": "Недопустимый код языка:",
   "setup_locale_lenovo": "Вьетнамский (Lenovo)",
+  "setup_locale_not_restarted": "Связь прервалась до перезагрузки, перезагрузите планшет вручную. Сохранённый язык:",
   "setup_locale_persist_note": "persist.sys.locale не записан (нужен root). Ответ устройства:",
   "setup_locale_rule": "Только буквы, цифры, - _ и запятые, например vi-VN,en-US.",
   "setup_locale_vi": "Вьетнамский",

@@ -1405,6 +1405,7 @@
   "setup_locale_failed": "La langue n’a pas été enregistrée. Valeur relue :",
   "setup_locale_invalid": "Code de langue non valide :",
   "setup_locale_lenovo": "Vietnamien (Lenovo)",
+  "setup_locale_not_restarted": "La tablette a été déconnectée avant de redémarrer ; redémarrez-la vous-même. Langue enregistrée :",
   "setup_locale_persist_note": "persist.sys.locale n’a pas été écrit (root requis). Réponse de l’appareil :",
   "setup_locale_rule": "Utilisez uniquement des lettres, chiffres, - _ et des virgules, par exemple vi-VN,en-US.",
   "setup_locale_vi": "Vietnamien",

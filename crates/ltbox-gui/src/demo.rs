@@ -516,8 +516,12 @@ fn apply_apps_install_scene(app: &mut App) {
 
 fn apply_apps_confirm_scene(app: &mut App) {
     apply_apps_scene(app);
+    // One of the user's own, so the dialog shows that it cannot be restored.
+    app.apps.selected.insert("com.example.reader".to_string());
     app.apps.confirm = Some(AppsConfirm {
-        action: PackageAction::Remove { keep_data: true },
+        action: PackageAction::Remove {
+            keep_data: app.apps.keep_data,
+        },
         packages: app.apps.targets(AppsAction::Remove),
     });
 }
@@ -531,7 +535,8 @@ fn apply_setup_confirm_scene(app: &mut App) {
     });
 }
 
-/// Stopped at Laban Key, waiting for the user on the tablet.
+/// Laban Key run again on its own, waiting for the user on the tablet. The
+/// other steps show what an earlier run left.
 fn apply_setup_running_scene(app: &mut App) {
     apply_setup_scene(app);
     app.operation
@@ -546,7 +551,7 @@ fn apply_setup_running_scene(app: &mut App) {
             SetupStep::Refresh,
             StepOutcome::Failed("Read back: 60".to_string()),
         ),
-        (SetupStep::Play, StepOutcome::Done(String::new())),
+        (SetupStep::Play, StepOutcome::Done("42.1.19".to_string())),
     ]);
     app.log_lines.push(format!(
         "[Setup] {}",
@@ -1250,6 +1255,7 @@ mod tests {
                 ..App::default()
             };
             drop(app.update(Message::DevicePolled(scene.poll_result())));
+            app.apps.keep_data = false;
             apply(&mut app);
             // A later poll keeps what the scene set up.
             drop(app.update(Message::DevicePolled(scene.poll_result())));
@@ -1267,7 +1273,10 @@ mod tests {
                     );
                 }
                 Scene::AppsConfirm => {
-                    assert!(!app.apps.confirm.as_ref().unwrap().packages.is_empty());
+                    let confirm = app.apps.confirm.as_ref().unwrap();
+                    let keep_data = app.apps.keep_data;
+                    assert_eq!(confirm.action, PackageAction::Remove { keep_data });
+                    assert!(app.apps_no_restore_note(confirm).is_some());
                 }
                 Scene::SetupConfirm => {
                     let confirm = app.setup.confirm.as_ref().unwrap();
@@ -1275,7 +1284,9 @@ mod tests {
                 }
                 Scene::SetupRunning => {
                     assert_eq!(app.operation.view(), Some(View::Setup));
+                    // One step run again: the others keep their last result.
                     assert!(!app.setup.outcomes.is_empty());
+                    assert!(!app.setup.outcomes.contains_key(&SetupStep::Laban));
                     let press = ltbox_core::i18n::tr("setup_laban_press_install");
                     assert!(app.setup_footer_line().unwrap().ends_with(&press));
                 }

@@ -1405,6 +1405,7 @@
   "setup_locale_failed": "语言未保存。读回的值：",
   "setup_locale_invalid": "语言代码无效：",
   "setup_locale_lenovo": "Vietnamese (Lenovo)",
+  "setup_locale_not_restarted": "平板在重启前已断开，请手动重启。已保存的语言：",
   "setup_locale_persist_note": "未写入 persist.sys.locale（需要 root）。设备返回：",
   "setup_locale_rule": "只能使用 A-Z、数字和 - _ ,（例如 vi-VN,en-US）。",
   "setup_locale_vi": "Vietnamese",

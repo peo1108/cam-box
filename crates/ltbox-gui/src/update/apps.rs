@@ -134,7 +134,7 @@ impl App {
         {
             return Task::none();
         }
-        if !self.apps.queue_file(file) || self.apps.tab == AppsTab::Install {
+        if !file.is_file() || !self.apps.queue_file(file) || self.apps.tab == AppsTab::Install {
             return Task::none();
         }
         self.apps.tab = AppsTab::Install;
@@ -539,6 +539,12 @@ mod tests {
         app
     }
 
+    fn new_file(dir: &std::path::Path, name: &str) -> String {
+        let path = dir.join(name);
+        std::fs::write(&path, "").unwrap();
+        path.display().to_string()
+    }
+
     fn drop_file(app: &mut App, path: &str) {
         drop(app.update(Message::FilesDropped(path.into())));
     }
@@ -546,34 +552,40 @@ mod tests {
     #[test]
     fn a_dropped_package_joins_the_queue_once_and_opens_the_install_tab() {
         let mut app = on_apps_page();
-        for name in ["a.APK", "b.xapk", "c.Apks", "d.apkm"] {
+        let dir = tempfile::tempdir().unwrap();
+        let files = ["a.APK", "b.xapk", "c.Apks", "d.apkm"].map(|name| new_file(dir.path(), name));
+        for file in &files {
             app.apps.tab = AppsTab::Remove;
-            drop_file(&mut app, name);
-            drop_file(&mut app, name);
-            assert_eq!(app.apps.tab, AppsTab::Install, "{name}");
+            drop_file(&mut app, file);
+            drop_file(&mut app, file);
+            assert_eq!(app.apps.tab, AppsTab::Install, "{file}");
         }
-        assert_eq!(
-            app.apps.queue,
-            ["a.APK", "b.xapk", "c.Apks", "d.apkm"].map(std::path::PathBuf::from)
-        );
+        assert_eq!(app.apps.queue, files.map(std::path::PathBuf::from));
     }
 
     #[test]
     fn drops_are_ignored_for_other_files_pages_and_busy_states() {
         let mut app = on_apps_page();
+        let dir = tempfile::tempdir().unwrap();
         for name in ["a.zip", "apk", "a.apk.txt"] {
-            drop_file(&mut app, name);
+            drop_file(&mut app, &new_file(dir.path(), name));
         }
+        // Neither a folder with a package's name nor a path with nothing there.
+        let folder = dir.path().join("x.apk");
+        std::fs::create_dir(&folder).unwrap();
+        drop_file(&mut app, &folder.display().to_string());
+        drop_file(&mut app, "gone.apk");
+        let apk = new_file(dir.path(), "a.apk");
         app.current_view = View::Dashboard;
-        drop_file(&mut app, "a.apk");
+        drop_file(&mut app, &apk);
         app.current_view = View::Apps;
         drop(app.update(Message::Apps(AppsMsg::Request(AppsAction::Remove))));
-        drop_file(&mut app, "a.apk");
+        drop_file(&mut app, &apk);
         app.apps.confirm = None;
         app.begin_silent_op(View::Flash);
-        drop_file(&mut app, "a.apk");
+        drop_file(&mut app, &apk);
         // Also when the handler is reached past the dispatcher gate.
-        drop(app.drop_apps_file("a.apk".into()));
+        drop(app.drop_apps_file(apk.into()));
         assert!(app.apps.queue.is_empty());
         assert_eq!(app.apps.tab, AppsTab::Remove);
     }

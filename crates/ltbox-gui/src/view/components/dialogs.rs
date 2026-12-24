@@ -67,7 +67,8 @@ pub(crate) fn dialog_sections<'a>(
             .padding(iced::Padding {
                 top: 16.0,
                 right: theme::DIALOG_H_PADDING,
-                bottom: 0.0,
+                // Keep the last line off the divider below a scrolling body.
+                bottom: if scrolling { 16.0 } else { 0.0 },
                 left: theme::DIALOG_H_PADDING,
             })
             .width(Length::Fill),

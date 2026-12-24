@@ -1405,6 +1405,7 @@
   "setup_locale_failed": "言語が保存されませんでした。読み取った値:",
   "setup_locale_invalid": "言語コードが無効です:",
   "setup_locale_lenovo": "ベトナム語 (Lenovo)",
+  "setup_locale_not_restarted": "再起動の前に接続が切れました。タブレットを手動で再起動してください。保存した言語:",
   "setup_locale_persist_note": "persist.sys.locale は書き込まれませんでした（root が必要です）。デバイスの応答:",
   "setup_locale_rule": "使えるのは A-Z、数字と - _ , だけです (例: vi-VN,en-US)。",
   "setup_locale_vi": "ベトナム語",

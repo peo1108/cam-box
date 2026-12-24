@@ -186,14 +186,22 @@ fn debloat(
             _ => None,
         })
         .collect();
-    let unfinished = report
-        .items
-        .iter()
-        .any(|(_, o)| matches!(o, PackageOutcome::Failed(_) | PackageOutcome::NotRun));
-    if report.connection_lost && unfinished {
-        // The package whose command errored is the last failure, if one did.
-        let why = failures.last().cloned();
-        return Err(Broken(why.unwrap_or_else(|| tr("err_tools_tablet_gone"))));
+    if report.connection_lost {
+        // The loss was found after the last package that was sent: only a
+        // failure of that one can have to do with it.
+        let skipped = report
+            .items
+            .iter()
+            .rev()
+            .take_while(|(_, o)| *o == PackageOutcome::NotRun)
+            .count();
+        let at_loss = report.items.iter().rev().nth(skipped);
+        if matches!(at_loss, Some((_, PackageOutcome::Failed(_)))) {
+            return Err(Broken(failures.last().cloned().unwrap_or_default()));
+        }
+        if skipped > 0 {
+            return Err(Broken(tr("err_tools_tablet_gone")));
+        }
     }
     Ok(if failures.is_empty() {
         StepOutcome::Done(targets.len().to_string())
@@ -366,7 +374,7 @@ pub fn is_locale_tag(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b',' | b'-'))
 }
 
-fn language(sh: &mut dyn DeviceShell, locale: &str, persist: bool) -> StepResult {
+fn language(sh: &mut SameTablet<'_>, locale: &str, persist: bool) -> StepResult {
     if !is_locale_tag(locale) {
         return Ok(failed("setup_locale_invalid", &format!("{locale:?}")));
     }
@@ -387,6 +395,11 @@ fn language(sh: &mut dyn DeviceShell, locale: &str, persist: bool) -> StepResult
     // Settings reach the disk a few seconds late, and `adb reboot` is a hard
     // reboot that would lose them.
     sh.pause(Duration::from_secs(3));
+    // A tablet unplugged by now would not get the command, and the error would
+    // look like the reboot's own.
+    if !sh.answers() {
+        return Err(Broken(reason("setup_locale_not_restarted", locale)));
+    }
     // The reboot itself may drop the connection.
     let _ = sh.shell("svc power reboot");
     Ok(StepOutcome::Done(detail))

@@ -30,6 +30,8 @@ const TOAST_HEIGHT: f32 = 48.0;
 impl App {
     pub(crate) fn view(&self) -> Element<'_, Message> {
         self.sync_runtime_theme();
+        // The bars and dividers here are fixed height; `sidebar_height` counts
+        // them for the sidebar's fit.
         let mut main = column![];
         if !crate::SYSTEM_WINDOW_CHROME {
             // Custom borderless title bar (Windows / Linux). macOS uses the

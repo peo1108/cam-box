@@ -1405,6 +1405,7 @@
   "setup_locale_failed": "Không lưu được ngôn ngữ. Giá trị đọc lại:",
   "setup_locale_invalid": "Mã ngôn ngữ không hợp lệ:",
   "setup_locale_lenovo": "Tiếng Việt (Lenovo)",
+  "setup_locale_not_restarted": "Máy bị ngắt trước khi khởi động lại, hãy tự khởi động lại máy. Ngôn ngữ đã lưu:",
   "setup_locale_persist_note": "Chưa ghi được persist.sys.locale (cần root). Máy trả về:",
   "setup_locale_rule": "Chỉ dùng chữ, số và - _ , (ví dụ vi-VN,en-US).",
   "setup_locale_vi": "Tiếng Việt",

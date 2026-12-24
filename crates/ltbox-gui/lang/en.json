@@ -1405,6 +1405,7 @@
   "setup_locale_failed": "The language was not saved. Read back:",
   "setup_locale_invalid": "Invalid language code:",
   "setup_locale_lenovo": "Vietnamese (Lenovo)",
+  "setup_locale_not_restarted": "The tablet was disconnected before it could restart; restart it yourself. Language saved:",
   "setup_locale_persist_note": "persist.sys.locale was not written (it needs root). Device reported:",
   "setup_locale_rule": "Use only letters, digits, hyphens, underscores and commas, for example vi-VN,en-US.",
   "setup_locale_vi": "Vietnamese",

@@ -200,6 +200,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_exact_name_is_a_valid_package_name() {
+        let names = PROTECTED
+            .iter()
+            .copied()
+            .chain(BLOAT.iter().map(|&(name, _)| name));
+        for name in names.filter(|name| !name.ends_with('.')) {
+            assert!(crate::tools::is_package_name(name), "{name}");
+        }
+    }
+
+    #[test]
     fn patterns_are_exact_unless_they_end_in_a_dot() {
         for bloat in [
             "com.tencent.mm",

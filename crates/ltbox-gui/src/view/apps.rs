@@ -58,11 +58,13 @@ impl App {
             .padding([16, 28])
             .width(Length::Fill)
             .height(Length::Fill);
-        if let Some(reason) = block {
+        let action_block = self.apps_action_block_reason();
+        let actions_ready = action_block.is_none();
+        if let Some(reason) = action_block {
             body = body.push(apps_note(reason));
         }
         match state.tab {
-            AppsTab::Remove => body = self.apps_remove_tab(body, ready),
+            AppsTab::Remove => body = self.apps_remove_tab(body, actions_ready),
         }
 
         column![
@@ -114,10 +116,11 @@ impl App {
         ]
         .map(|key| (key, self.t(key)));
         let mut list = column![].spacing(2).width(Length::Fill);
-        let mut shown = 0_usize;
+        // Filtered once: the list, the counts and the buttons share it.
+        let visible: Vec<&PackageEntry> = state.visible().collect();
+        let shown = visible.len();
         let mut selected_shown = 0_usize;
-        for entry in state.visible() {
-            shown += 1;
+        for &entry in &visible {
             let selected = state.selected.contains(&entry.name);
             selected_shown += usize::from(selected);
             let label_key = entry_label_key(entry);
@@ -179,7 +182,7 @@ impl App {
             } else {
                 m3_outlined_button(label)
             };
-            let fits = ready && !state.targets(action).is_empty();
+            let fits = ready && state.has_target(&visible, action);
             actions = actions.push(
                 button.on_press_maybe(fits.then_some(Message::Apps(AppsMsg::Request(action)))),
             );
@@ -252,7 +255,7 @@ impl App {
             .max_height(APPS_CONFIRM_LIST_HEIGHT),
         );
 
-        let ready = self.tools_block_reason().is_none() && self.device.serial == self.apps.serial;
+        let ready = self.apps_action_block_reason().is_none();
         let footer: Element<'_, Message> = row![
             Space::new().width(Length::Fill),
             m3_outlined_button(self.t("btn_cancel").to_string())

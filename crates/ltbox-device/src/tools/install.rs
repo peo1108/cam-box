@@ -104,6 +104,16 @@ fn is_hostile(entry: &str) -> bool {
     entry.starts_with('/') || entry.contains(':') || entry.split('/').any(|part| part == "..")
 }
 
+/// Whether Windows treats `file` as a device, whatever its extension.
+fn is_reserved_name(file: &str) -> bool {
+    let stem = file.split('.').next().unwrap_or(file).to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || matches!(
+            stem.as_bytes(),
+            [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9']
+        )
+}
+
 /// The package an OBB entry belongs to (its parent folder), or `None` when the
 /// package or file name is not safe to use on the device.
 fn obb_package(entry: &str) -> Option<&str> {
@@ -113,7 +123,7 @@ fn obb_package(entry: &str) -> Option<&str> {
     let safe_file = file
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
-    (safe_file && is_package_name(package)).then_some(package)
+    (safe_file && !is_reserved_name(file) && is_package_name(package)).then_some(package)
 }
 
 /// The APKs and OBBs of `file`. A plain `.apk` is used as it is; a bundle is
@@ -471,6 +481,31 @@ mod tests {
             contents(obbs.iter().map(|(_, file)| file)),
             ["Android/obb/com.foo/patch-2_a.obb"]
         );
+    }
+
+    #[test]
+    fn reserved_windows_names_are_skipped() {
+        for name in [
+            "CON",
+            "prn.obb",
+            "Aux.1.obb",
+            "nul.obb",
+            "COM1.obb",
+            "lpt9.obb",
+        ] {
+            assert!(is_reserved_name(name), "{name}");
+        }
+        for name in [
+            "main.obb",
+            "console.obb",
+            "com.obb",
+            "com0.obb",
+            "lpt10.obb",
+        ] {
+            assert!(!is_reserved_name(name), "{name}");
+        }
+        let (_dir, set) = open(&["base.apk", "Android/obb/com.foo/Nul.obb"]);
+        assert!(set.unwrap().obbs.is_empty());
     }
 
     #[test]

@@ -15,6 +15,14 @@ impl App {
         }
     }
 
+    /// Why the scanned list cannot be acted on, if it cannot.
+    pub(crate) fn apps_action_block_reason(&self) -> Option<String> {
+        self.tools_block_reason().or_else(|| {
+            (!self.apps.serial.is_empty() && self.device.serial != self.apps.serial)
+                .then(|| self.t("err_tools_other_device").to_string())
+        })
+    }
+
     pub(crate) fn update_apps(&mut self, msg: AppsMsg) -> Task<Message> {
         match msg {
             AppsMsg::Tab(tab) => self.apps.tab = tab,
@@ -41,7 +49,7 @@ impl App {
                 self.flush_exec_done_log();
             }
             AppsMsg::Request(action) => {
-                if self.tools_block_reason().is_some() || self.device.serial != self.apps.serial {
+                if self.apps_action_block_reason().is_some() {
                     return Task::none();
                 }
                 let packages = self.apps.targets(action);
@@ -139,8 +147,10 @@ impl App {
             // The listed states are stale now, rescanned or not.
             self.apps.entries.clear();
             self.apps.selected.clear();
-            if let Some(Ok(entries)) = rescan {
-                self.apps.entries = entries;
+            match rescan {
+                Some(Ok(entries)) => self.apps.entries = entries,
+                // Nothing to show: the page asks for a new scan.
+                _ => self.apps.serial.clear(),
             }
         }
         self.apps.results = report.items;
@@ -246,6 +256,11 @@ mod tests {
                 .targets(AppsAction::Remove)
                 .contains(&"com.sys".into())
         );
+        for action in [AppsAction::Remove, AppsAction::Disable, AppsAction::Restore] {
+            let visible: Vec<_> = app.apps.visible().collect();
+            assert!(app.apps.has_target(&visible, action));
+            assert!(!app.apps.has_target(&[], action));
+        }
         app.apps.search = "USER".into();
         assert_eq!(app.apps.targets(AppsAction::Remove), ["com.user"]);
         app.apps.search.clear();
@@ -312,8 +327,14 @@ mod tests {
         assert!(app.apps.confirm.is_none());
 
         app.device.connection = ConnectionStatus::Adb;
+        drop(app.update(Message::Apps(AppsMsg::Request(AppsAction::Remove))));
+        assert!(app.apps.confirm.is_some());
         app.begin_silent_op(View::Flash);
         assert!(app.tools_block_reason().is_some());
+        assert_eq!(app.update(Message::Apps(AppsMsg::Confirm)).units(), 0);
+        // Still refused when the handler is reached past the dispatcher gate.
+        assert_eq!(app.update_apps(AppsMsg::Confirm).units(), 0);
+        app.apps.confirm = None;
         assert_eq!(app.update(Message::Apps(AppsMsg::Scan)).units(), 0);
         drop(app.update(Message::Apps(AppsMsg::Request(AppsAction::Remove))));
         assert!(app.apps.confirm.is_none());
@@ -354,7 +375,33 @@ mod tests {
         assert!(!app.operation.is_running());
         assert!(app.error_msg.is_some());
         assert!(app.apps.entries.is_empty());
+        assert!(app.apps.serial.is_empty(), "shown as not scanned");
         assert_eq!(app.apps.results.len(), 1);
+    }
+
+    #[test]
+    fn a_failed_rescan_shows_as_not_scanned() {
+        let mut app = scanned();
+        app.begin_op(View::Apps);
+        let mut done = applied(false, None);
+        done.rescan = Some(Err("boom".into()));
+        drop(app.update(Message::Apps(AppsMsg::Applied(done))));
+        assert!(app.apps.entries.is_empty());
+        assert!(app.apps.serial.is_empty());
+    }
+
+    #[test]
+    fn another_polled_serial_disables_the_actions_with_a_reason() {
+        let mut app = scanned();
+        assert_eq!(app.apps_action_block_reason(), None);
+        app.device.serial = "B".into();
+        assert_eq!(app.tools_block_reason(), None);
+        assert_eq!(
+            app.apps_action_block_reason().as_deref(),
+            Some(app.t("err_tools_other_device"))
+        );
+        drop(app.update(Message::Apps(AppsMsg::Request(AppsAction::Remove))));
+        assert!(app.apps.confirm.is_none());
     }
 
     #[test]

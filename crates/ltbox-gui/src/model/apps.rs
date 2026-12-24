@@ -131,6 +131,14 @@ impl AppsState {
         })
     }
 
+    /// Whether [`Self::targets`] would be non-empty, over an already filtered
+    /// list.
+    pub(crate) fn has_target(&self, visible: &[&PackageEntry], action: AppsAction) -> bool {
+        visible
+            .iter()
+            .any(|e| self.selected.contains(&e.name) && action.fits(e))
+    }
+
     /// Selected, visible packages that `action` can act on.
     pub(crate) fn targets(&self, action: AppsAction) -> Vec<String> {
         self.visible()

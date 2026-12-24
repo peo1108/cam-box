@@ -158,6 +158,12 @@ fn remove(
         return Ok(PackageOutcome::Removed);
     }
     Ok(match disable(sh, pkg)? {
+        // Left empty when pm said nothing, for the caller to word.
+        PackageOutcome::Failed(disable)
+            if uninstall.trim().is_empty() && disable.trim().is_empty() =>
+        {
+            PackageOutcome::Failed(String::new())
+        }
         PackageOutcome::Failed(disable) => {
             PackageOutcome::Failed(format!("uninstall: {uninstall}; disable: {disable}"))
         }
@@ -353,6 +359,19 @@ mod tests {
         };
         assert!(why.contains("Failure [NOPE]"), "{why}");
         assert!(why.contains("SecurityException"), "{why}");
+    }
+
+    #[test]
+    fn a_silent_device_leaves_the_failure_text_empty() {
+        let mut sh = FakeShell::default();
+        sh.reply("pm uninstall --user 0 com.foo", "");
+        sh.reply("pm disable-user --user 0 com.foo", "\n");
+        let (report, _) = run(
+            &mut sh,
+            &["com.foo"],
+            PackageAction::Remove { keep_data: false },
+        );
+        assert_eq!(outcomes(&report), [&PackageOutcome::Failed(String::new())]);
     }
 
     #[test]

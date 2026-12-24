@@ -865,7 +865,7 @@ pub fn wait_for_device() -> Result<String> {
 }
 
 /// One partition entry surfaced by [`EdlSession::scan_partitions`].
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GptPartitionInfo {
     pub lun: u8,
     pub name: String,

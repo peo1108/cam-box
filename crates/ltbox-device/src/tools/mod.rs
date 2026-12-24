@@ -1,5 +1,6 @@
 //! Device tools that work over a booted tablet's ADB shell.
 
+pub mod install;
 pub mod package_rules;
 pub mod packages;
 
@@ -52,6 +53,7 @@ pub(crate) enum Event {
 pub(crate) struct FakeShell {
     replies:
         std::collections::HashMap<String, std::collections::VecDeque<Result<String, AdbError>>>,
+    push_failures: std::collections::HashSet<String>,
     pub(crate) log: Vec<Event>,
 }
 
@@ -64,6 +66,11 @@ impl FakeShell {
     /// Queue a lost connection.
     pub(crate) fn fail(&mut self, cmd: &str) {
         self.queue(cmd, Err(AdbError::CommandFailed("device gone".into())));
+    }
+
+    /// Lose the connection on the push to `remote`.
+    pub(crate) fn fail_push(&mut self, remote: &str) {
+        self.push_failures.insert(remote.into());
     }
 
     fn queue(&mut self, cmd: &str, reply: Result<String, AdbError>) {
@@ -83,6 +90,9 @@ impl DeviceShell for FakeShell {
 
     fn push_file(&mut self, local: &Path, remote: &str) -> Result<(), AdbError> {
         self.log.push(Event::Push(local.into(), remote.into()));
+        if self.push_failures.contains(remote) {
+            return Err(AdbError::CommandFailed("device gone".into()));
+        }
         Ok(())
     }
 

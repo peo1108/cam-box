@@ -910,6 +910,7 @@
   "log_gki_stock_kver_missing": "Stock kernel version: could not locate Linux version banner; continuing",
   "log_gki_unpack_boot": "magiskboot unpack boot.img",
   "log_gui_open_folder_failed": "Open folder failed: {error}",
+  "log_install_obb_skipped": "Skipped OBB file with an unsafe name or folder: {name}",
   "log_ksu_artifact_hash_skipped": "Skipped SHA-256 verification for KernelSU artifact '{artifact}': GitHub did not report a usable SHA-256 digest",
   "log_ksu_cpio_add": "cpio add init + kernelsu.ko",
   "log_ksu_cpio_mv_init": "cpio mv init init.real",

@@ -910,6 +910,7 @@
   "log_gki_stock_kver_missing": "Phiên bản kernel gốc: (không tìm thấy dòng 'Linux version', vẫn tiếp tục)",
   "log_gki_unpack_boot": "magiskboot unpack boot.img",
   "log_gui_open_folder_failed": "Mở thư mục thất bại: {error}",
+  "log_install_obb_skipped": "Bỏ qua file OBB có tên hoặc thư mục không hợp lệ: {name}",
   "log_ksu_artifact_hash_skipped": "Bỏ qua xác minh SHA-256 cho artifact KernelSU '{artifact}': GitHub không cung cấp mã SHA-256 dùng được",
   "log_ksu_cpio_add": "cpio add init + kernelsu.ko",
   "log_ksu_cpio_mv_init": "cpio mv init init.real",

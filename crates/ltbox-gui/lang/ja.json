@@ -910,6 +910,7 @@
   "log_gki_stock_kver_missing": "純正カーネルバージョン：'Linux version' バナーを見つけられませんでしたが、続行します",
   "log_gki_unpack_boot": "magiskboot unpack boot.img",
   "log_gui_open_folder_failed": "フォルダーを開けませんでした：{error}",
+  "log_install_obb_skipped": "安全でない名前またはフォルダーの OBB ファイルをスキップしました: {name}",
   "log_ksu_artifact_hash_skipped": "KernelSU アーティファクト '{artifact}' の SHA-256 検証をスキップしました。GitHub から使用可能な SHA-256 ダイジェストが報告されていません。",
   "log_ksu_cpio_add": "cpio add init + kernelsu.ko",
   "log_ksu_cpio_mv_init": "cpio mv init init.real",

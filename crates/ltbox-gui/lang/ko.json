@@ -910,6 +910,7 @@
   "log_gki_stock_kver_missing": "순정 커널 버전: 알 수 없음. 'Linux version' 배너가 없지만 계속합니다.",
   "log_gki_unpack_boot": "magiskboot로 boot.img 언팩",
   "log_gui_open_folder_failed": "폴더 열기 실패: {error}",
+  "log_install_obb_skipped": "이름이나 폴더가 안전하지 않은 OBB 파일을 건너뛰었습니다: {name}",
   "log_ksu_artifact_hash_skipped": "KernelSU 아티팩트 '{artifact}'의 SHA-256 검증을 건너뛰었습니다. GitHub에서 사용 가능한 SHA-256 다이제스트를 제공하지 않았습니다.",
   "log_ksu_cpio_add": "cpio add init + kernelsu.ko",
   "log_ksu_cpio_mv_init": "cpio mv init init.real",

@@ -910,6 +910,7 @@
   "log_gki_stock_kver_missing": "Версия стокового ядра: (баннер 'Linux version' не найден; продолжаем)",
   "log_gki_unpack_boot": "magiskboot распаковка boot.img",
   "log_gui_open_folder_failed": "Не удалось открыть папку: {error}",
+  "log_install_obb_skipped": "Пропущен OBB-файл с небезопасным именем или папкой: {name}",
   "log_ksu_artifact_hash_skipped": "Проверка SHA-256 артефакта KernelSU '{artifact}' пропущена: GitHub не предоставил пригодный дайджест SHA-256",
   "log_ksu_cpio_add": "cpio добавление init + kernelsu.ko",
   "log_ksu_cpio_mv_init": "cpio mv init init.real",

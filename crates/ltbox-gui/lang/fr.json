@@ -910,6 +910,7 @@
   "log_gki_stock_kver_missing": "Version du noyau d’origine : (bannière « Linux version » introuvable, poursuite)",
   "log_gki_unpack_boot": "magiskboot unpack boot.img",
   "log_gui_open_folder_failed": "Impossible d’ouvrir le dossier : {error}",
+  "log_install_obb_skipped": "Fichier OBB ignoré (nom ou dossier non sûr) : {name}",
   "log_ksu_artifact_hash_skipped": "Vérification SHA-256 ignorée pour l’artefact KernelSU « {artifact} » : GitHub n’a pas fourni d’empreinte SHA-256 exploitable",
   "log_ksu_cpio_add": "cpio add init + kernelsu.ko",
   "log_ksu_cpio_mv_init": "cpio mv init init.real",

@@ -245,11 +245,13 @@ impl App {
             // readable beside the mirrored screen.
             && self.operation.view() != Some(View::Mirror)
             // The Setup page shows its own run: a step can ask the user to act
-            // on the tablet.
-            && self.operation.view() != Some(View::Setup)
+            // on the tablet. Elsewhere the dialog says what is running.
+            && !(self.operation.view() == Some(View::Setup) && self.current_view == View::Setup)
             && self.current_view != View::Dashboard
             && !self.blocking_popup_open()
-            && !self.current_view_has_inline_exec_surface()
+            // Another page's finished result does not show a Setup run.
+            && (self.operation.view() == Some(View::Setup)
+                || !self.current_view_has_inline_exec_surface())
             // The EDL transition has its own checklist; keep the generic
             // spinner suppressed even after that dialog is closed.
             && !dedicated_reboot_wait

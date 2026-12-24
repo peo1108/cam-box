@@ -45,11 +45,7 @@ impl App {
             .spacing(8)
             .padding([0, 28]);
         if self.operation.view() == Some(View::Setup) {
-            // The last line tells the user what to press on the tablet.
-            let line = self
-                .log_history
-                .progress_line()
-                .or_else(|| self.log_lines.last().map(String::as_str));
+            let line = self.setup_footer_line();
             footer = footer.push(
                 text(self.t("status_working").to_string())
                     .size(theme::text_size::BODY_MEDIUM)
@@ -159,9 +155,53 @@ impl App {
         .into()
     }
 
+    /// The log line under "Working" while the page's operation runs.
+    pub(crate) fn setup_footer_line(&self) -> Option<&str> {
+        // A probe logs nothing; the last line is from earlier work.
+        if self.setup.probing {
+            return None;
+        }
+        // What to press on the tablet stays until the next line of the run
+        // itself, whatever else is logged meanwhile.
+        let press = ltbox_core::i18n::tr("setup_laban_press_install");
+        self.log_lines
+            .iter()
+            .rev()
+            .find(|line| line.starts_with("[Setup] "))
+            .filter(|line| line.ends_with(&press))
+            .map(String::as_str)
+            .or_else(|| self.log_history.progress_line())
+            .or_else(|| self.log_lines.last().map(String::as_str))
+    }
+
+    /// What stands in the junk-app area instead of a list.
+    pub(crate) fn setup_bloat_note(&self) -> Option<String> {
+        let key = match &self.setup.bloat {
+            None | Some(Err(_)) if self.setup.probing => "setup_bloat_reading",
+            None => "setup_bloat_unread",
+            Some(_) => return None,
+        };
+        Some(self.t(key).to_string())
+    }
+
+    pub(crate) fn setup_locale_reason(&self) -> Option<String> {
+        (self.setup.locale == SetupLocale::Custom && self.setup.locale_error())
+            .then(|| self.t("setup_locale_rule").to_string())
+    }
+
+    pub(crate) fn setup_confirm_note(&self, confirm: &SetupConfirm) -> Option<String> {
+        confirm
+            .steps
+            .contains(&SetupStep::Language)
+            .then(|| self.t("setup_restart_note").to_string())
+    }
+
     fn setup_bloat_list(&self) -> Element<'_, Message> {
+        if let Some(note) = self.setup_bloat_note() {
+            return apps_note(note);
+        }
         match &self.setup.bloat {
-            None => apps_note(self.t("setup_bloat_unread").to_string()),
+            None => Space::new().into(),
             Some(Err(error)) => setup_error(error.clone()),
             Some(Ok(names)) if names.is_empty() => {
                 apps_note(self.t("setup_bloat_none").to_string())
@@ -207,8 +247,8 @@ impl App {
                 .size(theme::text_size::BODY_MEDIUM)
                 .style(m3_text_input_style);
             detail = detail.push(input);
-            if state.locale_error() {
-                detail = detail.push(setup_error(self.t("setup_locale_rule").to_string()));
+            if let Some(reason) = self.setup_locale_reason() {
+                detail = detail.push(setup_error(reason));
             }
         }
         detail.push(tools_checkbox(
@@ -243,8 +283,8 @@ impl App {
                     .width(Length::Fill),
             );
         }
-        if confirm.steps.contains(&SetupStep::Language) {
-            body = body.push(apps_note(self.t("setup_restart_note").to_string()));
+        if let Some(note) = self.setup_confirm_note(confirm) {
+            body = body.push(apps_note(note));
         }
         let ready = self.setup_block_reason().is_none();
         let footer: Element<'_, Message> = row![

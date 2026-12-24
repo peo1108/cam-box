@@ -88,6 +88,8 @@ pub(crate) struct SetupState {
     /// Serial the last probe was started for.
     pub(crate) probed_serial: String,
     pub(crate) probe_failed: bool,
+    /// The running Setup operation is the probe, not a run.
+    pub(crate) probing: bool,
     pub(crate) rates: Vec<u16>,
     pub(crate) bloat: Option<Result<Vec<String>, String>>,
     pub(crate) confirm: Option<SetupConfirm>,
@@ -123,6 +125,7 @@ impl SetupState {
             persist_locale: saved.setup_persist_locale,
             probed_serial: String::new(),
             probe_failed: false,
+            probing: false,
             rates: Vec::new(),
             bloat: None,
             confirm: None,

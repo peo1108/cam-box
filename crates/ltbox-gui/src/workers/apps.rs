@@ -12,7 +12,7 @@ use crate::{
     PackageOutcome, install_outcome_text, outcome_text,
 };
 
-const INSTALL_OTHER_DEVICE: &str = "err_apps_install_other_device";
+pub(crate) const TABLET_CHANGED: &str = "err_tools_tablet_changed";
 
 /// The app kit: one subfolder per app.
 pub(crate) fn apps_dir() -> PathBuf {
@@ -26,7 +26,7 @@ pub(crate) fn connect_expected(serial: &str) -> Result<AdbManager, String> {
 }
 
 /// [`connect_expected`] with the caller's words for another tablet.
-fn connect_to(serial: &str, other_key: &str) -> Result<AdbManager, String> {
+pub(crate) fn connect_to(serial: &str, other_key: &str) -> Result<AdbManager, String> {
     let mut adb = AdbManager::new();
     check_probe(adb.check_device())?;
     check_serial(adb.serial(), serial, other_key)?;
@@ -94,7 +94,7 @@ pub(crate) fn apps_install_worker(
     items: Vec<InstallItem>,
     flags: InstallFlags,
 ) -> Result<AppsInstalled, String> {
-    let mut adb = connect_to(serial, INSTALL_OTHER_DEVICE)?;
+    let mut adb = connect_to(serial, TABLET_CHANGED)?;
     let total = items.len();
     let scratch = ltbox_core::app_paths::work_dir_for("apps");
     let report = install_batch(
@@ -225,7 +225,7 @@ mod tests {
     #[test]
     fn another_tablet_is_worded_for_the_tab_that_asked() {
         let _app = crate::App::default(); // installs the translator
-        for key in ["err_tools_other_device", INSTALL_OTHER_DEVICE] {
+        for key in ["err_tools_other_device", TABLET_CHANGED] {
             assert_eq!(check_serial(Some("A"), "A", key), Ok(()));
             assert_eq!(check_serial(Some("B"), "A", key), Err(tr(key)));
         }

@@ -4,23 +4,24 @@ use ltbox_core::i18n::tr;
 use ltbox_core::tr_args;
 use ltbox_device::tools::DeviceShell;
 use ltbox_device::tools::install::{ApkSet, KitApp, read_kit};
-use ltbox_device::tools::packages::{PackageOutcome, PackageState, scan};
-use ltbox_device::tools::setup::{ApkFetcher, HttpApkFetcher, SetupReport, run, supported_rates};
+use ltbox_device::tools::packages::{PackageOutcome, scan};
+use ltbox_device::tools::setup::{
+    ApkFetcher, HttpApkFetcher, SetupReport, is_junk, run, supported_rates,
+};
 
 use crate::{
-    RemovedList, SetupDevice, SetupPlan, SetupRun, SetupStep, StepOutcome, apps_dir,
-    connect_expected, setup_outcome_text, setup_step_key,
+    RemovedList, SetupDevice, SetupPlan, SetupRun, SetupStep, StepOutcome, TABLET_CHANGED,
+    apps_dir, connect_to, setup_outcome_text, setup_step_key,
 };
 
 pub(crate) fn setup_probe_worker(serial: &str) -> Result<SetupDevice, String> {
-    let mut adb = connect_expected(serial)?;
+    let mut adb = connect_to(serial, TABLET_CHANGED)?;
     let rates = supported_rates(&mut adb);
-    // The same choice the debloat step makes.
     let bloat = scan(&mut adb)
         .map(|packages| {
             packages
                 .into_iter()
-                .filter(|p| p.state == PackageState::Installed && !p.protected)
+                .filter(is_junk)
                 .filter_map(|p| p.bloat.map(|label| format!("{label} ({})", p.name)))
                 .collect()
         })
@@ -40,7 +41,7 @@ pub(crate) fn add_laban_kit(plan: &mut SetupPlan, kit: Vec<KitApp>) {
 }
 
 pub(crate) fn setup_run_worker(serial: String, mut plan: SetupPlan) -> Result<SetupRun, String> {
-    let mut adb = connect_expected(&serial)?;
+    let mut adb = connect_to(&serial, TABLET_CHANGED)?;
     add_laban_kit(&mut plan, read_kit(&apps_dir()));
     let mut removed = RemovedList::new();
     let report = run_on(&mut adb, &serial, &plan, &HttpApkFetcher, &mut removed);

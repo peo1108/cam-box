@@ -10,7 +10,9 @@ use ltbox_core::live_tr;
 
 use crate::adb::AdbError;
 use crate::tools::install::{ApkSet, InstallError, InstallFlags, install};
-use crate::tools::packages::{PackageAction, PackageOutcome, PackageState, apply, scan};
+use crate::tools::packages::{
+    PackageAction, PackageEntry, PackageOutcome, PackageState, apply, scan,
+};
 pub use crate::tools::play::{ApkFetcher, HttpApkFetcher};
 use crate::tools::play::{has_package, has_real_play, play};
 use crate::tools::{DeviceShell, SameTablet};
@@ -152,6 +154,11 @@ fn run_step(
     }
 }
 
+/// Whether "remove junk apps" takes this package.
+pub fn is_junk(package: &PackageEntry) -> bool {
+    package.state == PackageState::Installed && package.bloat.is_some() && !package.protected
+}
+
 fn debloat(
     sh: &mut dyn DeviceShell,
     on_package: &mut dyn FnMut(&str, &PackageOutcome),
@@ -159,7 +166,7 @@ fn debloat(
     let packages = scan(sh).map_err(|e| Broken(reason("setup_debloat_scan", &e.to_string())))?;
     let targets: Vec<String> = packages
         .into_iter()
-        .filter(|p| p.state == PackageState::Installed && p.bloat.is_some() && !p.protected)
+        .filter(is_junk)
         .map(|p| p.name)
         .collect();
     let report = apply(

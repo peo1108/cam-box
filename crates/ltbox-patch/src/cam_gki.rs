@@ -19,7 +19,7 @@ use ltbox_core::github_relay::download_to_file;
 use ltbox_core::{LtboxError, Result, live_tr, tr_args};
 
 /// Models Cam publishes a GKI kernel for that this app can root.
-const MODELS: &[&str] = &["TB323FU"];
+const MODELS: &[&str] = &["TB323FU", "TB324ZC"];
 
 /// Staged kernels under the work directory.
 const STAGE_DIR: &str = "cam_gki";
@@ -411,6 +411,24 @@ mod tests {
     }
 
     #[test]
+    fn a_kernel_is_never_matched_for_the_other_model() {
+        let stock = boot(b"stock", b"rom A");
+        for (model, other) in [("TB323FU", "TB324ZC"), ("TB324ZC", "TB323FU")] {
+            // Even a kernel claiming this very boot and stock kernel.
+            let mut theirs = info("theirs", &stock, b"1");
+            theirs.model = other.into();
+            theirs.stock_kernel_sha256 = Some(sha256(b"stock"));
+            assert!(matching(std::slice::from_ref(&theirs), &stock, model).is_err());
+            let mut ours = info("ours", b"another rom", b"2");
+            ours.model = model.into();
+            ours.stock_kernel_sha256 = Some(sha256(b"stock"));
+            let both = [ours, theirs];
+            assert_eq!(matching(&both, &stock, model).unwrap().target, "ours");
+            assert_eq!(matching(&both, &stock, other).unwrap().target, "theirs");
+        }
+    }
+
+    #[test]
     fn beta_variant_is_never_matched() {
         let stock = boot(b"stock", b"rom A");
         let mut fixed = info("043", &stock, b"1");
@@ -482,7 +500,8 @@ mod tests {
     #[test]
     fn only_known_models_with_a_cam_kernel_are_supported() {
         assert_eq!(supported_model("tb323fu"), Some("TB323FU"));
-        assert_eq!(supported_model("TB324ZC"), None);
+        assert_eq!(supported_model("tb324zc"), Some("TB324ZC"));
+        assert_eq!(supported_model("TB322FC"), None);
         assert_eq!(supported_model("TB522FU"), None);
         assert_eq!(supported_model(""), None);
     }
@@ -497,6 +516,7 @@ mod tests {
         let info = KernelInfo::parse(&json, "kernel.json").unwrap();
         let xz = fs::File::open(fixture.join("kernel.xz")).unwrap();
         let kernel = unpack_kernel(xz, &info).unwrap();
+        let model = info.model.clone();
         let stock_path = fixture.join("stock.img");
         let work = tempfile::tempdir().unwrap();
         stage_local(
@@ -504,7 +524,8 @@ mod tests {
             &fs::read(&stock_path).unwrap(),
             &[(info, &kernel)],
         );
-        let output = patch_boot(work.path(), MODEL).unwrap();
+        let model = supported_model(&model).expect("a model with a kernel");
+        let output = patch_boot(work.path(), model).unwrap();
         // The pipeline's GBL step, which needs a signed stock image.
         let avb = crate::avb::extract_image_avb_info(&stock_path).unwrap();
         assert!(avb.public_key_sha1.is_some_and(|key| !key.is_empty()));
@@ -520,15 +541,27 @@ mod tests {
     #[test]
     #[ignore = "downloads from GitHub"]
     fn live_release_kernels_are_staged() {
-        for tag in [None, Some("cam-v1.2.8-beta.7")] {
+        let repo = "peo1108/Cam-Kernel-SU";
+        for (model, tag, kernels) in [
+            ("TB323FU", None, 2),
+            ("TB323FU", Some("cam-v1.2.8-beta.7"), 2),
+            ("TB324ZC", Some("cam-v1.2.8-beta.8"), 1),
+        ] {
             let work = tempfile::tempdir().unwrap();
-            stage("peo1108/Cam-Kernel-SU", tag, MODEL, work.path()).unwrap();
+            stage(repo, tag, model, work.path()).unwrap();
             let dir = work.path().join(STAGE_DIR);
             let infos = staged(&dir).unwrap();
-            assert_eq!(infos.len(), 2, "{tag:?}");
+            assert_eq!(infos.len(), kernels, "{model} {tag:?}");
             for info in &infos {
+                assert_eq!(info.model, model);
                 check_kernel(&fs::read(kernel_file(&dir, info)).unwrap(), info).unwrap();
             }
         }
+        // 1.2.7 predates the Wuji kernel.
+        let work = tempfile::tempdir().unwrap();
+        let error = stage(repo, Some("cam-v1.2.7"), "TB324ZC", work.path())
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("err_cam_gki_no_kernel"), "{error}");
     }
 }

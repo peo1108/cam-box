@@ -615,7 +615,13 @@ mod tests {
 
     #[test]
     fn cam_gki_asks_for_a_release_and_needs_no_file() {
-        let mut app = gki_app("TB323FU");
+        for model in ["TB323FU", "TB324ZC"] {
+            cam_gki_release_pick(model);
+        }
+    }
+
+    fn cam_gki_release_pick(model: &str) {
+        let mut app = gki_app(model);
         // The LKM provider does not preselect the kernel.
         assert!(!app.root.can_next());
         let _ = app.update_root(RootMsg::RootProvider(Provider::CamKernelSU));
@@ -657,7 +663,7 @@ mod tests {
         let mut app = gki_app("TB323FU");
         let _ = app.update_root(RootMsg::RootProvider(Provider::CamKernelSU));
         app.root.step = RootStep::Confirm;
-        app.device.model = "TB324ZC".into();
+        app.device.model = "TB322FC".into();
         let _ = app.update_root(RootMsg::RootExecStart);
         assert_eq!(app.root.step, RootStep::Provider);
         assert!(app.root.provider.is_none() && app.error_msg.is_some());

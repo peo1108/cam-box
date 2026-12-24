@@ -9,7 +9,7 @@
 | Thay đổi | Ở đâu |
 |---|---|
 | Nhà cung cấp root Cam Kernel SU (LKM): nhận `*_camsu.ko` và `caminit-*`, tên trong ramdisk là `camsu.ko` | `crates/ltbox-patch/src/ksu.rs`, `src/root_pipeline/` |
-| Cam Kernel SU chế độ GKI cho TB323FU: tự tải kernel, kiểm tra `boot` gốc, đóng gói như `camd` | `crates/ltbox-patch/src/cam_gki.rs`, `crates/ltbox-gui/src/{model/wizard,update,view,workers}/root.rs` |
+| Cam Kernel SU chế độ GKI cho TB323FU và TB324ZC: tự tải kernel, kiểm tra `boot` gốc, đóng gói như `camd` | `crates/ltbox-patch/src/cam_gki.rs`, `crates/ltbox-gui/src/{model/wizard,update,view,workers}/root.rs` |
 | Danh sách phiên bản của Cam đưa bản ổn định mới nhất lên đầu | `crates/ltbox-core/src/github.rs`, `crates/ltbox-gui/src/update/root.rs` |
 | Cam đứng đầu nhóm KernelSU và mang nhãn khuyên dùng | `crates/ltbox-gui/src/root_choice.rs` |
 | Tên, icon, ID ứng dụng, thư mục dữ liệu, repo tự cập nhật | bảng dưới |

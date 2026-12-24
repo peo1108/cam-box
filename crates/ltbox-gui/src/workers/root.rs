@@ -1019,7 +1019,8 @@ mod tests {
         let app = crate::App::default();
         for (model, expected) in [
             ("TB323FU", tr("err_root_loader_not_selected")),
-            ("TB324ZC", tr_args!("model_unsupported", model = "TB324ZC")),
+            ("TB324ZC", tr("err_root_loader_not_selected")),
+            ("TB322FC", tr_args!("model_unsupported", model = "TB322FC")),
         ] {
             let result = root_worker(
                 RootRequest {
@@ -1033,6 +1034,17 @@ mod tests {
                 PhaseReporter::from_labels(vec!["prepare".into()]),
             );
             assert_eq!(result.unwrap_err(), expected);
+        }
+    }
+
+    #[test]
+    fn a_release_without_a_cam_kernel_asks_for_a_newer_one() {
+        // Tests install no translator, so read the English text itself.
+        let english: std::collections::HashMap<String, String> =
+            serde_json::from_str(include_str!("../../lang/en.json")).unwrap();
+        let text = &english["err_cam_gki_no_kernel"];
+        for part in ["{release}", "{model}", "newer release"] {
+            assert!(text.contains(part), "{text}");
         }
     }
 

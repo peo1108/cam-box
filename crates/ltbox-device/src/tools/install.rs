@@ -5,7 +5,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use ltbox_core::live_tr;
-use ltbox_core::safe_path::safe_join;
 use thiserror::Error;
 
 use crate::adb::AdbError;
@@ -99,6 +98,12 @@ pub fn read_kit(apps_dir: &Path) -> Vec<KitApp> {
     kit
 }
 
+/// Whether an entry name tries to leave the folder it is extracted to.
+/// Expects `/` separators.
+fn is_hostile(entry: &str) -> bool {
+    entry.starts_with('/') || entry.contains(':') || entry.split('/').any(|part| part == "..")
+}
+
 /// The package an OBB entry belongs to (its parent folder), or `None` when the
 /// package or file name is not safe to use on the device.
 fn obb_package(entry: &str) -> Option<&str> {
@@ -125,8 +130,7 @@ pub fn open_package(file: &Path, scratch: &Path) -> Result<ApkSet, InstallError>
     let bad = |why: String| InstallError::BadPackage(why);
     let mut zip = zip::ZipArchive::new(fs::File::open(file)?).map_err(|e| bad(e.to_string()))?;
 
-    // (index, name, destination). Every path is checked before anything is
-    // written, and the index keeps entries with equal file names apart.
+    // (index, name). Every name is checked before anything is written.
     let mut apks = Vec::new();
     let mut obbs = Vec::new();
     for index in 0..zip.len() {
@@ -142,49 +146,51 @@ pub fn open_package(file: &Path, scratch: &Path) -> Result<ApkSet, InstallError>
         if !is_apk && !has_extension(&name, "obb") {
             continue;
         }
-        let dest =
-            safe_join(&scratch.join(index.to_string()), &name).map_err(|e| bad(e.to_string()))?;
+        if is_hostile(&name) {
+            return Err(bad(format!("unsafe entry name: {name}")));
+        }
         if is_apk {
-            apks.push((index, name, dest));
+            apks.push((index, name));
         } else {
-            obbs.push((index, name, dest));
+            obbs.push((index, name));
         }
     }
 
     // A bundletool `.apks` also carries whole-app APKs, which must not be mixed
     // with the splits.
-    if apks.iter().any(|(_, name, _)| name.starts_with("splits/")) {
-        apks.retain(|(_, name, _)| name.starts_with("splits/"));
+    if apks.iter().any(|(_, name)| name.starts_with("splits/")) {
+        apks.retain(|(_, name)| !name.starts_with("standalones/") && name != "universal.apk");
     }
     if apks.is_empty() {
         return Err(bad("no APK inside".into()));
     }
-    sort_apks(&mut apks, |(_, name, _)| name.clone());
+    sort_apks(&mut apks, |(_, name)| name.clone());
 
-    let mut extract = |index: usize, dest: &Path| -> Result<(), InstallError> {
+    // Entry names never become disk paths: each file gets its own folder and a
+    // name that is generated or validated.
+    let mut extract = |index: usize, name: &str| -> Result<PathBuf, InstallError> {
         let mut entry = zip.by_index(index).map_err(|e| bad(e.to_string()))?;
-        if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        io::copy(&mut entry, &mut fs::File::create(dest)?)?;
-        Ok(())
+        let dir = scratch.join(index.to_string());
+        fs::create_dir_all(&dir)?;
+        let dest = dir.join(name);
+        io::copy(&mut entry, &mut fs::File::create(&dest)?)?;
+        Ok(dest)
     };
 
     let mut set = ApkSet {
         apks: Vec::with_capacity(apks.len()),
         obbs: Vec::new(),
     };
-    for (index, _, dest) in apks {
-        extract(index, &dest)?;
-        set.apks.push(dest);
+    for (index, _) in apks {
+        set.apks.push(extract(index, "0.apk")?);
     }
-    for (index, name, dest) in obbs {
+    for (index, name) in obbs {
         let Some(package) = obb_package(&name) else {
             live_tr!("Install", "log_install_obb_skipped", name = name);
             continue;
         };
-        extract(index, &dest)?;
-        set.obbs.push((package.to_string(), dest));
+        let obb = extract(index, file_name(&name))?;
+        set.obbs.push((package.to_string(), obb));
     }
     Ok(set)
 }
@@ -363,13 +369,13 @@ mod tests {
     #[test]
     fn an_xapk_yields_base_first_and_its_obbs() {
         let (_dir, set) = open(&[
-            "config.xxhdpi.apk",
+            "a_config.apk",
             "Android/obb/com.foo.game/main.1.com.foo.game.obb",
             "manifest.json",
             "base.apk",
         ]);
         let set = set.unwrap();
-        assert_eq!(contents(&set.apks), ["base.apk", "config.xxhdpi.apk"]);
+        assert_eq!(contents(&set.apks), ["base.apk", "a_config.apk"]);
         assert_eq!(set.obbs.len(), 1);
         let (package, obb) = &set.obbs[0];
         assert_eq!(package, "com.foo.game");
@@ -387,10 +393,15 @@ mod tests {
             "splits/base-de.apk",
             "universal.apk",
             "splits/base-master.apk",
+            "asset-slices/textures-master.apk",
         ]);
         assert_eq!(
             contents(&set.unwrap().apks),
-            ["splits/base-master.apk", "splits/base-de.apk"]
+            [
+                "splits/base-master.apk",
+                "asset-slices/textures-master.apk",
+                "splits/base-de.apk"
+            ]
         );
     }
 
@@ -398,11 +409,31 @@ mod tests {
     fn equal_file_names_are_kept_apart() {
         let (_dir, set) = open(&["a/x.apk", "b/x.apk"]);
         assert_eq!(contents(&set.unwrap().apks), ["a/x.apk", "b/x.apk"]);
+
+        // One file on a case-insensitive disk.
+        let (_dir, set) = open(&["X.apk", "x.apk"]);
+        assert_eq!(contents(&set.unwrap().apks), ["X.apk", "x.apk"]);
+    }
+
+    #[test]
+    fn entry_names_windows_cannot_create_still_install() {
+        let (_dir, set) = open(&["what?.apk", "a*b/\"c\".apk"]);
+        assert_eq!(contents(&set.unwrap().apks), ["a*b/\"c\".apk", "what?.apk"]);
     }
 
     #[test]
     fn a_traversing_entry_is_an_error_and_writes_nothing() {
-        for evil in ["../x.apk", "a/../../../x.apk", "..\\x.apk", "../x.obb"] {
+        for evil in [
+            "../x.apk",
+            "a/../../../x.apk",
+            "..\\x.apk",
+            "../x.obb",
+            "a/C:x.apk",
+            "splits/D:/Windows/x.apk",
+            "/x.apk",
+            "\\x.apk",
+            "a\\C:\\x.obb",
+        ] {
             let (dir, set) = open(&["base.apk", evil]);
             assert!(matches!(set, Err(InstallError::BadPackage(_))), "{set:?}");
             let left: Vec<_> = fs::read_dir(dir.path())
@@ -636,6 +667,30 @@ mod tests {
         sh.reply("mkdir -p /sdcard/Android/obb/com.foo/", "Permission denied");
         let got = install(&mut sh, &set(dir.path()), FLAGS);
         assert!(matches!(got, Err(InstallError::Rejected(_))), "{got:?}");
+    }
+
+    #[test]
+    fn a_failed_cleanup_does_not_undo_a_committed_install() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut set = set(dir.path());
+        set.obbs.clear();
+        let mut sh = written_shell();
+        sh.reply(COMMIT, "Success");
+        sh.fail(&remove(2));
+        install(&mut sh, &set, FLAGS).unwrap();
+    }
+
+    #[test]
+    fn a_connection_lost_during_abandon_replaces_a_rejection() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sh = FakeShell::default();
+        sh.reply(CREATE, CREATED);
+        sh.reply(&write(0, 3), "Failure [NOPE]");
+        sh.fail(ABANDON);
+        sh.fail(&remove(1));
+        let got = install(&mut sh, &set(dir.path()), FLAGS);
+        assert!(matches!(got, Err(InstallError::Connection(_))), "{got:?}");
+        assert_eq!(sh.log[3..], [shell(ABANDON), shell(remove(1))]);
     }
 
     #[test]

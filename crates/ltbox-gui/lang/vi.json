@@ -849,6 +849,8 @@
   "live_flashphys_flashing": "Đang flash LUN {lun} ← {file}",
   "live_flashphys_lun_failed": "LUN {lun} thất bại: {error}",
   "live_fwbackup_incomplete": "Bản lưu dở dang, không flash được: {path}",
+  "live_fwbackup_needs_abl": "Flash firmware sẽ yêu cầu chọn một ABL có nạp efisp rồi mới nhận bản lưu này. Flash firmware đơn giản nhận luôn bản lưu.",
+  "live_fwbackup_no_avb": "{image} trong ROM này không có dữ liệu AVB đọc được. Nếu Flash firmware từ chối bản lưu này, hãy dùng Flash firmware đơn giản.",
   "live_fwbackup_saved": "Đã lưu firmware: {path}",
   "live_fwbackup_unknown_key": "ROM này ký bằng khóa lạ. Chỉ Flash firmware đơn giản nhận bản lưu này.",
   "live_fwbackup_unknown_parts": "Phân vùng chưa nhận ra đã lưu vào device-private: {names}",

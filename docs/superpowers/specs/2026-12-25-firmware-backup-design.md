@@ -102,5 +102,7 @@ Phương án đã loại: giữ nguyên slot B trong bản lưu. Khi đó phải
 ## Đã chốt khi lên kế hoạch
 
 - Phân vùng có slot đều là firmware. Phân vùng không slot theo bảng trong kế hoạch.
-- `efisp`: có dữ liệu thì flash lại; rỗng thì chỉ giữ chỗ, để Flash firmware tự xử lý như với firmware gốc.
+- `efisp`: có dữ liệu thì flash lại; rỗng thì chỉ giữ chỗ, để Flash firmware tự xử lý như với firmware gốc. Nếu có dữ liệu mà ABL của slot đang chạy không nạp `efisp` thì cũng chỉ giữ chỗ, dữ liệu lưu vào `device-private/`: Flash firmware từ chối gói có `efisp` đi kèm ABL như vậy.
+- Máy chạy slot B mà sau khi chuyển vẫn còn phân vùng `_a` mang GUID "không chạy" thì bước Kiểm tra từ chối, vì GPT đó làm máy không khởi động được từ slot A.
+- Bản lưu mà Flash firmware không nhận ngay vẫn là thành công, kèm một dòng giải thích: khóa ký lạ, `boot` hoặc `vbmeta_system` không có dữ liệu AVB đọc được, hoặc phải tự chọn ABL có nạp `efisp`.
 - Trạng thái OTA đọc từ `misc` qua EDL, không cần Fastboot hay ADB.

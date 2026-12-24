@@ -849,6 +849,8 @@
   "live_flashphys_flashing": "刷写 LUN {lun} ← {file}",
   "live_flashphys_lun_failed": "LUN {lun} 失败：{error}",
   "live_fwbackup_incomplete": "未完成的备份，无法刷入：{path}",
+  "live_fwbackup_needs_abl": "“刷写固件”会要求先选择可加载 efisp 的 ABL，才接受此备份。固件简易刷写可直接使用此备份。",
+  "live_fwbackup_no_avb": "此 ROM 的 {image} 没有可读取的 AVB 数据。如果“刷写固件”拒绝此备份，请使用固件简易刷写。",
   "live_fwbackup_saved": "固件已保存：{path}",
   "live_fwbackup_unknown_key": "此 ROM 使用未知密钥签名。只有固件简易刷写接受此备份。",
   "live_fwbackup_unknown_parts": "未识别的分区已保存到 device-private：{names}",

@@ -58,7 +58,7 @@ fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{ActiveSlot, build_plan, gpt, tests::tb323};
+    use super::super::{ActiveSlot, Efisp, build_plan, gpt, tests::tb323};
     use super::*;
 
     fn images() -> GptImages {
@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn generated_folder_is_selected_for_flash() {
         let dir = tempfile::tempdir().unwrap();
-        let plan = build_plan(&tb323(), ActiveSlot::B, false).unwrap();
+        let plan = build_plan(&tb323(), ActiveSlot::B, Efisp::Firmware).unwrap();
         for lun in [0, 1, 2, 4, 5] {
             let text = rawprogram(lun, 4096, &plan.entries, &images());
             std::fs::write(dir.path().join(rawprogram_file(lun)), text).unwrap();

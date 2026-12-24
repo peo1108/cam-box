@@ -6,7 +6,9 @@ use crate::{BackupScan, ConnectionStatus, PhaseReporter, ensure_edl, format_byte
 use ltbox_core::i18n::tr;
 use ltbox_core::{live, live_tr, tr_args};
 use ltbox_device::edl::{EdlSession, GptPartitionInfo};
-use ltbox_device::firmware_backup::{self as fwb, ActiveSlot, BackupPlan, MergeStatus, gpt, xml};
+use ltbox_device::firmware_backup::{
+    self as fwb, ActiveSlot, BackupPlan, Efisp, MergeStatus, gpt, xml,
+};
 use ltbox_patch::super_metadata::{self, Slot, SuperError};
 use std::collections::BTreeMap;
 use std::fs;
@@ -19,6 +21,8 @@ const READ_SECTORS: u64 = 1024;
 /// Large reads leave the USB endpoint draining; a reset right after them can
 /// race it. Same wait as after a partition dump.
 const STABILIZE: Duration = Duration::from_secs(15);
+/// How long a file of the backup may stay open elsewhere, by a virus scanner say.
+const RENAME_WAIT: Duration = Duration::from_secs(15);
 const LOADER_FILE: &str = "xbl_s_devprg_ns.melf";
 const INCOMPLETE: &str = ".incomplete";
 
@@ -61,15 +65,46 @@ struct Check {
     plan: BackupPlan,
     merge: MergeStatus,
     sector_size: usize,
-    /// Primary table of every LUN.
-    tables: BTreeMap<u8, Vec<u8>>,
+    /// The tables of every LUN, with slot A selected.
+    tables: BTreeMap<u8, gpt::GptImages>,
 }
 
 #[derive(Debug)]
 struct Backup {
     folder: PathBuf,
-    /// The ROM is signed with a key Flash Firmware does not know.
-    simple_flash_only: bool,
+    /// What to know before Flash Firmware is used on it.
+    note: Option<String>,
+}
+
+/// Why Flash Firmware would not take the firmware in `image` as it is, though
+/// the simple flasher does.
+fn flash_note(identity: Option<&crate::FirmwareIdentity>, image: &Path) -> Option<String> {
+    let no_avb = |image: &str| Some(tr_args!("live_fwbackup_no_avb", image = image));
+    let Some(identity) = identity else {
+        return no_avb("vbmeta_system");
+    };
+    if identity.key_class == ltbox_patch::key_map::KeyClass::Unknown {
+        return Some(tr("live_fwbackup_unknown_key"));
+    }
+    // Read there for its rollback index.
+    if ltbox_patch::avb::extract_image_avb_info(&image.join("boot.img")).is_err() {
+        return no_avb("boot");
+    }
+    (identity.uses_gbl() && !identity.abl_passes()).then(|| tr("live_fwbackup_needs_abl"))
+}
+
+/// Give a finished folder its final name. Windows refuses that while any file
+/// in it is open.
+fn finish(work: &Path, done: &Path) -> std::io::Result<()> {
+    let start = std::time::Instant::now();
+    loop {
+        match fs::rename(work, done) {
+            Err(_) if start.elapsed() < RENAME_WAIT => {
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            result => return result,
+        }
+    }
 }
 
 fn read_error(part: &str, error: impl std::fmt::Display) -> String {
@@ -97,25 +132,50 @@ fn super_slot(active: ActiveSlot) -> Slot {
 fn check(source: &mut impl BackupSource) -> Result<Check, String> {
     let layout = |error: &dyn std::fmt::Display| tr_args!("err_fwbackup_layout", error = error);
     let sector_size = source.sector_size();
-    let mut tables = BTreeMap::new();
+    let mut primary = BTreeMap::new();
     let mut parts = Vec::new();
     for lun in source.luns().map_err(|e| read_error("GPT", e))? {
         let table = source.primary_gpt(lun).map_err(|e| read_error("GPT", e))?;
         parts.extend(gpt::partitions(lun, &table, sector_size).map_err(|e| layout(&e))?);
-        tables.insert(lun, table);
+        primary.insert(lun, table);
     }
     let active = match source.active_slot().map_err(|e| read_error("GPT", e))? {
         Some("_a") => ActiveSlot::A,
         Some("_b") => ActiveSlot::B,
         _ => return Err(tr("err_fwbackup_slot")),
     };
+    let mut tables = BTreeMap::new();
+    for (lun, table) in primary {
+        let images = gpt::build(&table, sector_size, active)
+            .map_err(|e| layout(&format!("LUN {lun}: {e}")))?;
+        tables.insert(lun, images);
+    }
     let named = |label: &str| parts.iter().find(|p| p.name.eq_ignore_ascii_case(label));
 
-    let efisp_blank = match named("efisp") {
-        Some(part) => is_blank(source, part)?,
-        None => true,
+    let efisp = match named("efisp") {
+        Some(part) if !is_blank(source, part)? => {
+            let abl = named(match active {
+                ActiveSlot::A => "abl_a",
+                ActiveSlot::B => "abl_b",
+            });
+            let load = match abl {
+                Some(abl) => ltbox_patch::abl::detect_efisp(&read_start(
+                    source,
+                    abl,
+                    abl.size_bytes,
+                    sector_size,
+                )?),
+                None => Default::default(),
+            };
+            // Flash Firmware refuses an efisp image next to an ABL like that.
+            match load {
+                ltbox_patch::abl::EfispLoad::No => Efisp::Unused,
+                _ => Efisp::Firmware,
+            }
+        }
+        _ => Efisp::Blank,
     };
-    let plan = fwb::build_plan(&parts, active, efisp_blank).map_err(|e| layout(&e))?;
+    let plan = fwb::build_plan(&parts, active, efisp).map_err(|e| layout(&e))?;
 
     let message_end = (fwb::MERGE_MESSAGE_OFFSET + fwb::MERGE_MESSAGE_LEN) as u64;
     let merge = named("misc")
@@ -221,15 +281,12 @@ fn backup(
     }
 
     let (work, done) = reserve(output, scan.model.as_deref()).map_err(build_error)?;
-    let result = fill(source, loader, &work, scan, &check, phases).and_then(|simple_flash_only| {
-        fs::rename(&work, &done).map_err(build_error)?;
-        Ok(simple_flash_only)
+    let result = fill(source, loader, &work, scan, &check, phases).and_then(|note| {
+        finish(&work, &done).map_err(build_error)?;
+        Ok(note)
     });
     match result {
-        Ok(simple_flash_only) => Ok(Backup {
-            folder: done,
-            simple_flash_only,
-        }),
+        Ok(note) => Ok(Backup { folder: done, note }),
         Err(error) => {
             // Without them no flash mode takes the folder for a firmware.
             for lun in check.tables.keys() {
@@ -262,8 +319,8 @@ fn reserve(output: &Path, model: Option<&str>) -> std::io::Result<(PathBuf, Path
     }
 }
 
-/// Fill `work`. The XMLs come last, so a folder that stopped earlier cannot be
-/// flashed. Returns whether only Simple Flash accepts the result.
+/// Fill `work`. The XMLs come after every image is there and checked, so a folder
+/// that stopped earlier cannot be flashed. Returns [`flash_note`] for the result.
 fn fill(
     source: &mut impl BackupSource,
     loader: &Path,
@@ -271,7 +328,7 @@ fn fill(
     scan: &BackupScan,
     check: &Check,
     phases: &PhaseReporter,
-) -> Result<bool, String> {
+) -> Result<Option<String>, String> {
     let plan = &check.plan;
     let image = work.join("image");
     let private = work.join("device-private");
@@ -306,12 +363,9 @@ fn fill(
 
     live!("[Backup] {}", phases.marker(3));
     convert_super(&image.join("super.img"), plan.active)?;
-    let mut tables = BTreeMap::new();
-    for (lun, table) in &check.tables {
-        let images = gpt::build(table, check.sector_size, plan.active).map_err(build_error)?;
+    for (lun, images) in &check.tables {
         fs::write(image.join(xml::main_gpt_file(*lun)), &images.main).map_err(build_error)?;
         fs::write(image.join(xml::backup_gpt_file(*lun)), &images.backup).map_err(build_error)?;
-        tables.insert(*lun, images);
     }
 
     live!("[Backup] {}", phases.marker(4));
@@ -322,26 +376,33 @@ fn fill(
         }
     }
     let abl = fs::read(image.join("abl.elf")).map_err(build_error)?;
-    let identity = crate::FirmwareIdentity::inspect(&image, Some(&abl)).map_err(build_error)?;
-    let model = scan.model.as_deref().or(identity.model_token.as_deref());
-    let source_slot = match plan.active {
-        ActiveSlot::A => "_a",
-        ActiveSlot::B => "_b",
-    };
-    let fingerprint = identity.fingerprint.as_deref();
-    crate::backup::write_firmware_manifest(work, model, fingerprint, source_slot)
-        .map_err(build_error)?;
-    for (lun, images) in &tables {
+    let identity = crate::FirmwareIdentity::inspect(&image, Some(&abl)).ok();
+    for (lun, images) in &check.tables {
         let text = xml::rawprogram(*lun, check.sector_size, &plan.entries, images);
         fs::write(image.join(xml::rawprogram_file(*lun)), text).map_err(build_error)?;
     }
     // The selection both flash modes start with.
     let (selected, _) = ltbox_device::edl::collect_firmware_sources_for_flash(&image, false)
         .map_err(build_error)?;
-    if selected.len() != tables.len() {
+    if selected.len() != check.tables.len() {
         return Err(build_error("rawprogram"));
     }
-    Ok(identity.key_class == ltbox_patch::key_map::KeyClass::Unknown)
+    let known = identity.as_ref();
+    let token = known.and_then(|identity| identity.model_token.as_deref());
+    let fingerprint = known.and_then(|identity| identity.fingerprint.as_deref());
+    let source_slot = match plan.active {
+        ActiveSlot::A => "_a",
+        ActiveSlot::B => "_b",
+    };
+    // Last, so that it lists every file.
+    crate::backup::write_firmware_manifest(
+        work,
+        scan.model.as_deref().or(token),
+        fingerprint,
+        source_slot,
+    )
+    .map_err(build_error)?;
+    Ok(flash_note(known, &image))
 }
 
 /// Copy the EDL loader, with every image its Sahara manifest names, into
@@ -470,8 +531,8 @@ pub(crate) fn backup_execute(
     session.reset_tolerant();
 
     let done = result?;
-    if done.simple_flash_only {
-        live_tr!("Backup", "live_fwbackup_unknown_key");
+    if let Some(note) = done.note {
+        live!("[Backup] {note}");
     }
     live_tr!(
         "Backup",
@@ -499,6 +560,8 @@ mod tests {
         active: Option<&'static str>,
         /// The cable comes out while this partition is read.
         cut_at: Option<&'static str>,
+        /// The dump of this partition loses its last sector.
+        short: Option<&'static str>,
         saved: Vec<String>,
     }
 
@@ -525,7 +588,9 @@ mod tests {
                 return Err("cable".into());
             }
             self.saved.push(part.name.clone());
-            let data = self.read(part.lun, part.start_sector, part.num_sectors as usize)?;
+            let lost = usize::from(self.short == Some(part.name.as_str()));
+            let count = part.num_sectors as usize - lost;
+            let data = self.read(part.lun, part.start_sector, count)?;
             fs::write(output, data).map_err(|e| e.to_string())
         }
     }
@@ -711,6 +776,7 @@ mod tests {
             luns: BTreeMap::from([(0, disk(&luns[0])), (4, disk(&luns[1]))]),
             active: Some(active),
             cut_at: None,
+            short: None,
             saved: Vec::new(),
         }
     }
@@ -860,6 +926,8 @@ mod tests {
         for file in [
             "image/super.img",
             "image/gpt_backup0.bin",
+            "image/rawprogram0.xml",
+            "image/rawprogram4.xml",
             "device-private/persist.img",
         ] {
             assert!(files.contains(&file), "{file}: {files:?}");
@@ -936,26 +1004,143 @@ mod tests {
 
     #[test]
     fn verify_failure_removes_xml() {
-        // Not an AVB image: no flash mode could tell what this firmware is.
-        let mut tablet = tablet_with("_a", replace("vbmeta_system_a", filled(9)));
+        let mut tablet = tablet("_a");
+        tablet.short = Some("vbmeta_a");
         let scan = scan(&tablet);
         let run = run(&mut tablet, &scan);
-        assert!(run.result.is_err());
+        assert!(run.result.as_ref().unwrap_err().contains("vbmeta_a"));
         let folder = run.left_over();
         assert!(folder.join("image/boot.img").is_file());
     }
 
     #[test]
-    fn unknown_key_is_success_with_a_note() {
-        for (image, note) in [
-            (vbmeta("NONE", None), true),
-            (vbmeta("SHA256_RSA4096", Some("testkey_rsa4096")), false),
+    fn a_rom_flash_firmware_cannot_identify_is_success_with_a_note() {
+        let no_avb = |image: &str| tr_args!("live_fwbackup_no_avb", image = image);
+        for (name, image, note) in [
+            (
+                "vbmeta_system_a",
+                vbmeta("NONE", None),
+                tr("live_fwbackup_unknown_key"),
+            ),
+            ("vbmeta_system_a", filled(9), no_avb("vbmeta_system")),
+            ("boot_a", filled(9), no_avb("boot")),
         ] {
-            let mut tablet = tablet_with("_a", replace("vbmeta_system_a", image));
+            let mut tablet = tablet_with("_a", replace(name, image));
             let scan = scan(&tablet);
             let run = run(&mut tablet, &scan);
-            assert_eq!(run.result.unwrap().simple_flash_only, note);
+            assert_eq!(run.result.unwrap().note, Some(note));
         }
+    }
+
+    #[test]
+    fn an_abl_flash_firmware_does_not_pass_gives_a_note() {
+        use ltbox_patch::{abl::EfispLoad, key_map::KeyClass};
+        let image = tempfile::tempdir().unwrap();
+        let boot = vbmeta("SHA256_RSA4096", Some("testkey_rsa4096"));
+        fs::write(image.path().join("boot.img"), boot).unwrap();
+        for (model, efisp_load, key_class, noted) in [
+            ("TB323FU", EfispLoad::Yes, KeyClass::Testkey, false),
+            ("TB323FU", EfispLoad::No, KeyClass::Lenovo, false),
+            ("TB323FU", EfispLoad::No, KeyClass::Testkey, true),
+            ("TB323FU", EfispLoad::Undetermined, KeyClass::Lenovo, true),
+            // No efisp there: Flash Firmware does not look at the ABL.
+            ("TB320FC", EfispLoad::Undetermined, KeyClass::Testkey, false),
+        ] {
+            let identity = crate::FirmwareIdentity {
+                efisp_load,
+                key_class,
+                fingerprint: None,
+                model_token: Some(model.into()),
+            };
+            let note = flash_note(Some(&identity), image.path());
+            let want = noted.then(|| tr("live_fwbackup_needs_abl"));
+            assert_eq!(note, want, "{model} {efisp_load:?} {key_class:?}");
+        }
+    }
+
+    /// An ABL that is read to the end and never loads `efisp`.
+    fn abl_without_efisp() -> Vec<u8> {
+        let mut data = vec![0; 6 * SECTOR];
+        let mut put = |at: usize, bytes: &[u8]| data[at..at + bytes.len()].copy_from_slice(bytes);
+        put(0, b"MZ");
+        put(0x3c, &[0x80]);
+        put(0x80, b"PE\0\0");
+        put(0x86, &[1]);
+        put(0x94, &[0x60]);
+        put(0x98, &0x20b_u16.to_le_bytes());
+        put(0xd4, &0x200_u32.to_le_bytes());
+        put(0xf8, b".text");
+        put(0x104, &0x1000_u32.to_le_bytes());
+        put(0x108, &0x5e00_u32.to_le_bytes());
+        put(0x10c, &0x200_u32.to_le_bytes());
+        put(0x11c, &0x2000_0000_u32.to_le_bytes());
+        data
+    }
+
+    #[test]
+    fn a_leftover_efisp_does_not_block_flash_firmware() {
+        for active in ["_a", "_b"] {
+            let mut tablet = tablet_with(active, |parts| {
+                replace("efisp", filled(7))(parts);
+                // Only the running slot's ABL counts.
+                for (name, data) in parts.iter_mut().filter(|part| part.0.starts_with("abl_")) {
+                    *data = match name.ends_with(active) {
+                        true => abl_without_efisp(),
+                        false => vec![5; 6 * SECTOR],
+                    };
+                }
+            });
+            let scan = scan(&tablet);
+            let run = run(&mut tablet, &scan);
+            let folder = &run.result.as_ref().unwrap().folder;
+            let image = folder.join("image");
+            let (xmls, _) =
+                ltbox_device::edl::collect_firmware_sources_for_flash(&image, false).unwrap();
+            let xmls: Vec<_> = xmls
+                .iter()
+                .map(|xml| ltbox_device::edl::RawprogramXml::read(xml.path()).unwrap())
+                .collect();
+            let abl = fs::read(image.join("abl.elf")).unwrap();
+            let accepted =
+                crate::workers::flash::validate_canoe_rawprogram(&xmls, Some(&abl), true);
+            assert_eq!(accepted, Ok(()));
+            let kept = fs::read(folder.join("device-private/efisp.img")).unwrap();
+            assert!(kept == filled(7));
+        }
+    }
+
+    #[test]
+    fn a_table_that_cannot_become_slot_a_is_refused_by_the_check() {
+        let mut tablet = tablet("_b");
+        let disk = tablet.luns.get_mut(&4).unwrap();
+        let mut gpt = GPT::read_from(&mut Cursor::new(&disk), SECTOR as u64).unwrap();
+        for index in 1..=2 {
+            // Boot control's mark for the slot that is not running.
+            gpt[index].partition_type_guid = [
+                0xd4, 0x6c, 0x03, 0x77, 0xd5, 0x03, 0xbb, 0x42, 0x8e, 0xd1, 0x37, 0xe5, 0xa8, 0x8b,
+                0xaa, 0x34,
+            ];
+        }
+        gpt.write_into(&mut Cursor::new(disk)).unwrap();
+        let error = check(&mut tablet).err().unwrap();
+        assert!(error.contains("boot_a"), "{error}");
+    }
+
+    #[test]
+    fn a_file_held_open_for_a_moment_does_not_lose_the_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let (work, done) = (dir.path().join("x.incomplete"), dir.path().join("x"));
+        fs::create_dir(&work).unwrap();
+        fs::write(work.join("super.img"), b"rom").unwrap();
+        // As a virus scanner does with a file that was just written.
+        let held = fs::File::open(work.join("super.img")).unwrap();
+        let scanner = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            drop(held);
+        });
+        finish(&work, &done).unwrap();
+        scanner.join().unwrap();
+        assert!(done.join("super.img").is_file() && !work.exists());
     }
 
     #[test]

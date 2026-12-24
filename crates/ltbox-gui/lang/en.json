@@ -849,6 +849,8 @@
   "live_flashphys_flashing": "Flashing LUN {lun} ← {file}",
   "live_flashphys_lun_failed": "LUN {lun} failed: {error}",
   "live_fwbackup_incomplete": "Unfinished backup, not flashable: {path}",
+  "live_fwbackup_needs_abl": "Flash firmware will ask for an ABL that loads efisp before it takes this backup. The simple firmware flasher takes it as it is.",
+  "live_fwbackup_no_avb": "{image} in this ROM has no readable AVB data. If Flash firmware refuses this backup, use the simple firmware flasher.",
   "live_fwbackup_saved": "Firmware saved: {path}",
   "live_fwbackup_unknown_key": "This ROM is signed with an unrecognized key. Only the simple firmware flasher accepts this backup.",
   "live_fwbackup_unknown_parts": "Unrecognized partitions saved to device-private: {names}",

@@ -1152,6 +1152,8 @@ mod simple;
 
 pub(crate) use country::change_country_worker;
 pub(crate) use full::flash_worker;
+#[cfg(test)]
+pub(crate) use full::validate_canoe_rawprogram;
 pub(crate) use simple::simple_flash_worker;
 
 #[cfg(test)]

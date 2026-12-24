@@ -17,6 +17,15 @@ pub enum ActiveSlot {
     B,
 }
 
+/// What the running ROM does with the `efisp` partition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Efisp {
+    Blank,
+    /// It has content, but the ROM's ABL does not load it.
+    Unused,
+    Firmware,
+}
+
 /// What a backup does with a partition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PartitionClass {
@@ -166,13 +175,13 @@ fn file_extension(stem: &str) -> &'static str {
     if stem == "abl" { "elf" } else { "img" }
 }
 
-/// Plan the backup of the ROM on slot `active`. `efisp_blank` leaves an empty
-/// `efisp` to the flash mode, as stock firmware does: an image there would
-/// tell it that the package brings its own.
+/// Plan the backup of the ROM on slot `active`. An `efisp` the ROM does not use
+/// is left to the flash mode, as stock firmware does: an image there would tell
+/// it that the package brings its own.
 pub fn build_plan(
     parts: &[GptPartitionInfo],
     active: ActiveSlot,
-    efisp_blank: bool,
+    efisp: Efisp,
 ) -> Result<BackupPlan, PlanError> {
     let mut seen = BTreeSet::new();
     for part in parts {
@@ -196,7 +205,9 @@ pub fn build_plan(
         picked.push(match class {
             PartitionClass::Skip => None,
             PartitionClass::Private => Some((part, true, file_stem(&label))),
-            PartitionClass::Rom if label == "efisp" && efisp_blank => None,
+            PartitionClass::Rom if label == "efisp" && efisp != Efisp::Firmware => {
+                (efisp == Efisp::Unused).then(|| (part, true, file_stem(&label)))
+            }
             PartitionClass::Rom => match (label.strip_suffix("_b"), active) {
                 (Some(base), ActiveSlot::B) => {
                     find_one(parts, &format!("{base}_a"))?;
@@ -382,7 +393,7 @@ pub(crate) mod tests {
     #[test]
     fn slot_b_reads_b_and_targets_a() {
         let parts = tb323();
-        let plan = build_plan(&parts, ActiveSlot::B, false).unwrap();
+        let plan = build_plan(&parts, ActiveSlot::B, Efisp::Firmware).unwrap();
         for (label, file, source) in [
             ("boot_a", "boot.img", "boot_b"),
             ("abl_a", "abl.elf", "abl_b"),
@@ -403,7 +414,7 @@ pub(crate) mod tests {
 
     #[test]
     fn slot_a_reads_a() {
-        let plan = build_plan(&tb323(), ActiveSlot::A, false).unwrap();
+        let plan = build_plan(&tb323(), ActiveSlot::A, Efisp::Firmware).unwrap();
         assert_eq!(read(&plan, "boot.img").source.name, "boot_a");
         assert!(plan.reads.iter().all(|r| !r.source.name.ends_with("_b")));
     }
@@ -412,7 +423,7 @@ pub(crate) mod tests {
     fn every_partition_has_one_entry_and_slot_b_is_a_placeholder() {
         let parts = tb323();
         for active in [ActiveSlot::A, ActiveSlot::B] {
-            let plan = build_plan(&parts, active, false).unwrap();
+            let plan = build_plan(&parts, active, Efisp::Firmware).unwrap();
             assert_eq!(plan.entries.len(), parts.len());
             for (entry, part) in plan.entries.iter().zip(&parts) {
                 assert_eq!(
@@ -436,7 +447,7 @@ pub(crate) mod tests {
 
     #[test]
     fn private_images_are_never_in_an_entry() {
-        let plan = build_plan(&tb323(), ActiveSlot::B, false).unwrap();
+        let plan = build_plan(&tb323(), ActiveSlot::B, Efisp::Firmware).unwrap();
         let private: Vec<_> = plan.reads.iter().filter(|r| r.private).collect();
         for label in ["persist", "devinfo", "oemowninfo", "modemst1", "fsg", "frp"] {
             assert!(private.iter().any(|r| r.source.name == label), "{label}");
@@ -458,7 +469,7 @@ pub(crate) mod tests {
 
     #[test]
     fn flash_facing_names_and_total() {
-        let plan = build_plan(&tb323(), ActiveSlot::A, false).unwrap();
+        let plan = build_plan(&tb323(), ActiveSlot::A, Efisp::Firmware).unwrap();
         for file in [
             "boot.img",
             "vendor_boot.img",
@@ -478,16 +489,24 @@ pub(crate) mod tests {
 
     #[test]
     fn blank_efisp_is_a_placeholder() {
-        let plan = build_plan(&tb323(), ActiveSlot::A, true).unwrap();
+        let plan = build_plan(&tb323(), ActiveSlot::A, Efisp::Blank).unwrap();
         assert_eq!(entry(&plan, "efisp").file, None);
         assert!(plan.reads.iter().all(|r| r.source.name != "efisp"));
+    }
+
+    #[test]
+    fn unused_efisp_is_kept_private() {
+        let plan = build_plan(&tb323(), ActiveSlot::A, Efisp::Unused).unwrap();
+        assert_eq!(entry(&plan, "efisp").file, None);
+        let read = plan.reads.iter().find(|r| r.source.name == "efisp");
+        assert!(read.unwrap().private);
     }
 
     #[test]
     fn unknown_partition_is_private_and_reported() {
         let mut parts = tb323();
         parts.push(part(3, "../Odd Name", 6, 8));
-        let plan = build_plan(&parts, ActiveSlot::A, false).unwrap();
+        let plan = build_plan(&parts, ActiveSlot::A, Efisp::Firmware).unwrap();
         assert_eq!(plan.unknown, ["../Odd Name"]);
         assert_eq!(entry(&plan, "../Odd Name").file, None);
         let read = plan.reads.last().unwrap();
@@ -500,7 +519,7 @@ pub(crate) mod tests {
         let mut parts = tb323();
         parts.push(part(3, "fsg", 6, 8));
         parts.push(part(3, "Toolsfv", 20, 8));
-        let plan = build_plan(&parts, ActiveSlot::A, false).unwrap();
+        let plan = build_plan(&parts, ActiveSlot::A, Efisp::Firmware).unwrap();
         for file in [
             "fsg_lun5.img",
             "fsg_lun3.img",
@@ -520,7 +539,7 @@ pub(crate) mod tests {
         let build = |edit: &dyn Fn(&mut Vec<GptPartitionInfo>), active| {
             let mut parts = tb323();
             edit(&mut parts);
-            build_plan(&parts, active, false)
+            build_plan(&parts, active, Efisp::Firmware)
         };
         let resize = |parts: &mut Vec<GptPartitionInfo>| {
             let boot = parts.iter_mut().find(|p| p.name == "boot_b").unwrap();

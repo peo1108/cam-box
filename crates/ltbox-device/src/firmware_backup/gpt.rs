@@ -92,6 +92,15 @@ pub fn build(
 
     if active == ActiveSlot::B {
         select_slot_a(&mut main[table.clone()], entry_len);
+        // Written back, it would keep the tablet from starting slot A.
+        if let Some(name) = main[table.clone()]
+            .chunks_exact(entry_len)
+            .filter(|entry| entry[..16] == INACTIVE_TYPE)
+            .map(entry_name)
+            .find(|name| name.ends_with("_a"))
+        {
+            return Err(GptError(format!("{name} is marked as not running")));
+        }
         let crc = crc32fast::hash(&main[table.clone()]);
         header[88..92].copy_from_slice(&crc.to_le_bytes());
         seal(&mut header, header_len);
@@ -317,6 +326,22 @@ pub(crate) mod tests {
             .map(|(_, p)| (p.unique_partition_guid[0], p.starting_lba))
             .collect();
         assert_eq!(ids, [(1, 64), (2, 68), (3, 72), (4, 76)]);
+    }
+
+    #[test]
+    fn a_slot_a_that_stays_inactive_is_refused() {
+        // Its partner is on another LUN, or is marked inactive as well.
+        for parts in [
+            &[("xbl_a", INACTIVE_TYPE, 0)][..],
+            &[
+                ("boot_a", INACTIVE_TYPE, 0),
+                ("boot_b", INACTIVE_TYPE, 0x6f << 48),
+            ],
+        ] {
+            let disk = disk(4096, parts);
+            let error = build(primary(&disk, 4096), 4096, ActiveSlot::B).unwrap_err();
+            assert!(error.to_string().contains(parts[0].0), "{error}");
+        }
     }
 
     #[test]

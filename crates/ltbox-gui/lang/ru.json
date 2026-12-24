@@ -849,6 +849,8 @@
   "live_flashphys_flashing": "Прошивка LUN {lun} ← {file}",
   "live_flashphys_lun_failed": "Не удалось прошить LUN {lun}: {error}",
   "live_fwbackup_incomplete": "Незавершённая копия, прошить нельзя: {path}",
+  "live_fwbackup_needs_abl": "Обычная прошивка попросит выбрать ABL, который загружает efisp. Простая прошивка примет копию как есть.",
+  "live_fwbackup_no_avb": "В {image} этой прошивки нет читаемых данных AVB. Если обычная прошивка не примет копию, используйте простую прошивку.",
   "live_fwbackup_saved": "Прошивка сохранена: {path}",
   "live_fwbackup_unknown_key": "Эта прошивка подписана неизвестным ключом. Копию принимает только простая прошивка.",
   "live_fwbackup_unknown_parts": "Неизвестные разделы сохранены в device-private: {names}",

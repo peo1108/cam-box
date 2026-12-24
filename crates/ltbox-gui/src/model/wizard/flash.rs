@@ -123,6 +123,17 @@ impl FirmwareIdentity {
             .is_some_and(|model| ltbox_core::model::capabilities(model).root_uses_gbl)
     }
 
+    /// The ABL is one the Bootloader step takes without a user-picked one: it
+    /// loads efisp, or it does not but is not testkey.
+    pub(crate) fn abl_passes(&self) -> bool {
+        use ltbox_patch::{abl::EfispLoad, key_map::KeyClass};
+        match self.efisp_load {
+            EfispLoad::Yes => true,
+            EfispLoad::No => self.key_class != KeyClass::Testkey,
+            EfispLoad::Undetermined => false,
+        }
+    }
+
     pub(crate) fn needs_bootloader_step(&self) -> bool {
         if self.uses_gbl() {
             self.efisp_load != ltbox_patch::abl::EfispLoad::Yes
@@ -299,15 +310,13 @@ impl FlashWizard {
     }
 
     /// The firmware's own ABL lets the Bootloader step pass without a
-    /// user-picked one: it loads efisp, or it does not but is not testkey.
-    /// A cross-region wipe is the exception to the second case: the skip
-    /// would leave the region unhandled, so it needs an efisp-loading ABL.
+    /// user-picked one. A cross-region wipe is the exception for an ABL that
+    /// does not load efisp: the skip would leave the region unhandled.
     fn firmware_abl_passes(&self) -> bool {
         self.firmware_identity.as_ref().is_some_and(|identity| {
-            identity.efisp_load == ltbox_patch::abl::EfispLoad::Yes
-                || (identity.efisp_load == ltbox_patch::abl::EfispLoad::No
-                    && identity.key_class != ltbox_patch::key_map::KeyClass::Testkey
-                    && !(self.cross_region && self.wipe))
+            identity.abl_passes()
+                && (identity.efisp_load == ltbox_patch::abl::EfispLoad::Yes
+                    || !(self.cross_region && self.wipe))
         })
     }
 

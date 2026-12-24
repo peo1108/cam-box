@@ -849,6 +849,8 @@
   "live_flashphys_flashing": "Flash du LUN {lun} ← {file}",
   "live_flashphys_lun_failed": "Échec du LUN {lun} : {error}",
   "live_fwbackup_incomplete": "Sauvegarde inachevée, non flashable : {path}",
+  "live_fwbackup_needs_abl": "Le flash de firmware demandera un ABL qui charge efisp avant d'accepter cette sauvegarde. Le flash simple de firmware l'accepte telle quelle.",
+  "live_fwbackup_no_avb": "{image} dans cette ROM n'a pas de données AVB lisibles. Si le flash de firmware refuse cette sauvegarde, utilisez le flash simple de firmware.",
   "live_fwbackup_saved": "Firmware enregistré : {path}",
   "live_fwbackup_unknown_key": "Cette ROM est signée avec une clé inconnue. Seul le flash simple de firmware accepte cette sauvegarde.",
   "live_fwbackup_unknown_parts": "Partitions inconnues enregistrées dans device-private : {names}",

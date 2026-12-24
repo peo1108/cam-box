@@ -66,6 +66,7 @@ Giới hạn:
 - RPMB và chỉ số rollback lưu trong đó không nằm trong bản lưu.
 - Flash firmware đơn giản giữ dữ liệu người dùng. Nếu dữ liệu đến từ hệ thống mới hơn thì máy có thể không khởi động; khi đó dùng Flash firmware và chọn xóa dữ liệu.
 - Bản lưu mang GPT và dữ liệu riêng của máy, không dùng cho máy khác.
+- ROM ký bằng khóa lạ, hoặc có `boot`/`vbmeta_system` không đọc được dữ liệu AVB, có thể chỉ dùng được với Flash firmware đơn giản. Khi đó nhật ký ghi rõ lý do.
 
 ## Tên
 

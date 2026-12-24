@@ -2192,7 +2192,7 @@ fn validate_canoe_efisp_choice(
 /// replacement is independently staged and restored after rawprogram; without
 /// one, require a complete ABL input. A no-load run must never program efisp,
 /// including through an image entry supplied by the firmware package itself.
-fn validate_canoe_rawprogram(
+pub(crate) fn validate_canoe_rawprogram(
     xmls: &[RawprogramXml],
     expected_abl: Option<&[u8]>,
     no_efisp_load: bool,

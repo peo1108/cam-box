@@ -303,6 +303,9 @@ jobs:
           CC_aarch64_pc_windows_msvc: clang-cl
           CXX_aarch64_pc_windows_msvc: clang-cl
           AR_aarch64_pc_windows_msvc: llvm-lib
+          # Same as .cargo/config.toml, which RUSTFLAGS replaces: the exe must
+          # start without the Visual C++ Redistributable.
+          RUSTFLAGS: -D warnings -C target-feature=+crt-static
         run: python3 .github/scripts/cache_metrics.py run release-build cargo xwin build --release --locked --target ${{ matrix.target }} -p ltbox-gui
 
       - name: Stage artifact

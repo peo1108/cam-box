@@ -1,4 +1,5 @@
 # Link the C runtime into cambox.exe, so the single file also starts on a PC
-# without the Visual C++ Redistributable. CI sets RUSTFLAGS, which replaces this.
+# without the Visual C++ Redistributable. CI sets RUSTFLAGS, which replaces this,
+# so rust-ci.yml repeats the flag.
 [target.'cfg(all(windows, target_env = "msvc"))']
 rustflags = ["-C", "target-feature=+crt-static"]

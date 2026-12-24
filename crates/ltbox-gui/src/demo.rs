@@ -53,6 +53,10 @@ pub(crate) const VALID_SCENES: &[&str] = &[
     "view:konabess-table",
     "view:setup",
     "view:apps",
+    "view:apps-install",
+    "view:apps-confirm",
+    "view:setup-confirm",
+    "view:setup-running",
     "view:mirror",
     "view:reboot",
     "view:reboot-wait",
@@ -100,6 +104,10 @@ pub(crate) enum Scene {
     View(View),
     KonaBessTable,
     RebootWait,
+    AppsInstall,
+    AppsConfirm,
+    SetupConfirm,
+    SetupRunning,
     Root(RootScene),
     AdvancedRegionTarget,
     /// Analyze bootloader results: issue chips, key classes, an unknown
@@ -175,6 +183,10 @@ impl Scene {
             "view:konabess-table" => Some(Self::KonaBessTable),
             "view:setup" => Some(Self::View(View::Setup)),
             "view:apps" => Some(Self::View(View::Apps)),
+            "view:apps-install" => Some(Self::AppsInstall),
+            "view:apps-confirm" => Some(Self::AppsConfirm),
+            "view:setup-confirm" => Some(Self::SetupConfirm),
+            "view:setup-running" => Some(Self::SetupRunning),
             "view:mirror" => Some(Self::View(View::Mirror)),
             "view:reboot" => Some(Self::View(View::Reboot)),
             "view:reboot-wait" => Some(Self::RebootWait),
@@ -281,6 +293,10 @@ impl Scene {
             | Self::View(_)
             | Self::KonaBessTable
             | Self::RebootWait
+            | Self::AppsInstall
+            | Self::AppsConfirm
+            | Self::SetupConfirm
+            | Self::SetupRunning
             | Self::Root(_)
             | Self::AdvancedRegionTarget
             | Self::AblAnalysis
@@ -382,6 +398,10 @@ pub(crate) fn initialize(app: &mut App) {
         Scene::View(view) => app.current_view = view,
         Scene::KonaBessTable => apply_konabess_table_scene(app),
         Scene::RebootWait => apply_reboot_wait_scene(app),
+        Scene::AppsInstall => apply_apps_install_scene(app),
+        Scene::AppsConfirm => apply_apps_confirm_scene(app),
+        Scene::SetupConfirm => apply_setup_confirm_scene(app),
+        Scene::SetupRunning => apply_setup_running_scene(app),
         Scene::Root(root_scene) => apply_root_scene(app, root_scene),
         Scene::AdvancedRegionTarget => apply_advanced_region_target_scene(app),
         Scene::AblAnalysis => apply_abl_analysis_scene(app),
@@ -469,6 +489,69 @@ fn apply_apps_scene(app: &mut App) {
     });
     app.apps
         .load_scan(app.device.serial.clone(), entries.to_vec());
+}
+
+fn apply_apps_install_scene(app: &mut App) {
+    app.current_view = View::Apps;
+    app.apps.tab = AppsTab::Install;
+    app.device.serial = "DEMO0001".to_string();
+    let kit = ["Chrome", "Laban Key", "VLC", "Zalo"].map(|name| KitApp {
+        name: name.to_string(),
+        apks: vec![format!("/Users/ltbox/apps/{name}/base.apk").into()],
+    });
+    app.apps.load_kit(kit.to_vec());
+    app.apps.ticked = ["Chrome", "Zalo"].map(String::from).into();
+    app.apps.queue = ["reader.apk", "game.xapk", "notes.apks"]
+        .map(|file| format!("/Users/ltbox/Downloads/{file}").into())
+        .to_vec();
+    app.apps.install_results = vec![
+        ("Chrome".to_string(), InstallOutcome::Done),
+        ("reader.apk".to_string(), InstallOutcome::Done),
+        (
+            "game.xapk".to_string(),
+            InstallOutcome::Failed("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]".to_string()),
+        ),
+    ];
+}
+
+fn apply_apps_confirm_scene(app: &mut App) {
+    apply_apps_scene(app);
+    app.apps.confirm = Some(AppsConfirm {
+        action: PackageAction::Remove { keep_data: true },
+        packages: app.apps.targets(AppsAction::Remove),
+    });
+}
+
+/// Every step, whatever is ticked: the saved choices stay as they are.
+fn apply_setup_confirm_scene(app: &mut App) {
+    apply_setup_scene(app);
+    app.setup.confirm = Some(SetupConfirm {
+        serial: app.device.serial.clone(),
+        steps: SETUP_STEPS.into(),
+    });
+}
+
+/// Stopped at Laban Key, waiting for the user on the tablet.
+fn apply_setup_running_scene(app: &mut App) {
+    apply_setup_scene(app);
+    app.operation
+        .start(Some(View::Setup), OperationKind::Unphased, None);
+    app.setup.finish(vec![
+        (SetupStep::Debloat, StepOutcome::Done("2".to_string())),
+        (
+            SetupStep::Time,
+            StepOutcome::Done("Asia/Ho_Chi_Minh".to_string()),
+        ),
+        (
+            SetupStep::Refresh,
+            StepOutcome::Failed("Read back: 60".to_string()),
+        ),
+        (SetupStep::Play, StepOutcome::Done(String::new())),
+    ]);
+    app.log_lines.push(format!(
+        "[Setup] {}",
+        ltbox_core::i18n::tr("setup_laban_press_install")
+    ));
 }
 
 fn apply_reboot_wait_scene(app: &mut App) {
@@ -1148,6 +1231,67 @@ mod tests {
                 View::Settings | View::About => {}
                 View::Dashboard | View::Flash => unreachable!(),
             }
+        }
+    }
+
+    #[test]
+    fn app_tool_dialog_scenes_show_their_state_without_device_work() {
+        type Apply = fn(&mut App);
+        let scenes: [(&str, Apply); 4] = [
+            ("view:apps-install", apply_apps_install_scene),
+            ("view:apps-confirm", apply_apps_confirm_scene),
+            ("view:setup-confirm", apply_setup_confirm_scene),
+            ("view:setup-running", apply_setup_running_scene),
+        ];
+        for (name, apply) in scenes {
+            let scene = Scene::parse(name).unwrap();
+            let mut app = App {
+                demo_scene: Some(scene),
+                ..App::default()
+            };
+            drop(app.update(Message::DevicePolled(scene.poll_result())));
+            apply(&mut app);
+            // A later poll keeps what the scene set up.
+            drop(app.update(Message::DevicePolled(scene.poll_result())));
+
+            match scene {
+                Scene::AppsInstall => {
+                    assert_eq!(app.apps.tab, AppsTab::Install);
+                    assert!(app.apps.ticked_items().len() > 1);
+                    assert_eq!(app.apps.queue.len(), 3);
+                    assert!(
+                        app.apps
+                            .install_results
+                            .iter()
+                            .any(|(_, o)| matches!(o, InstallOutcome::Failed(_)))
+                    );
+                }
+                Scene::AppsConfirm => {
+                    assert!(!app.apps.confirm.as_ref().unwrap().packages.is_empty());
+                }
+                Scene::SetupConfirm => {
+                    let confirm = app.setup.confirm.as_ref().unwrap();
+                    assert!(confirm.steps.contains(&SetupStep::Language));
+                }
+                Scene::SetupRunning => {
+                    assert_eq!(app.operation.view(), Some(View::Setup));
+                    assert!(!app.setup.outcomes.is_empty());
+                    let press = ltbox_core::i18n::tr("setup_laban_press_install");
+                    assert!(app.setup_footer_line().unwrap().ends_with(&press));
+                }
+                _ => unreachable!(),
+            }
+            drop(app.view());
+        }
+        for message in [
+            Message::Setup(SetupMsg::Confirm),
+            Message::Apps(AppsMsg::Confirm),
+        ] {
+            let app = App {
+                demo_scene: Scene::parse("view:apps-confirm"),
+                ..App::default()
+            };
+            assert!(blocks_device_action(&app, &message));
         }
     }
 

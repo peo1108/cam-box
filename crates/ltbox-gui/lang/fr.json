@@ -184,6 +184,7 @@
   "btn_start_wipe": "Effacer et flasher",
   "btn_use_device": "Utiliser cet appareil",
   "busy_advanced_generic": "Opération avancée en cours.",
+  "busy_no_cancel": "Cette opération ne peut pas être annulée ; attendez qu’elle se termine.",
   "busy_konabess_cancel": "Redémarrage de l’appareil sous Android…",
   "busy_konabess_inspection": "Inspection des tables GPU candidates sur l’appareil…",
   "busy_partition_scan": "Lecture des informations de partition…",

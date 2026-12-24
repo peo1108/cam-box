@@ -184,6 +184,7 @@
   "btn_start_wipe": "清除并刷写",
   "btn_use_device": "使用此设备",
   "busy_advanced_generic": "高级操作进行中。",
+  "busy_no_cancel": "此操作无法取消，请等待完成。",
   "busy_konabess_cancel": "正在将设备重启至系统…",
   "busy_konabess_inspection": "正在检查设备上的 GPU 表候选项…",
   "busy_partition_scan": "正在读取分区信息…",

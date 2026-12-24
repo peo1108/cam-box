@@ -184,6 +184,7 @@
   "btn_start_wipe": "Xóa và flash",
   "btn_use_device": "Dùng thiết bị này",
   "busy_advanced_generic": "Đang thực hiện thao tác nâng cao.",
+  "busy_no_cancel": "Không hủy giữa chừng được, hãy chờ chạy xong.",
   "busy_konabess_cancel": "Đang khởi động lại thiết bị vào hệ thống…",
   "busy_konabess_inspection": "Đang kiểm tra các bảng GPU ứng viên trên thiết bị…",
   "busy_partition_scan": "Đang đọc thông tin phân vùng…",

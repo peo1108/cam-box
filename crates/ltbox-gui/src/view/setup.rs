@@ -62,6 +62,9 @@ impl App {
             if let Some(line) = line {
                 footer = footer.push(apps_note(line.to_string()));
             }
+            if !state.probing {
+                footer = footer.push(apps_note(self.t("busy_no_cancel").to_string()));
+            }
         } else if let Some(reason) = block {
             footer = footer.push(apps_note(reason));
         }

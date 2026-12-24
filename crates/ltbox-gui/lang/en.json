@@ -184,6 +184,7 @@
   "btn_start_wipe": "Erase and flash",
   "btn_use_device": "Use this device",
   "busy_advanced_generic": "Advanced operation in progress.",
+  "busy_no_cancel": "This cannot be cancelled; wait until it finishes.",
   "busy_konabess_cancel": "Rebooting the device to system…",
   "busy_konabess_inspection": "Inspecting GPU table candidates on the device…",
   "busy_partition_scan": "Reading partition info…",

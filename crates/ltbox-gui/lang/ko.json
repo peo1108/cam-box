@@ -184,6 +184,7 @@
   "btn_start_wipe": "데이터 삭제 후 플래싱",
   "btn_use_device": "이 기기 사용",
   "busy_advanced_generic": "고급 작업 진행 중입니다.",
+  "busy_no_cancel": "이 작업은 취소할 수 없습니다. 끝날 때까지 기다려 주세요.",
   "busy_konabess_cancel": "기기를 시스템으로 재부팅하는 중…",
   "busy_konabess_inspection": "기기에서 GPU 테이블 후보를 검사하는 중…",
   "busy_partition_scan": "파티션 정보를 읽는 중…",

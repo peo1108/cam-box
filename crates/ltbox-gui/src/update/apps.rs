@@ -146,6 +146,10 @@ impl App {
             return Task::none();
         }
         let serial = self.device.serial.clone();
+        if serial.is_empty() {
+            self.error_msg = Some(self.t("err_no_adb_device_replug").to_string());
+            return Task::none();
+        }
         let flags = self.apps.flags;
         // Setup's junk list is read again after anything that changes the apps.
         self.setup.probed_serial.clear();
@@ -195,6 +199,10 @@ impl App {
             return Task::none();
         }
         let serial = self.device.serial.clone();
+        if serial.is_empty() {
+            self.error_msg = Some(self.t("err_no_adb_device_replug").to_string());
+            return Task::none();
+        }
         self.begin_op(View::Apps);
         self.apps.results.clear();
         Task::perform(
@@ -648,6 +656,38 @@ mod tests {
                     "install: {install}, failed: {failed}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn without_a_serial_no_tablet_is_reported_connected() {
+        for message in [AppsMsg::Scan, AppsMsg::InstallFiles] {
+            let mut app = on_apps_page();
+            app.device.serial.clear();
+            app.apps.queue = vec!["a.apk".into()];
+            drop(app.update(Message::Apps(message)));
+            assert!(!app.operation.is_running());
+            let want = app.t("err_no_adb_device_replug").to_string();
+            assert_eq!(app.error_msg, Some(want));
+        }
+    }
+
+    #[test]
+    fn the_busy_message_of_a_device_tool_says_it_cannot_be_cancelled() {
+        for (view, told) in [
+            (View::Setup, true),
+            (View::Apps, true),
+            (View::Flash, false),
+        ] {
+            let mut app = App::default();
+            app.begin_silent_op(view);
+            let note = app.t("busy_no_cancel").to_string();
+            let body = app.busy_body_override();
+            assert_eq!(
+                body.is_some_and(|body| body.ends_with(&note)),
+                told,
+                "{view:?}"
+            );
         }
     }
 

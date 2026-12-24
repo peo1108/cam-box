@@ -310,6 +310,14 @@ impl App {
             };
             return Some(self.t(key).to_string());
         }
+        if matches!(self.operation.view(), Some(View::Setup | View::Apps)) && !self.setup.probing {
+            let operation = self.busy_operation_label();
+            return Some(format!(
+                "{} {}",
+                tr_args!("progress_dialog_body", operation = operation),
+                self.t("busy_no_cancel")
+            ));
+        }
         if self.operation.view() != Some(View::Advanced) {
             return None;
         }

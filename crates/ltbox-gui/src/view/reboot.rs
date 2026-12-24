@@ -138,6 +138,15 @@ impl App {
             .then(|| self.t("tools_reason_busy").to_string())
     }
 
+    /// A result page's footer button: what it sends and, when a running
+    /// operation would make the gate drop that, why it is disabled.
+    pub(crate) fn result_action(&self, message: Message) -> (Option<Message>, Option<String>) {
+        let reason = self.reboot_busy_reason().filter(|_| {
+            !matches!(message, Message::Navigate(_)) && crate::update::blocks_while_busy(&message)
+        });
+        (reason.is_none().then_some(message), reason)
+    }
+
     pub(crate) fn view_reboot(&self) -> Element<'_, Message> {
         let conn = self.device.connection;
         let icon_size = self.wizard_list_icon(WIZARD_LIST_GLYPH_ICON_SIZE);
@@ -405,6 +414,30 @@ impl App {
 #[cfg(test)]
 mod tests {
     use crate::*;
+
+    #[test]
+    fn result_page_actions_are_disabled_with_the_busy_reason_during_mirroring() {
+        let mut app = App::default();
+        let actions = [
+            Message::StartOver,
+            Message::Adv(AdvMsg::AdvWizOpenOutputFolder),
+            Message::Adv(AdvMsg::AdvWizOpen(AdvAction::ImageInfo)),
+            Message::Adv(AdvMsg::AdvAblExportCsv),
+        ];
+        for action in &actions {
+            let (press, hint) = app.result_action(action.clone());
+            assert!(press.is_some() && hint.is_none(), "{action:?}");
+        }
+        app.begin_silent_op(View::Mirror);
+        for action in actions {
+            let (press, hint) = app.result_action(action);
+            assert!(press.is_none());
+            assert_eq!(hint, Some(app.t("tools_reason_busy").to_string()));
+        }
+        // Navigation is let through, so it stays enabled.
+        let (press, _) = app.result_action(Message::Navigate(View::Dashboard));
+        assert!(press.is_some());
+    }
 
     #[test]
     fn a_running_operation_disables_the_reboot_cards_with_the_busy_reason() {

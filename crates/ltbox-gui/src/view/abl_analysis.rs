@@ -16,24 +16,22 @@ impl App {
             .height(Length::Fill);
         if !self.operation.result_running() {
             if self.adv_wizard.abl_report.is_some() {
-                actions = actions.push(wizard_secondary_action(
+                actions = actions.push(wizard_secondary_result_action(
                     icon::fab_save_log(),
                     self.t("adv_abl_export_csv").to_string(),
-                    Some(Message::Adv(AdvMsg::AdvAblExportCsv)),
+                    self.result_action(Message::Adv(AdvMsg::AdvAblExportCsv)),
                 ));
             }
             actions = actions
-                .push(wizard_secondary_action(
+                .push(wizard_secondary_result_action(
                     icon::fab_back(),
                     self.t("btn_back_to_advanced").to_string(),
-                    Some(Message::StartOver),
+                    self.result_action(Message::StartOver),
                 ))
-                .push(wizard_primary_action(
+                .push(wizard_primary_result_action(
                     icon::fab_start_over(),
                     self.t("btn_start_over").to_string(),
-                    Some(Message::Adv(AdvMsg::AdvWizOpen(AdvAction::AblAnalysis))),
-                    None,
-                    false,
+                    self.result_action(Message::Adv(AdvMsg::AdvWizOpen(AdvAction::AblAnalysis))),
                 ));
         }
 

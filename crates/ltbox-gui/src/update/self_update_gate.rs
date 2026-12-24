@@ -438,7 +438,7 @@ impl Message {
 /// Preserve worker results so a defensive deferred exit can release its blockers.
 /// Gate at the dispatcher: many starts are reached through Next or picker replies,
 /// not just messages named ExecStart. No worker is cancelled by this gate.
-pub(super) fn blocks_message(msg: &Message) -> bool {
+pub(crate) fn blocks_message(msg: &Message) -> bool {
     match msg.self_update_policy() {
         UpdatePolicy::Block => true,
         UpdatePolicy::Allow | UpdatePolicy::Completion => false,

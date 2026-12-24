@@ -731,27 +731,23 @@ impl App {
             .align_y(iced::Alignment::Center)
             .height(Length::Fill);
         if action_layout.start_over_utility {
-            actions = actions.push(wizard_secondary_action(
+            actions = actions.push(wizard_secondary_result_action(
                 icon::fab_start_over(),
                 self.t("btn_start_over").to_string(),
-                Some(Message::StartOver),
+                self.result_action(Message::StartOver),
             ));
         }
         if let Some(primary) = action_layout.primary {
             actions = match primary {
-                ExecPrimaryAction::StartOver => actions.push(wizard_primary_action(
+                ExecPrimaryAction::StartOver => actions.push(wizard_primary_result_action(
                     icon::fab_start_over(),
                     self.t("btn_start_over").to_string(),
-                    Some(Message::StartOver),
-                    None,
-                    false,
+                    self.result_action(Message::StartOver),
                 )),
-                ExecPrimaryAction::OpenFolder => actions.push(wizard_primary_action(
+                ExecPrimaryAction::OpenFolder => actions.push(wizard_primary_result_action(
                     icon::fab_open_folder(),
                     self.t("btn_open_folder").to_string(),
-                    Some(Message::Adv(AdvMsg::AdvWizOpenOutputFolder)),
-                    None,
-                    false,
+                    self.result_action(Message::Adv(AdvMsg::AdvWizOpenOutputFolder)),
                 )),
             };
         }

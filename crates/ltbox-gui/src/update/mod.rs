@@ -22,6 +22,8 @@ mod navigation;
 mod reboot;
 mod root;
 mod self_update_gate;
+/// Whether a message is dropped while an operation runs.
+pub(crate) use self_update_gate::blocks_message as blocks_while_busy;
 mod settings;
 mod sys;
 mod unroot;

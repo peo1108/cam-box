@@ -205,6 +205,16 @@ fn debloat_reports_what_could_not_be_removed() {
 }
 
 #[test]
+fn a_silent_removal_failure_does_not_end_in_a_colon() {
+    let mut sh = FakeShell::default();
+    scan_replies(&mut sh, "package:/a=com.zui.game", "", "");
+    sh.reply("pm uninstall -k --user 0 com.zui.game", "");
+    sh.reply("pm disable-user --user 0 com.zui.game", "");
+    let outcome = one(&mut sh, &plan(&[SetupStep::Debloat]));
+    assert_failed_with(&outcome, "com.zui.game: setup_no_output");
+}
+
+#[test]
 fn a_connection_lost_while_debloating_stops_the_run() {
     let mut sh = FakeShell::default();
     scan_replies(&mut sh, "package:/a=com.zui.game", "", "");
@@ -223,6 +233,10 @@ fn an_empty_package_list_fails_debloat_and_the_run_goes_on() {
     let results = run_plan(&mut sh, &plan(&[SetupStep::Debloat, SetupStep::Time]));
     assert_failed_with(&results[0].1, "setup_debloat_scan");
     assert_failed_with(&results[0].1, "no packages");
+    let StepOutcome::Failed(why) = &results[0].1 else {
+        unreachable!();
+    };
+    assert!(!why.trim_end().ends_with(':'), "{why}");
     assert_eq!(results[1].1, done("Asia/Ho_Chi_Minh"));
 }
 

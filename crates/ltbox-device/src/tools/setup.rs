@@ -157,6 +157,9 @@ fn debloat(sh: &mut dyn DeviceShell) -> StepResult {
         .items
         .iter()
         .filter_map(|(name, outcome)| match outcome {
+            PackageOutcome::Failed(why) if why.is_empty() => {
+                Some(format!("{name}: {}", tr("setup_no_output")))
+            }
             PackageOutcome::Failed(why) => Some(format!("{name}: {why}")),
             _ => None,
         })

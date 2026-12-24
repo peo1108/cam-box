@@ -174,9 +174,7 @@ impl App {
     fn finish_apps_op(&mut self, error: Option<String>) {
         if let Some(error) = error {
             self.fail_op();
-            self.log_push(tr_args!("log_operation_error", error = error.as_str()));
-            self.operation_error = Some(error.clone());
-            self.error_msg = Some(error);
+            self.report_operation_error(Some(View::Apps), error);
         } else {
             self.end_op();
         }
@@ -480,6 +478,22 @@ mod tests {
         assert!(app.apps.entries.is_empty());
         assert!(app.apps.serial.is_empty(), "shown as not scanned");
         assert_eq!(app.apps.results.len(), 1);
+    }
+
+    #[test]
+    fn a_lost_connection_leaves_a_finished_flash_result_alone() {
+        for flash_error in [None, Some("flash failed".to_string())] {
+            let mut app = scanned();
+            app.operation_error = flash_error.clone();
+            app.begin_op(View::Apps);
+            drop(app.update(Message::Apps(AppsMsg::Applied(applied(true, None)))));
+            assert!(app.error_msg.is_some());
+            assert_eq!(app.operation_error, flash_error);
+            app.begin_op(View::Apps);
+            drop(app.update(Message::Apps(AppsMsg::Installed(installed(true)))));
+            assert!(app.error_msg.is_some());
+            assert_eq!(app.operation_error, flash_error);
+        }
     }
 
     #[test]

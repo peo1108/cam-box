@@ -463,6 +463,30 @@ pub(crate) fn wizard_secondary_action<'a>(
     action_button(Some(icon), label, msg, None, ActionButtonRole::Outlined)
 }
 
+/// [`wizard_secondary_action`] that says why it is disabled.
+pub(crate) fn wizard_secondary_result_action<'a>(
+    icon: iced::widget::Text<'static, Theme, iced::Renderer>,
+    label: String,
+    (msg, disabled_hint): (Option<Message>, Option<String>),
+) -> Element<'a, Message> {
+    action_button(
+        Some(icon),
+        label,
+        msg,
+        disabled_hint,
+        ActionButtonRole::Outlined,
+    )
+}
+
+/// The primary counterpart of [`wizard_secondary_result_action`].
+pub(crate) fn wizard_primary_result_action<'a>(
+    icon: iced::widget::Text<'static, Theme, iced::Renderer>,
+    label: String,
+    (msg, disabled_hint): (Option<Message>, Option<String>),
+) -> Element<'a, Message> {
+    wizard_primary_action(icon, label, msg, disabled_hint, false)
+}
+
 pub(crate) fn wizard_primary_action<'a>(
     icon: iced::widget::Text<'static, Theme, iced::Renderer>,
     label: String,

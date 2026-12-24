@@ -65,9 +65,11 @@ pub fn scan(sh: &mut dyn DeviceShell) -> Result<Vec<PackageEntry>, AdbError> {
 
     let installed: HashSet<&str> = package_names(&files).collect();
     if installed.is_empty() {
-        return Err(AdbError::CommandFailed(format!(
-            "pm list packages returned no packages: {files}"
-        )));
+        let why = "pm list packages returned no packages";
+        return Err(AdbError::CommandFailed(match files.trim() {
+            "" => why.to_string(),
+            output => format!("{why}: {output}"),
+        }));
     }
     let disabled: HashSet<&str> = package_names(&disabled).collect();
 
@@ -158,15 +160,16 @@ fn remove(
         return Ok(PackageOutcome::Removed);
     }
     Ok(match disable(sh, pkg)? {
-        // Left empty when pm said nothing, for the caller to word.
-        PackageOutcome::Failed(disable)
-            if uninstall.trim().is_empty() && disable.trim().is_empty() =>
-        {
-            PackageOutcome::Failed(String::new())
-        }
-        PackageOutcome::Failed(disable) => {
-            PackageOutcome::Failed(format!("uninstall: {uninstall}; disable: {disable}"))
-        }
+        // Only what pm said; left empty when it said nothing, for the caller
+        // to word.
+        PackageOutcome::Failed(disable) => PackageOutcome::Failed(
+            [("uninstall", uninstall), ("disable", disable)]
+                .iter()
+                .filter(|(_, output)| !output.trim().is_empty())
+                .map(|(command, output)| format!("{command}: {}", output.trim()))
+                .collect::<Vec<_>>()
+                .join("; "),
+        ),
         disabled => disabled,
     })
 }
@@ -302,7 +305,26 @@ mod tests {
     #[test]
     fn scan_rejects_an_empty_package_list() {
         let mut sh = scan_shell("", "", "", "");
-        assert!(scan(&mut sh).is_err());
+        let why = scan(&mut sh).unwrap_err().to_string();
+        assert!(!why.trim_end().ends_with(':'), "{why}");
+    }
+
+    #[test]
+    fn a_fallback_with_one_silent_side_names_only_the_other() {
+        for (uninstall, disable, want) in [
+            ("Failure [NOPE]", "\n", "uninstall: Failure [NOPE]"),
+            ("", "SecurityException", "disable: SecurityException"),
+        ] {
+            let mut sh = FakeShell::default();
+            sh.reply("pm uninstall --user 0 com.foo", uninstall);
+            sh.reply("pm disable-user --user 0 com.foo", disable);
+            let (report, _) = run(
+                &mut sh,
+                &["com.foo"],
+                PackageAction::Remove { keep_data: false },
+            );
+            assert_eq!(outcomes(&report), [&PackageOutcome::Failed(want.into())]);
+        }
     }
 
     #[test]

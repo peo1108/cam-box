@@ -2,3 +2,5 @@
 # writes CRLF cannot land mixed endings in a file. Binary content is detected
 # by content, not extension, and is never touched.
 * text=auto eol=lf
+# EDL loaders are checked byte for byte.
+crates/ltbox-gui/loaders/** -text

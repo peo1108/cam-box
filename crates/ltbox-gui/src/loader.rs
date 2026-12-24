@@ -246,6 +246,37 @@ pub(crate) fn verify_loader_checksums(path: &std::path::Path) -> std::result::Re
     Ok(())
 }
 
+/// One model's loader folder: its name, then each file's name and content.
+pub(crate) type EmbeddedLoader = (&'static str, &'static [(&'static str, &'static [u8])]);
+
+include!(concat!(env!("OUT_DIR"), "/embedded_loaders.rs"));
+
+/// Unpack `loaders` into the library at `root`. A folder that already holds an
+/// intact loader is left alone; a missing or damaged one is written again.
+pub(crate) fn install_loaders(
+    root: &std::path::Path,
+    loaders: &[EmbeddedLoader],
+) -> std::io::Result<()> {
+    for (model, files) in loaders {
+        let dir = root.join(model);
+        if find_edl_loader(&dir).is_some_and(|loader| {
+            verify_loader_checksums(&loader).is_ok()
+                && ensure_manifest_images_present(&loader).is_ok()
+        }) {
+            continue;
+        }
+        std::fs::create_dir_all(&dir)?;
+        // Checksums first: an interrupted unpack then reads as damaged.
+        let (sums, rest): (Vec<_>, Vec<_>) = files
+            .iter()
+            .partition(|(name, _)| *name == LOADER_CHECKSUMS);
+        for (name, bytes) in sums.into_iter().chain(rest) {
+            std::fs::write(dir.join(name), bytes)?;
+        }
+    }
+    Ok(())
+}
+
 /// [`verify_loader_checksums`] + [`decrypt_manifest_pick`] +
 /// [`ensure_manifest_images_present`]: the whole pick-time gate, returning the
 /// path a wizard should store.

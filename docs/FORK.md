@@ -14,6 +14,7 @@
 | Cam đứng đầu nhóm KernelSU và mang nhãn khuyên dùng | `crates/ltbox-gui/src/root_choice.rs` |
 | Tên, icon, ID ứng dụng, thư mục dữ liệu, repo tự cập nhật | bảng dưới |
 | Sao lưu firmware đang chạy thành thư mục flash lại được | mục [Sao lưu firmware](#sao-lưu-firmware) |
+| Tự điền loader EDL: loader từng model nằm trong `loaders/<MODEL>/`, được nhúng vào file chạy và bung ra thư mục dữ liệu khi mở app | `crates/ltbox-gui/{loaders,build.rs}`, `crates/ltbox-gui/src/loader.rs`, `src/app/loader.rs` |
 | Trang Thiết lập máy mới, Ứng dụng, Màn hình | bảng [Công cụ thiết bị](#công-cụ-thiết-bị) |
 | Menu bên trái chia nhóm, khai báo trong `NAV_SECTIONS` (thay `NAV_MAIN` và `NAV_TOOLS`) | `crates/ltbox-gui/src/{navigation.rs,view/chrome.rs}` |
 | Bỏ README tiếng Hàn/Trung, icon động macOS 26 | `READMEs/`, `misc/macos/AppIcon.icon` |

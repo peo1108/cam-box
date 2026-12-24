@@ -539,6 +539,49 @@ fn a_damaged_library_loader_is_refused() {
 }
 
 #[test]
+fn embedded_loaders_unpack_on_a_new_pc_and_repair_damage() {
+    // sha256("loader")
+    const SUMS: &[u8] =
+        b"d47712cceb4c780603026e6325221c1bcff90679ebc076baa51c71ebe796717c  xbl_s_devprg_ns.melf\n";
+    let set: &[EmbeddedLoader] = &[(
+        "TB322FC",
+        &[
+            (LOADER_CHECKSUMS, SUMS),
+            ("xbl_s_devprg_ns.melf", b"loader"),
+        ],
+    )];
+    let pc = tempfile::tempdir().unwrap();
+    let root = pc.path().join("cambox").join("loaders");
+    install_loaders(&root, set).unwrap();
+    let app = app_with_library("TB322FC", &root);
+    assert!(app.auto_loader_for_model().is_some());
+
+    let melf = root.join("TB322FC").join("xbl_s_devprg_ns.melf");
+    std::fs::write(&melf, b"damaged").unwrap();
+    assert!(app.auto_loader_for_model().is_none());
+    install_loaders(&root, set).unwrap();
+    assert!(app.auto_loader_for_model().is_some());
+
+    // A folder the user filled in is kept.
+    std::fs::remove_file(root.join("TB322FC").join(LOADER_CHECKSUMS)).unwrap();
+    std::fs::write(&melf, b"own").unwrap();
+    install_loaders(&root, set).unwrap();
+    assert_eq!(std::fs::read(&melf).unwrap(), b"own");
+}
+
+#[test]
+fn every_shipped_loader_is_intact_and_fits_its_model() {
+    let root = tempfile::tempdir().unwrap();
+    install_loaders(root.path(), EMBEDDED_LOADERS).unwrap();
+    for (model, files) in EMBEDDED_LOADERS {
+        assert!(files.iter().any(|(name, _)| *name == LOADER_CHECKSUMS));
+        let mut app = app_with_library(model, root.path());
+        app.device.connection = ConnectionStatus::Adb;
+        assert!(app.auto_loader_for_model().is_some(), "{model}");
+    }
+}
+
+#[test]
 fn boot_recovery_with_a_library_loader_goes_straight_to_the_region() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("TB322FC");

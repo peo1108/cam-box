@@ -317,6 +317,13 @@ fn main() -> iced::Result {
         }
     };
     self_update::cleanup_stale_update_backups();
+    // A failure only means the loader step asks for a file.
+    if let Err(error) = install_loaders(
+        &ltbox_core::app_paths::loader_library_root(),
+        EMBEDDED_LOADERS,
+    ) {
+        eprintln!("Cannot unpack the EDL loaders: {error}");
+    }
 
     // libusb (via `adb_client` → `rusb`) calls LoadLibrary on
     // `%SystemRoot%\System32\libusbK.dll` and treats a NULL handle as "backend

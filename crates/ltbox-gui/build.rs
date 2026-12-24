@@ -24,6 +24,7 @@ fn main() {
         std::fs::write(generated, adapted).expect("Adapt generated icon module for iced 0.14");
     }
     emit_git_hash();
+    embed_loader_library(&out);
 
     // `#[cfg(target_os = "windows")]` would evaluate against the HOST build.rs
     // runs on, not the cargo `--target`; on a Linux `cargo xwin` cross build
@@ -43,6 +44,50 @@ fn main() {
         // confirm step pushes the app into the exec view.
         println!("cargo:rustc-link-arg=/STACK:8388608");
     }
+}
+
+/// Generate `embedded_loaders.rs` from `loaders/<MODEL>/`, so the one
+/// executable carries every loader. `CAMBOX_LOADERS` names another folder, and
+/// an empty value builds without any.
+fn embed_loader_library(out: &std::path::Path) {
+    println!("cargo:rerun-if-env-changed=CAMBOX_LOADERS");
+    let root = match std::env::var_os("CAMBOX_LOADERS") {
+        Some(dir) => (!dir.is_empty()).then(|| std::path::PathBuf::from(dir)),
+        None => {
+            let manifest = std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
+            Some(std::path::Path::new(&manifest).join("loaders"))
+        }
+    };
+    let sorted = |dir: &std::path::Path| {
+        let mut paths: Vec<_> = std::fs::read_dir(dir)
+            .expect("Read loader library")
+            .map(|entry| entry.expect("Read loader library entry").path())
+            .collect();
+        paths.sort();
+        paths
+    };
+    let name = |path: &std::path::Path| {
+        path.file_name()
+            .expect("Loader library entry name")
+            .to_string_lossy()
+            .into_owned()
+    };
+    let mut table = String::new();
+    if let Some(root) = root {
+        println!("cargo:rerun-if-changed={}", root.display());
+        for dir in sorted(&root).into_iter().filter(|path| path.is_dir()) {
+            table.push_str(&format!("({:?}, &[", name(&dir)));
+            for file in sorted(&dir).into_iter().filter(|path| path.is_file()) {
+                table.push_str(&format!("({:?}, include_bytes!({file:?})),", name(&file)));
+            }
+            table.push_str("]),");
+        }
+    }
+    std::fs::write(
+        out.join("embedded_loaders.rs"),
+        format!("pub(crate) static EMBEDDED_LOADERS: &[EmbeddedLoader] = &[{table}];"),
+    )
+    .expect("Write embedded loader table");
 }
 
 /// Emit `LTBOX_GIT_HASH` (short commit) for the About panel. The crate sits two

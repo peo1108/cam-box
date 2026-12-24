@@ -16,11 +16,13 @@ use std::time::{Duration, Instant};
 use thiserror::Error;
 
 mod atomic_dump;
+mod backup_read;
 mod firmware_xml;
 mod partition_flash;
 mod rawprogram;
 #[cfg(test)]
 mod test_support;
+pub use backup_read::register_backup_bytes;
 pub use firmware_xml::{
     RawprogramXml, collect_firmware_sources_for_flash, collect_firmware_xmls_for_flash,
 };

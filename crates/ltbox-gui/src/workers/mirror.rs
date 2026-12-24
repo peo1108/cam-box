@@ -8,10 +8,9 @@ use std::time::Duration;
 
 use iced::futures::{SinkExt, Stream};
 use ltbox_core::{i18n::tr, tr_args};
-use ltbox_device::adb::AdbManager;
 use ltbox_device::mirror::{MirrorError, ensure_scrcpy};
 
-use crate::{Message, MirrorMsg, MirrorOptions, MirrorState, mirror_state_key};
+use crate::{Message, MirrorMsg, MirrorOptions, MirrorState, connect_to, mirror_state_key};
 
 const STOP_POLL: Duration = Duration::from_millis(100);
 
@@ -105,14 +104,7 @@ fn unless_stopped(
 /// The connection is dropped on return: the session's own ADB server needs
 /// the tablet's USB interface.
 fn verify_tablet(serial: &str) -> Result<(), String> {
-    let mut adb = AdbManager::new();
-    if !adb.check_device().unwrap_or(false) {
-        return Err(tr("err_no_adb_device_replug"));
-    }
-    if adb.serial() != Some(serial) {
-        return Err(tr("err_mirror_other_device"));
-    }
-    Ok(())
+    connect_to(serial, "err_mirror_other_device").map(drop)
 }
 
 #[cfg(windows)]

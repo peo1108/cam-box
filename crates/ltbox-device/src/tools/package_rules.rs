@@ -2,7 +2,8 @@
 //! clutter on ZUI / ZUXOS. A pattern ending in `.` is a prefix, any other one
 //! is an exact name; both ignore case. Protected always wins over bloat.
 //! A bloat prefix covers system packages only: the user's own apps share the
-//! vendors (games above all), and only an exact name may mark those.
+//! vendors (games above all), and only an exact name may mark those. The names
+//! in `STORE_APPS` count only for system packages too.
 
 const PROTECTED: &[&str] = &[
     "android",
@@ -63,7 +64,6 @@ const BLOAT: &[(&str, &str)] = &[
     ("com.lenovo.leos.appstore", "Lenovo App Store"),
     ("com.lenovo.leos.cloud.sync", "Lenovo Cloud sync"),
     ("com.lenovo.lsf", "Lenovo account / push"),
-    ("com.lenovo.anyshare", "SHAREit"),
     ("com.lenovo.browser", "Lenovo Browser"),
     ("com.lenovo.club.app", "Lenovo Club"),
     ("com.lenovo.payplugin", "Lenovo Pay"),
@@ -92,9 +92,7 @@ const BLOAT: &[(&str, &str)] = &[
     ("com.zhihu.", "Zhihu"),
     ("ctrip.android.view", "Ctrip"),
     ("com.facebook.", "Facebook (preinstalled stub)"),
-    ("com.zhiliaoapp.musically", "TikTok"),
     ("com.netflix.", "Netflix (preinstalled)"),
-    ("com.booking", "Booking.com"),
     // Lenovo / ZUI / Legion apps preinstalled on TB323FU (ZUXOS), matched on a real device.
     ("com.lenovo.legionzone", "Legion Zone"),
     ("com.lenovo.minigamelauncher", "Mini games"),
@@ -111,11 +109,9 @@ const BLOAT: &[(&str, &str)] = &[
     ("com.motorola.mobiledesktop", "Smart Connect (Motorola)"),
     ("com.motorola.mobiledesktop.core", "Smart Connect core"),
     ("com.phoenix.read", "Preinstalled novel reader"),
-    ("com.orion.notein", "touchnotes (notes)"),
     ("com.newskyer.draw", "Preinstalled drawing app"),
     ("net.huanci.hsjpro", "Huashijie Pro (drawing, CN)"),
     ("cn.canva.editor", "Canva (preinstalled)"),
-    ("cn.wps.moffice_eng", "WPS Office (preinstalled)"),
     ("com.zui.clone", "Lenovo/ZUI Clone (data transfer)"),
     // More preinstalled Chinese apps.
     ("com.dragon.read", "Fanqie free novels"),
@@ -133,7 +129,6 @@ const BLOAT: &[(&str, &str)] = &[
     ("com.cmcm.", "Cheetah Mobile"),
     ("com.cleanmaster.", "Clean Master"),
     ("com.meitu.", "Meitu"),
-    ("com.mt.mtxx.mtxx", "Meitu (BeautyCam)"),
     ("com.immomo.momo", "Momo"),
     ("com.duowan.", "YY"),
     ("com.p1.mobile.putong", "Tantan"),
@@ -153,11 +148,29 @@ const BLOAT: &[(&str, &str)] = &[
     ("com.ss.android.ugc.aweme", "ByteDance (Douyin/Toutiao)"),
     ("com.youku.phone", "Youku"),
     // Common global stubs.
+    ("com.amazon.appmanager", "Amazon (stub)"),
+    // Common game stubs.
+    ("com.king.", "King games (Candy Crush...)"),
+    ("com.supercell.", "Supercell game"),
+    ("com.gameloft.", "Gameloft game"),
+    ("com.miniclip.", "Miniclip game"),
+    ("com.outfit7.", "Talking Tom (game)"),
+];
+
+/// Apps people also install from a store, anywhere in the world. One the user
+/// installed could not be restored after a removal, so like a prefix rule these
+/// mark system packages only. Exact names.
+const STORE_APPS: &[(&str, &str)] = &[
+    ("com.lenovo.anyshare", "SHAREit"),
+    ("com.zhiliaoapp.musically", "TikTok"),
+    ("com.booking", "Booking.com"),
+    ("cn.wps.moffice_eng", "WPS Office (preinstalled)"),
+    ("com.orion.notein", "touchnotes (notes)"),
+    ("com.mt.mtxx.mtxx", "Meitu (BeautyCam)"),
     (
         "com.amazon.mShop.android.shopping",
         "Amazon Shopping (stub)",
     ),
-    ("com.amazon.appmanager", "Amazon (stub)"),
     ("com.linkedin.android", "LinkedIn (stub)"),
     ("com.spotify.music", "Spotify (preinstalled)"),
     ("com.instagram.android", "Instagram (stub)"),
@@ -167,13 +180,6 @@ const BLOAT: &[(&str, &str)] = &[
     ("com.zzkko", "SHEIN"),
     ("com.contextlogic.wish", "Wish"),
     ("com.agoda.mobile.consumer", "Agoda (stub)"),
-    // Common game stubs.
-    ("com.king.", "King games (Candy Crush...)"),
-    ("com.supercell.", "Supercell game"),
-    ("com.gameloft.", "Gameloft game"),
-    ("com.miniclip.", "Miniclip game"),
-    ("com.outfit7.", "Talking Tom (game)"),
-    // Google apps, optional: keep any still in use.
     ("com.google.android.apps.tachyon", "Google Meet"),
     ("com.google.android.apps.youtube.music", "YouTube Music"),
     ("com.google.android.videos", "Google TV / Play Movies"),
@@ -199,9 +205,12 @@ pub fn bloat_label(pkg: &str, system: bool) -> Option<&'static str> {
     if is_protected(pkg) {
         return None;
     }
+    let store_apps = STORE_APPS.iter().filter(|_| system);
     BLOAT
         .iter()
-        .find(|(pattern, _)| (system || !pattern.ends_with('.')) && matches(pattern, pkg))
+        .filter(|(pattern, _)| system || !pattern.ends_with('.'))
+        .chain(store_apps)
+        .find(|(pattern, _)| matches(pattern, pkg))
         .map(|&(_, label)| label)
 }
 
@@ -214,7 +223,7 @@ mod tests {
         let names = PROTECTED
             .iter()
             .copied()
-            .chain(BLOAT.iter().map(|&(name, _)| name));
+            .chain(BLOAT.iter().chain(STORE_APPS).map(|&(name, _)| name));
         for name in names.filter(|name| !name.ends_with('.')) {
             assert!(crate::tools::is_package_name(name), "{name}");
         }
@@ -268,6 +277,36 @@ mod tests {
     }
 
     #[test]
+    fn apps_people_get_from_a_store_are_junk_only_as_system_packages() {
+        for pkg in [
+            "com.zhiliaoapp.musically",
+            "cn.wps.moffice_eng",
+            "com.spotify.music",
+            "com.instagram.android",
+            "com.booking",
+            "com.lenovo.anyshare",
+            "com.linkedin.android",
+            "com.snapchat.android",
+            "com.twitter.android",
+            "com.google.android.apps.tachyon",
+            "com.google.android.apps.youtube.music",
+            "com.google.android.apps.books",
+            "com.google.android.apps.magazines",
+            "com.google.android.videos",
+            "com.einnovation.temu",
+            "com.zzkko",
+            "com.contextlogic.wish",
+            "com.agoda.mobile.consumer",
+            "com.amazon.mShop.android.shopping",
+            "com.orion.notein",
+            "com.mt.mtxx.mtxx",
+        ] {
+            assert_eq!(bloat_label(pkg, false), None, "{pkg}");
+            assert!(bloat_label(pkg, true).is_some(), "{pkg}");
+        }
+    }
+
+    #[test]
     fn protected_packages_are_never_bloat() {
         for pkg in [
             "android",
@@ -293,7 +332,7 @@ mod tests {
 
     #[test]
     fn no_bloat_pattern_is_protected() {
-        for (pattern, _) in BLOAT {
+        for (pattern, _) in BLOAT.iter().chain(STORE_APPS) {
             assert!(!is_protected(pattern), "{pattern}");
         }
     }

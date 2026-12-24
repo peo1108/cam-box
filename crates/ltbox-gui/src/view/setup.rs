@@ -196,6 +196,14 @@ impl App {
             .then(|| self.t("setup_restart_note").to_string())
     }
 
+    /// Whether the junk step may take an app that cannot be restored. A list
+    /// that could not be read may hold one.
+    pub(crate) fn setup_no_restore_note(&self, confirm: &SetupConfirm) -> Option<String> {
+        let may_take = self.setup.user_bloat || !matches!(self.setup.bloat, Some(Ok(_)));
+        (confirm.steps.contains(&SetupStep::Debloat) && may_take)
+            .then(|| self.t("apps_confirm_no_restore").to_string())
+    }
+
     fn setup_bloat_list(&self) -> Element<'_, Message> {
         if let Some(note) = self.setup_bloat_note() {
             return apps_note(note);
@@ -284,6 +292,9 @@ impl App {
             );
         }
         if let Some(note) = self.setup_confirm_note(confirm) {
+            body = body.push(apps_note(note));
+        }
+        if let Some(note) = self.setup_no_restore_note(confirm) {
             body = body.push(apps_note(note));
         }
         let ready = self.setup_block_reason().is_none();

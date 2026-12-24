@@ -94,6 +94,7 @@ impl App {
                     self.setup.probe_failed = device.bloat.is_err();
                     self.setup.rates = device.rates;
                     self.setup.bloat = Some(device.bloat);
+                    self.setup.user_bloat = device.user_bloat;
                 }
             }
             Err(error) => {
@@ -215,8 +216,44 @@ mod tests {
             result: Ok(SetupDevice {
                 rates: vec![144, 120, 60],
                 bloat: Ok(vec!["ZUI Game (com.zui.game)".into()]),
+                user_bloat: false,
             }),
         })
+    }
+
+    #[test]
+    fn a_junk_step_that_takes_a_user_app_says_it_cannot_be_restored() {
+        let note = |step: SetupStep, bloat: Result<Vec<String>, String>, user_bloat: bool| {
+            let mut app = connected();
+            app.current_view = View::Setup;
+            send(&mut app, SetupMsg::Probe);
+            send(
+                &mut app,
+                SetupMsg::Probed(SetupProbe {
+                    serial: "A".into(),
+                    result: Ok(SetupDevice {
+                        rates: vec![60],
+                        bloat,
+                        user_bloat,
+                    }),
+                }),
+            );
+            send(&mut app, SetupMsg::Request(Some(step)));
+            let confirm = app.setup.confirm.as_ref().unwrap();
+            let shown = app.setup_no_restore_note(confirm);
+            assert!(
+                shown
+                    .as_deref()
+                    .is_none_or(|n| n == app.t("apps_confirm_no_restore"))
+            );
+            shown.is_some()
+        };
+        let junk = || Ok(vec!["Junk (com.junk)".into()]);
+        assert!(note(Debloat, junk(), true));
+        assert!(!note(Debloat, junk(), false));
+        assert!(!note(Time, junk(), true));
+        // An unread list may hold one.
+        assert!(note(Debloat, Err("boom".into()), false));
     }
 
     #[test]
@@ -529,6 +566,7 @@ mod tests {
                 result: Ok(SetupDevice {
                     rates: vec![60],
                     bloat: Err("boom".into()),
+                    user_bloat: false,
                 }),
             }),
         );

@@ -389,6 +389,18 @@ impl App {
         .into()
     }
 
+    /// Restore only brings back system packages, so say so before a removal
+    /// takes any other one.
+    pub(crate) fn apps_no_restore_note(&self, confirm: &AppsConfirm) -> Option<String> {
+        let takes_user_app = matches!(confirm.action, PackageAction::Remove { .. })
+            && self
+                .apps
+                .entries
+                .iter()
+                .any(|e| !e.system && confirm.packages.contains(&e.name));
+        takes_user_app.then(|| self.t("apps_confirm_no_restore").to_string())
+    }
+
     pub(crate) fn apps_confirm_popup<'a>(
         &'a self,
         confirm: &'a AppsConfirm,
@@ -422,6 +434,9 @@ impl App {
                 "apps_confirm_data_erased"
             };
             body = body.push(apps_note(self.t(data).to_string()));
+        }
+        if let Some(note) = self.apps_no_restore_note(confirm) {
+            body = body.push(apps_note(note));
         }
         body = body.push(
             container(

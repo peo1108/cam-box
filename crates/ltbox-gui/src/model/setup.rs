@@ -52,6 +52,8 @@ pub(crate) struct SetupDevice {
     pub(crate) rates: Vec<u16>,
     /// The names "remove junk apps" would take, or why they cannot be read.
     pub(crate) bloat: Result<Vec<String>, String>,
+    /// One of them is not a system package, so it could not be restored.
+    pub(crate) user_bloat: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -92,6 +94,7 @@ pub(crate) struct SetupState {
     pub(crate) probing: bool,
     pub(crate) rates: Vec<u16>,
     pub(crate) bloat: Option<Result<Vec<String>, String>>,
+    pub(crate) user_bloat: bool,
     pub(crate) confirm: Option<SetupConfirm>,
     pub(crate) outcomes: BTreeMap<SetupStep, StepOutcome>,
 }
@@ -128,6 +131,7 @@ impl SetupState {
             probing: false,
             rates: Vec::new(),
             bloat: None,
+            user_bloat: false,
             confirm: None,
             outcomes: BTreeMap::new(),
         }
@@ -139,6 +143,7 @@ impl SetupState {
         self.probe_failed = false;
         self.rates.clear();
         self.bloat = None;
+        self.user_bloat = false;
         self.confirm = None;
         self.outcomes.clear();
     }
@@ -197,6 +202,7 @@ impl SetupState {
             // The listed apps are gone.
             if step == SetupStep::Debloat && matches!(outcome, StepOutcome::Done(_)) {
                 self.bloat = Some(Ok(Vec::new()));
+                self.user_bloat = false;
             }
             self.outcomes.insert(step, outcome);
         }

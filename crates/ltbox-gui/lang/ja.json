@@ -108,6 +108,7 @@
   "apps_bloat_only": "不要アプリのみ",
   "apps_confirm_data_erased": "アプリのデータは消去されます。",
   "apps_confirm_data_kept": "アプリのデータは保持されます。",
+  "apps_confirm_no_restore": "システムに含まれないアプリは Cam Box から復元できません。再インストールが必要です。",
   "apps_confirm_remove_note": "アプリはメインユーザーからのみ削除されます。タブレットが拒否した場合は無効化します。",
   "apps_counts": "{shown} 件表示、{selected} 件選択",
   "apps_disable": "無効化",

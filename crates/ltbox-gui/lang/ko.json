@@ -108,6 +108,7 @@
   "apps_bloat_only": "불필요한 앱만",
   "apps_confirm_data_erased": "앱 데이터는 삭제됩니다.",
   "apps_confirm_data_kept": "앱 데이터는 유지됩니다.",
+  "apps_confirm_no_restore": "시스템에 포함되지 않은 앱은 Cam Box에서 복원할 수 없습니다. 다시 설치해야 합니다.",
   "apps_confirm_remove_note": "앱은 기본 사용자에게서만 제거됩니다. 태블릿이 거부하면 대신 비활성화합니다.",
   "apps_counts": "{shown}개 표시, {selected}개 선택",
   "apps_disable": "비활성화",

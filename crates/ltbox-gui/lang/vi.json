@@ -108,6 +108,7 @@
   "apps_bloat_only": "Chỉ app rác",
   "apps_confirm_data_erased": "Dữ liệu của app sẽ bị xóa.",
   "apps_confirm_data_kept": "Dữ liệu của app được giữ lại.",
+  "apps_confirm_no_restore": "App không thuộc hệ thống thì Cam Box không phục hồi được, muốn dùng lại phải cài lại.",
   "apps_confirm_remove_note": "Chỉ gỡ cho người dùng chính. Nếu máy không cho gỡ, app sẽ bị vô hiệu hóa.",
   "apps_counts": "Hiện {shown}, chọn {selected}",
   "apps_disable": "Vô hiệu hóa",

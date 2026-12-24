@@ -17,16 +17,22 @@ use crate::{
 pub(crate) fn setup_probe_worker(serial: &str) -> Result<SetupDevice, String> {
     let mut adb = connect_to(serial, TABLET_CHANGED)?;
     let rates = supported_rates(&mut adb);
+    let mut user_bloat = false;
     let bloat = scan(&mut adb)
         .map(|packages| {
             packages
                 .into_iter()
                 .filter(is_junk)
+                .inspect(|p| user_bloat |= !p.system)
                 .filter_map(|p| p.bloat.map(|label| format!("{label} ({})", p.name)))
                 .collect()
         })
         .map_err(|e| tr_args!("err_apps_scan_failed", error = e));
-    Ok(SetupDevice { rates, bloat })
+    Ok(SetupDevice {
+        rates,
+        bloat,
+        user_bloat,
+    })
 }
 
 /// The kit folder named `labankey`, in any case, supplies Laban Key.

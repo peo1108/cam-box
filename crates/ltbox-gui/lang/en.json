@@ -108,6 +108,7 @@
   "apps_bloat_only": "Bloatware only",
   "apps_confirm_data_erased": "App data is erased.",
   "apps_confirm_data_kept": "App data is kept.",
+  "apps_confirm_no_restore": "Apps that are not part of the system cannot be restored from Cam Box. They have to be installed again.",
   "apps_confirm_remove_note": "Apps are removed for the main user only. If the tablet refuses, the app is disabled instead.",
   "apps_counts": "{shown} shown, {selected} selected",
   "apps_disable": "Disable",

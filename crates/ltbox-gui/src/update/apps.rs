@@ -579,6 +579,32 @@ mod tests {
     }
 
     #[test]
+    fn a_removal_that_takes_a_user_app_says_it_cannot_be_restored() {
+        let mut app = on_apps_page();
+        app.apps.entries = vec![
+            entry("com.sys", PackageState::Installed, true, false),
+            entry("com.user", PackageState::Installed, false, false),
+        ];
+        let remove = PackageAction::Remove { keep_data: true };
+        let note = app.t("apps_confirm_no_restore").to_string();
+        for (action, packages, shown) in [
+            (remove, &["com.sys"][..], false),
+            (remove, &["com.sys", "com.user"][..], true),
+            (PackageAction::Disable, &["com.user"][..], false),
+        ] {
+            let confirm = AppsConfirm {
+                action,
+                packages: packages.iter().map(|p| p.to_string()).collect(),
+            };
+            assert_eq!(
+                app.apps_no_restore_note(&confirm),
+                shown.then(|| note.clone()),
+                "{action:?} {packages:?}"
+            );
+        }
+    }
+
+    #[test]
     fn install_options_start_as_replace_only_and_unsaved_ones_start_off() {
         let flags = AppsState::new(&Default::default()).flags;
         assert_eq!(

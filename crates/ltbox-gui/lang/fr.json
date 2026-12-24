@@ -108,6 +108,7 @@
   "apps_bloat_only": "Superflues seulement",
   "apps_confirm_data_erased": "Les données des applications sont effacées.",
   "apps_confirm_data_kept": "Les données des applications sont conservées.",
+  "apps_confirm_no_restore": "Les applications qui ne font pas partie du système ne peuvent pas être restaurées depuis Cam Box. Il faudra les réinstaller.",
   "apps_confirm_remove_note": "Les applications sont retirées pour l’utilisateur principal seulement. Si la tablette refuse, l’application est désactivée.",
   "apps_counts": "{shown} affichées, {selected} sélectionnées",
   "apps_disable": "Désactiver",

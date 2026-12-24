@@ -447,7 +447,7 @@ fn claim_state(claim: rusb::Result<()>) -> AdbRelease {
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn adb_interface_number(
     device: &rusb::Device<rusb::Context>,
     descriptor: &rusb::DeviceDescriptor,
@@ -468,7 +468,7 @@ fn adb_interface_number(
 }
 
 /// Every attached ADB interface, reading only USB descriptors.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn scan_adb_interfaces() -> rusb::Result<Vec<(rusb::Device<rusb::Context>, u8, AdbSeen)>> {
     let mut found = Vec::new();
     for device in rusb::Context::new()?.devices()?.iter() {
@@ -500,7 +500,7 @@ fn scan_adb_interfaces() -> rusb::Result<Vec<(rusb::Device<rusb::Context>, u8, A
 }
 
 /// The port of the ADB device with USB serial `serial`, if it can be read now.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(crate) fn adb_usb_port(serial: &str) -> Option<UsbPort> {
     scan_adb_interfaces()
         .ok()?
@@ -511,7 +511,7 @@ pub(crate) fn adb_usb_port(serial: &str) -> Option<UsbPort> {
 
 /// Claim and release the interface at once. No ADB handshake, so this cannot
 /// block on the tablet or make it ask for authorization.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn probe_adb_release(serial: &str, known: Option<&UsbPort>) -> AdbRelease {
     let Ok(found) = scan_adb_interfaces() else {
         return AdbRelease::Held;
@@ -551,7 +551,7 @@ fn wait_released(limit: Duration, tick: Duration, mut probe: impl FnMut() -> Adb
 
 /// Wait until the tablet's ADB interface can be claimed or it is unplugged.
 /// Other devices are ignored.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(crate) fn wait_for_adb_release(
     serial: &str,
     known: Option<&UsbPort>,

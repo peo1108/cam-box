@@ -1,0 +1,248 @@
+//! Which packages must never be touched and which are known preinstalled
+//! clutter on ZUI / ZUXOS. A pattern ending in `.` is a prefix, any other one
+//! is an exact name; both ignore case. Protected always wins over bloat.
+
+const PROTECTED: &[&str] = &[
+    "android",
+    // Framework, providers, telephony, SystemUI.
+    "com.android.",
+    "com.qualcomm.",
+    "com.qti.",
+    "vendor.qti.",
+    "org.codeaurora.",
+    "com.google.android.gms",
+    "com.google.android.gsf",
+    "com.google.android.packageinstaller",
+    "com.android.vending",
+    "com.google.android.permissioncontroller",
+    "com.google.android.webview",
+    "com.zui.launcher",
+    "com.zui.systemui",
+    "com.zui.settings",
+    "com.zui.keyguard",
+    "com.zui.provider",
+    "com.zui.ime",
+    "com.zui.safecenter",
+    "com.zui.deviceidentifier",
+    "com.lenovo.security",
+    "com.lenovo.simplerapp",
+    "com.motorola.android.providers.settings",
+    // Core and update services.
+    "com.lenovo.lsf.device",
+    "com.lenovo.ota",
+    "com.lenovo.tbengine",
+    "com.tblenovo.lenovowhatsnew",
+    // Root managers: removing one loses root.
+    "com.topjohnwu.magisk",
+    "io.github.vvb2060.magisk",
+    "me.weishu.kernelsu",
+    "com.rifsxd.ksunext",
+    "org.bakasu.bakasu",
+    "cam.caesar.vn",
+    "me.bmax.apatch",
+    "com.linux.permissionmanager",
+];
+
+const BLOAT: &[(&str, &str)] = &[
+    ("com.zui.browser", "ZUI Browser"),
+    ("com.zui.game", "ZUI Game Center"),
+    ("com.zui.gamespace", "ZUI Game Space"),
+    ("com.zui.video", "ZUI Video"),
+    ("com.zui.music", "ZUI Music"),
+    ("com.zui.reader", "ZUI Reader"),
+    ("com.zui.readingclub", "ZUI Reader"),
+    ("com.zui.appmarket", "ZUI app store"),
+    ("com.zui.market", "ZUI app store"),
+    ("com.zui.usercenter", "ZUI account"),
+    ("com.zui.feedback", "ZUI feedback"),
+    ("com.zui.assistant", "ZUI assistant"),
+    ("com.zui.zim", "ZUI Chat"),
+    ("com.zui.weather", "ZUI Weather"),
+    ("com.lenovo.leos.appstore", "Lenovo App Store"),
+    ("com.lenovo.leos.cloud.sync", "Lenovo Cloud sync"),
+    ("com.lenovo.lsf", "Lenovo account / push"),
+    ("com.lenovo.anyshare", "SHAREit"),
+    ("com.lenovo.browser", "Lenovo Browser"),
+    ("com.lenovo.club.app", "Lenovo Club"),
+    ("com.lenovo.payplugin", "Lenovo Pay"),
+    // Preinstalled stubs and Chinese apps.
+    ("com.baidu.", "Baidu"),
+    ("com.tencent.", "Tencent (QQ/WeChat/game)"),
+    ("com.taobao.", "Taobao"),
+    ("com.tmall.", "Tmall"),
+    ("com.alibaba.", "Alibaba"),
+    ("com.eg.android.AlipayGphone", "Alipay"),
+    ("com.jingdong.", "JD.com"),
+    ("com.xunmeng.pinduoduo", "Pinduoduo"),
+    ("com.sina.", "Weibo / Sina"),
+    ("com.ss.android.", "ByteDance (Douyin/Toutiao)"),
+    ("com.smile.gifmaker", "Kuaishou"),
+    ("com.qiyi.", "iQiyi"),
+    ("com.iqiyi.", "iQiyi"),
+    ("com.youku.", "Youku"),
+    ("com.sohu.", "Sohu"),
+    ("com.netease.", "NetEase"),
+    ("com.kugou.", "Kugou Music"),
+    ("com.UCMobile", "UC Browser"),
+    ("com.autonavi.", "Amap"),
+    ("com.meituan.", "Meituan"),
+    ("com.wuba.", "58.com"),
+    ("com.zhihu.", "Zhihu"),
+    ("ctrip.android.view", "Ctrip"),
+    ("com.facebook.", "Facebook (preinstalled stub)"),
+    ("com.zhiliaoapp.musically", "TikTok"),
+    ("com.netflix.", "Netflix (preinstalled)"),
+    ("com.booking", "Booking.com"),
+    // Lenovo / ZUI / Legion apps preinstalled on TB323FU (ZUXOS), matched on a real device.
+    ("com.lenovo.legionzone", "Legion Zone"),
+    ("com.lenovo.minigamelauncher", "Mini games"),
+    ("com.lenovo.hyperengine", "Lenovo HyperEngine (GameHub)"),
+    ("com.lenovo.xbb", "Xiang Bang Bang"),
+    ("com.lenovo.office", "Lenovo Office"),
+    ("com.lenovo.nceetj.educenterhd", "Lenovo Education Center"),
+    ("com.lenovo.hybridworkspace", "Lenovo Hybrid Workspace"),
+    ("com.tblenovo.center", "Lenovo Vantage / Tab Center"),
+    ("com.tblenovo.tabpushout", "Lenovo ad push"),
+    ("com.migu.miguplay.lenovo", "Migu Play (cloud game)"),
+    ("com.xiaoji.egggame", "Xiaoji Cloud Game"),
+    ("com.xiaoji.egggame.lenovo", "Xiaoji Cloud Game (Lenovo)"),
+    ("com.motorola.mobiledesktop", "Smart Connect (Motorola)"),
+    ("com.motorola.mobiledesktop.core", "Smart Connect core"),
+    ("com.phoenix.read", "Preinstalled novel reader"),
+    ("com.orion.notein", "touchnotes (notes)"),
+    ("com.newskyer.draw", "Preinstalled drawing app"),
+    ("net.huanci.hsjpro", "Huashijie Pro (drawing, CN)"),
+    ("cn.canva.editor", "Canva (preinstalled)"),
+    ("cn.wps.moffice_eng", "WPS Office (preinstalled)"),
+    ("com.zui.clone", "Lenovo/ZUI Clone (data transfer)"),
+    // More preinstalled Chinese apps.
+    ("com.dragon.read", "Fanqie free novels"),
+    ("com.ximalaya.", "Himalaya (audio)"),
+    ("com.duokan.", "Duokan Reader"),
+    ("com.qihoo.", "Qihoo 360"),
+    ("com.qihoo360.", "Qihoo 360"),
+    ("com.dianping.", "Dianping"),
+    ("com.suning.", "Suning"),
+    ("com.achievo.vipshop", "Vipshop"),
+    ("com.MobileTicket", "12306 (China rail tickets)"),
+    ("com.cootek.", "TouchPal / Cootek"),
+    ("com.estrongs.", "ES File Explorer"),
+    ("com.ksmobile.", "Cheetah Mobile"),
+    ("com.cmcm.", "Cheetah Mobile"),
+    ("com.cleanmaster.", "Clean Master"),
+    ("com.meitu.", "Meitu"),
+    ("com.mt.mtxx.mtxx", "Meitu (BeautyCam)"),
+    ("com.immomo.momo", "Momo"),
+    ("com.duowan.", "YY"),
+    ("com.p1.mobile.putong", "Tantan"),
+    ("com.qunar.", "Qunar (travel)"),
+    ("com.dangdang.", "Dangdang"),
+    ("com.kaola.", "Kaola"),
+    ("com.hupu.", "Hupu"),
+    ("com.changba.", "Changba (karaoke)"),
+    ("com.kuaishou.", "Kuaishou"),
+    ("com.snda.", "Shanda"),
+    // Common global stubs.
+    (
+        "com.amazon.mShop.android.shopping",
+        "Amazon Shopping (stub)",
+    ),
+    ("com.amazon.appmanager", "Amazon (stub)"),
+    ("com.linkedin.android", "LinkedIn (stub)"),
+    ("com.spotify.music", "Spotify (preinstalled)"),
+    ("com.instagram.android", "Instagram (stub)"),
+    ("com.snapchat.android", "Snapchat (stub)"),
+    ("com.twitter.android", "X / Twitter (stub)"),
+    ("com.einnovation.temu", "Temu"),
+    ("com.zzkko", "SHEIN"),
+    ("com.contextlogic.wish", "Wish"),
+    ("com.agoda.mobile.consumer", "Agoda (stub)"),
+    // Common game stubs.
+    ("com.king.", "King games (Candy Crush...)"),
+    ("com.supercell.", "Supercell game"),
+    ("com.gameloft.", "Gameloft game"),
+    ("com.miniclip.", "Miniclip game"),
+    ("com.outfit7.", "Talking Tom (game)"),
+    // Google apps, optional: keep any still in use.
+    ("com.google.android.apps.tachyon", "Google Meet"),
+    ("com.google.android.apps.youtube.music", "YouTube Music"),
+    ("com.google.android.videos", "Google TV / Play Movies"),
+    ("com.google.android.apps.magazines", "Google News"),
+    ("com.google.android.apps.books", "Play Books"),
+];
+
+fn matches(pattern: &str, pkg: &str) -> bool {
+    if pattern.ends_with('.') {
+        pkg.get(..pattern.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(pattern))
+    } else {
+        pkg.eq_ignore_ascii_case(pattern)
+    }
+}
+
+pub fn is_protected(pkg: &str) -> bool {
+    PROTECTED.iter().any(|pattern| matches(pattern, pkg))
+}
+
+/// What a known preinstalled package is, or `None` if it is not one or is protected.
+pub fn bloat_label(pkg: &str) -> Option<&'static str> {
+    if is_protected(pkg) {
+        return None;
+    }
+    BLOAT
+        .iter()
+        .find(|(pattern, _)| matches(pattern, pkg))
+        .map(|&(_, label)| label)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn patterns_are_exact_unless_they_end_in_a_dot() {
+        for bloat in [
+            "com.tencent.mm",
+            "com.zui.game",
+            "com.lenovo.lsf",
+            "COM.ZUI.GAME",
+            "com.ucmobile",
+        ] {
+            assert!(bloat_label(bloat).is_some(), "{bloat}");
+        }
+        assert_eq!(bloat_label("com.zui.gamex"), None);
+        assert_eq!(bloat_label("com.tencent"), None);
+        assert!(is_protected("com.lenovo.lsf.device"));
+        assert!(!is_protected("com.lenovo.lsf"));
+    }
+
+    #[test]
+    fn protected_packages_are_never_bloat() {
+        for pkg in [
+            "android",
+            "com.android.systemui",
+            "com.lenovo.lsf.device",
+            "com.lenovo.ota",
+            "com.tblenovo.lenovowhatsnew",
+            "com.lenovo.tbengine",
+            "com.topjohnwu.magisk",
+            "io.github.vvb2060.magisk",
+            "me.weishu.kernelsu",
+            "com.rifsxd.ksunext",
+            "org.bakasu.bakasu",
+            "cam.caesar.vn",
+            "me.bmax.apatch",
+            "com.linux.permissionmanager",
+        ] {
+            assert!(is_protected(pkg), "{pkg}");
+            assert_eq!(bloat_label(pkg), None, "{pkg}");
+        }
+    }
+
+    #[test]
+    fn no_bloat_pattern_is_protected() {
+        for (pattern, _) in BLOAT {
+            assert!(!is_protected(pattern), "{pattern}");
+        }
+    }
+}

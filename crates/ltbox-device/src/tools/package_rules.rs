@@ -1,6 +1,7 @@
 //! Which packages must never be touched and which are known preinstalled
 //! clutter on ZUI / ZUXOS. A pattern ending in `.` is a prefix, any other one
-//! is an exact name; both ignore case. Protected always wins over bloat.
+//! is an exact name; both ignore case. Protected always wins over bloat; only
+//! the exact names in `UNLOCKED` are let out of a protected prefix.
 //! A bloat prefix covers system packages only: the user's own apps share the
 //! vendors (games above all), and only an exact name may mark those. The names
 //! in `STORE_APPS` count only for system packages too.
@@ -44,6 +45,20 @@ const PROTECTED: &[&str] = &[
     "cam.caesar.vn",
     "me.bmax.apatch",
     "com.linux.permissionmanager",
+];
+
+/// Bloat under a protected prefix. Exact names; everything else there stays
+/// protected.
+const UNLOCKED: &[(&str, &str)] = &[
+    ("com.android.bips", "Built-in print service"),
+    ("com.android.egg", "Android easter egg"),
+    ("com.android.music", "AOSP Music"),
+    ("com.android.printspooler", "Print spooler"),
+    ("com.qti.qcc", "Qualcomm data collection (QCC)"),
+    (
+        "com.qualcomm.qti.devicestatisticsservice",
+        "Qualcomm device statistics",
+    ),
 ];
 
 const BLOAT: &[(&str, &str)] = &[
@@ -109,6 +124,54 @@ const BLOAT: &[(&str, &str)] = &[
     ("net.huanci.hsjpro", "Huashijie Pro (drawing, CN)"),
     ("cn.canva.editor", "Canva (preinstalled)"),
     ("com.zui.clone", "Lenovo/ZUI Clone (data transfer)"),
+    // AI features of ZUXOS.
+    (
+        "com.lenovo.menu_assistant.hd",
+        "Lenovo Xiaotian (AI assistant)",
+    ),
+    ("com.lenovo.xiaotian.trigger", "Xiaotian voice wake-up"),
+    ("com.zui.ai.aiservice", "ZUI AI service"),
+    ("com.zui.ai.assistant", "ZUI AI assistant"),
+    ("com.zui.ai.lens", "ZUI AI Lens"),
+    ("com.zui.ai.stylus", "ZUI AI stylus"),
+    ("com.zui.writingtools", "ZUI AI writing tools"),
+    ("com.lenovo.levoice.caption", "LeVoice AI captions"),
+    ("com.lenovo.levoice_agent", "LeVoice agent"),
+    ("com.zui.camera.assistant", "ZUI Camera assistant"),
+    // Stylus, keyboard and multi-device extras.
+    ("com.lenovo.penservice", "Lenovo Pen service"),
+    ("com.zui.pengen", "ZUI PenGen"),
+    ("com.zui.keyboardupdate.olympia", "Lenovo keyboard updater"),
+    ("com.zui.desktoplauncher", "ZUI PC mode launcher"),
+    ("com.zui.udevice", "ZUI device connection"),
+    ("com.zui.wifip2p", "ZUI File transfer"),
+    // Replaceable everyday apps.
+    ("com.zui.deskclock", "ZUI Clock"),
+    ("com.zui.calculator", "ZUI Calculator"),
+    ("com.zui.contacts", "ZUI Contacts (app only)"),
+    ("com.zui.calendar", "ZUI Calendar"),
+    ("com.zui.calendar.overlay.", "ZUI Calendar theme"),
+    ("com.zui.notes", "ZUI Notes"),
+    ("com.lenovo.document", "Lenovo Document viewer"),
+    ("com.lenovo.weathercenter", "Lenovo Weather center"),
+    ("com.lenovo.screensaver", "ZUI Standby mode"),
+    ("com.lenovo.lfh.tianjiao.tablet", "Lenovo Learning space"),
+    ("com.tblenovo.ue.config", "Lenovo Vantage resources"),
+    // Telemetry, logging, factory test and auto-install.
+    ("com.lenovo.ue.device", "Lenovo user experience data"),
+    ("com.zui.xlog", "ZUI Xlog (logging)"),
+    ("com.zui.SecretCode", "Lenovo logger panel"),
+    ("com.yha.factory", "Factory test kit"),
+    ("com.lmsa.app.lmsapad", "Lenovo Rescue helper"),
+    (
+        "android.autoinstalls.config.Lenovo.tablet",
+        "Lenovo app auto-install",
+    ),
+    ("com.wapi.wapicertmanage", "WAPI certificates (CN)"),
+    (
+        "com.google.android.printservice.recommendation",
+        "Print service recommendation",
+    ),
     // More preinstalled Chinese apps.
     ("com.dragon.read", "Fanqie free novels"),
     ("com.ximalaya.", "Himalaya (audio)"),
@@ -179,6 +242,14 @@ const STORE_APPS: &[(&str, &str)] = &[
     ("com.google.android.videos", "Google TV / Play Movies"),
     ("com.google.android.apps.magazines", "Google News"),
     ("com.google.android.apps.books", "Play Books"),
+    (
+        "com.google.android.marvin.talkback",
+        "TalkBack (screen reader)",
+    ),
+    (
+        "com.google.android.accessibility.switchaccess",
+        "Switch Access",
+    ),
     ("com.xiaoji.egggame", "Xiaoji Cloud Game"),
     ("com.motorola.mobiledesktop", "Smart Connect (Motorola)"),
     ("com.motorola.mobiledesktop.core", "Smart Connect core"),
@@ -197,7 +268,8 @@ fn matches(pattern: &str, pkg: &str) -> bool {
 }
 
 pub fn is_protected(pkg: &str) -> bool {
-    PROTECTED.iter().any(|pattern| matches(pattern, pkg))
+    !UNLOCKED.iter().any(|(name, _)| matches(name, pkg))
+        && PROTECTED.iter().any(|pattern| matches(pattern, pkg))
 }
 
 /// What a known preinstalled package is, or `None` if it is not one or is protected.
@@ -205,7 +277,7 @@ pub fn bloat_label(pkg: &str, system: bool) -> Option<&'static str> {
     if is_protected(pkg) {
         return None;
     }
-    let store_apps = STORE_APPS.iter().filter(|_| system);
+    let store_apps = STORE_APPS.iter().chain(UNLOCKED).filter(|_| system);
     BLOAT
         .iter()
         .filter(|(pattern, _)| system || !pattern.ends_with('.'))
@@ -338,6 +410,69 @@ mod tests {
     fn no_bloat_pattern_is_protected() {
         for (pattern, _) in BLOAT.iter().chain(STORE_APPS) {
             assert!(!is_protected(pattern), "{pattern}");
+        }
+    }
+
+    #[test]
+    fn what_the_slim_rom_drops_is_bloat_as_a_system_package() {
+        for pkg in [
+            "com.lenovo.menu_assistant.hd",
+            "com.lenovo.xiaotian.trigger",
+            "com.zui.ai.lens",
+            "com.zui.ai.aiservice",
+            "com.lenovo.penservice",
+            "com.zui.deskclock",
+            "com.zui.contacts",
+            "com.zui.calendar",
+            "com.zui.calendar.overlay.thin",
+            "com.lenovo.ue.device",
+            "com.yha.factory",
+            "android.autoinstalls.config.Lenovo.tablet",
+            "com.google.android.marvin.talkback",
+        ] {
+            assert!(bloat_label(pkg, true).is_some(), "{pkg}");
+        }
+        // TalkBack is also a store app, so a user's own copy stays.
+        assert_eq!(
+            bloat_label("com.google.android.marvin.talkback", false),
+            None
+        );
+        // What the slim ROM keeps.
+        for pkg in [
+            "com.zui.game.service",
+            "com.zui.pp",
+            "com.zui.engine",
+            "com.zui.cores",
+            "com.zui.camera",
+            "com.zui.gallery",
+        ] {
+            assert_eq!(bloat_label(pkg, true), None, "{pkg}");
+        }
+    }
+
+    #[test]
+    fn only_the_unlocked_names_escape_a_protected_prefix() {
+        for (pkg, _) in UNLOCKED {
+            assert!(!is_protected(pkg), "{pkg}");
+            assert!(bloat_label(pkg, true).is_some(), "{pkg}");
+            assert_eq!(bloat_label(pkg, false), None, "{pkg}");
+            // It must be there for a reason, and never a name protected exactly.
+            assert!(!pkg.ends_with('.'), "{pkg}");
+            assert!(
+                PROTECTED
+                    .iter()
+                    .any(|p| p.ends_with('.') && matches(p, pkg)),
+                "{pkg}"
+            );
+            assert!(!PROTECTED.contains(pkg), "{pkg}");
+        }
+        for pkg in [
+            "com.android.providers.contacts",
+            "com.android.printspooler.other",
+            "com.qti.dpmserviceapp",
+            "com.qualcomm.location",
+        ] {
+            assert!(is_protected(pkg), "{pkg}");
         }
     }
 }

@@ -211,7 +211,7 @@ fn debloat_removes_installed_bloat_only_and_keeps_data() {
     let mut sh = FakeShell::default();
     scan_replies(
         &mut sh,
-        "package:/a=com.zui.game\npackage:/a=com.zui.video\npackage:/a=com.lenovo.ota\n\
+        "package:/a=com.zui.game\npackage:/a=com.zui.video\npackage:/a=com.lenovo.lsf.device\n\
          package:/a=com.zui.launcher\npackage:/a=com.user.app\npackage:/a=com.zui.music",
         "package:com.zui.music",
         "package:com.zui.browser",
@@ -281,9 +281,9 @@ fn only_what_scan_labels_is_junk() {
     let mut sh = FakeShell::default();
     scan_replies(
         &mut sh,
-        "package:/a=com.tencent.ig\npackage:/a=com.youku.phone\npackage:/a=com.lenovo.ota",
+        "package:/a=com.tencent.ig\npackage:/a=com.youku.phone\npackage:/a=com.lenovo.lsf.device",
         "",
-        "package:com.lenovo.ota",
+        "package:com.lenovo.lsf.device",
     );
     let junk: Vec<String> = scan(&mut sh)
         .unwrap()

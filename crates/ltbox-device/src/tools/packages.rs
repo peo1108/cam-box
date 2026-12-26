@@ -558,7 +558,11 @@ mod tests {
             PackageAction::Restore,
         ] {
             let mut sh = FakeShell::default();
-            let (report, seen) = run(&mut sh, &["com.lenovo.ota", "com.foo;reboot"], action);
+            let (report, seen) = run(
+                &mut sh,
+                &["com.lenovo.lsf.device", "com.foo;reboot"],
+                action,
+            );
             assert!(sh.log.is_empty());
             assert_eq!(seen, report.items);
             assert!(

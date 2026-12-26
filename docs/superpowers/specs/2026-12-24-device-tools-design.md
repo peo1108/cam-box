@@ -68,7 +68,7 @@ Ba trang mới cần ADB trong hệ thống. Chưa có ADB thì trang vẫn mở
 - Gỡ chỉ áp dụng cho user 0. Máy không cho gỡ (Android 17 chặn một số app hệ thống) thì chuyển sang vô hiệu hóa và báo rõ. Phục hồi xử lý được cả hai trường hợp.
 - Lưu danh sách đã gỡ ra file để phục hồi sau này.
 - Không chọn được app được bảo vệ. Giữ danh sách cũ và thêm Manager của mọi hãng root mà Cam Box hỗ trợ.
-- `com.lenovo.ota`, `com.tblenovo.lenovowhatsnew`, `com.lenovo.tbengine` do trang Cập nhật hệ thống quản lý, nên bỏ khỏi danh sách rác và không cho chọn ở đây.
+- `com.lenovo.ota`, `com.tblenovo.lenovowhatsnew`, `com.lenovo.tbengine` nằm trong danh sách rác (chủ dự án chốt ngày 2026-12-26); trang Cập nhật hệ thống vẫn phục hồi được cả ba.
 
 ## Màn hình
 

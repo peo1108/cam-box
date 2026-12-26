@@ -31,11 +31,7 @@ const PROTECTED: &[&str] = &[
     "com.lenovo.security",
     "com.lenovo.simplerapp",
     "com.motorola.android.providers.settings",
-    // Core and update services.
     "com.lenovo.lsf.device",
-    "com.lenovo.ota",
-    "com.lenovo.tbengine",
-    "com.tblenovo.lenovowhatsnew",
     // Root managers: removing one loses root.
     "com.topjohnwu.magisk",
     "io.github.vvb2060.magisk",
@@ -51,9 +47,13 @@ const PROTECTED: &[&str] = &[
 /// protected.
 const UNLOCKED: &[(&str, &str)] = &[
     ("com.android.bips", "Built-in print service"),
+    ("com.android.dreams.basic", "Basic screen saver"),
     ("com.android.egg", "Android easter egg"),
+    ("com.android.managedprovisioning", "Work profile setup"),
     ("com.android.music", "AOSP Music"),
     ("com.android.printspooler", "Print spooler"),
+    ("com.android.traceur", "System tracing"),
+    ("com.android.wallpaper.livepicker", "Live wallpaper picker"),
     ("com.qti.qcc", "Qualcomm data collection (QCC)"),
     (
         "com.qualcomm.qti.devicestatisticsservice",
@@ -157,7 +157,13 @@ const BLOAT: &[(&str, &str)] = &[
     ("com.lenovo.screensaver", "ZUI Standby mode"),
     ("com.lenovo.lfh.tianjiao.tablet", "Lenovo Learning space"),
     ("com.tblenovo.ue.config", "Lenovo Vantage resources"),
+    // System updates. The engine downloads and installs them, the other two are
+    // its screens. The System Update page restores all three.
+    ("com.lenovo.ota", "Lenovo system update (OTA)"),
+    ("com.lenovo.tbengine", "Lenovo update engine (OTA)"),
+    ("com.tblenovo.lenovowhatsnew", "Lenovo What's New"),
     // Telemetry, logging, factory test and auto-install.
+    ("com.zui.net.data.monitor", "ZUI data usage monitor"),
     ("com.lenovo.ue.device", "Lenovo user experience data"),
     ("com.zui.xlog", "ZUI Xlog (logging)"),
     ("com.zui.SecretCode", "Lenovo logger panel"),
@@ -388,9 +394,6 @@ mod tests {
             "android",
             "com.android.systemui",
             "com.lenovo.lsf.device",
-            "com.lenovo.ota",
-            "com.tblenovo.lenovowhatsnew",
-            "com.lenovo.tbengine",
             "com.topjohnwu.magisk",
             "io.github.vvb2060.magisk",
             "me.weishu.kernelsu",
@@ -429,6 +432,14 @@ mod tests {
             "com.yha.factory",
             "android.autoinstalls.config.Lenovo.tablet",
             "com.google.android.marvin.talkback",
+            "com.lenovo.ota",
+            "com.lenovo.tbengine",
+            "com.tblenovo.lenovowhatsnew",
+            "com.zui.net.data.monitor",
+            "com.android.traceur",
+            "com.android.dreams.basic",
+            "com.android.wallpaper.livepicker",
+            "com.android.managedprovisioning",
         ] {
             assert!(bloat_label(pkg, true).is_some(), "{pkg}");
         }

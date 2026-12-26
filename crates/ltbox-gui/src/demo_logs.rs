@@ -8,7 +8,7 @@ use std::path::Path;
 
 fn sample(name: &str) -> String {
     match name {
-        "path" | "output" | "source" | "loader" => "C:/LTBox/backup/init_boot.img",
+        "path" | "output" | "source" | "loader" => "C:/CamBox/backup/init_boot.img",
         "image" | "name" => "init_boot.img",
         "part" | "partition" | "label" | "partitions" => "init_boot_a",
         "images" => "init_boot.img + vbmeta.img",
@@ -56,7 +56,7 @@ pub(crate) fn render(language: Language) -> String {
          Values in <brackets> are sample placeholders.\n\n\
          COMMON + INDIVIDUAL MESSAGE COMPOSITION\n",
     );
-    let path = Path::new("C:/LTBox/backup");
+    let path = Path::new("C:/CamBox/backup");
     for line in [
         format!("[Root] {}", phase(&table, OperationPhaseKind::Root, 2)),
         format!("[Root] {}", labels.root_resolved("init_boot_a", 4)),
@@ -136,7 +136,7 @@ mod tests {
                 language.code()
             );
             assert!(rendered.contains("[Root] "));
-            assert!(rendered.contains("C:/LTBox/backup/init_boot.img"));
+            assert!(rendered.contains("C:/CamBox/backup/init_boot.img"));
             assert!(rendered.contains("DumpPhysical"));
         }
     }

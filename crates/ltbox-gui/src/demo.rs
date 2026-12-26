@@ -17,10 +17,10 @@ use crate::*;
 use ltbox_device::selection::DeviceMode;
 
 const FIRMWARE_FOLDER: &str =
-    "/Users/ltbox/Firmware/TB520FU_ROW_OPEN_USER_Q00002.0_W_ZUI_17.5.10.096_ST_251127";
+    "/Users/cambox/Firmware/TB520FU_ROW_OPEN_USER_Q00002.0_W_ZUI_17.5.10.096_ST_251127";
 
-const LOADER_PATH: &str = "/Users/ltbox/Firmware/prog_firehose_ddr.elf";
-const DUMP_OUTPUT_DIR: &str = "/Users/ltbox/Dumps/TB520FU_2026-09-08";
+const LOADER_PATH: &str = "/Users/cambox/Firmware/prog_firehose_ddr.elf";
+const DUMP_OUTPUT_DIR: &str = "/Users/cambox/Dumps/TB520FU_2026-09-08";
 
 pub(crate) const VALID_SCENES: &[&str] = &[
     "dashboard",
@@ -570,12 +570,12 @@ fn apply_apps_install_scene(app: &mut App) {
     app.device.serial = "DEMO0001".to_string();
     let kit = ["Chrome", "Laban Key", "VLC", "Zalo"].map(|name| KitApp {
         name: name.to_string(),
-        apks: vec![format!("/Users/ltbox/apps/{name}/base.apk").into()],
+        apks: vec![format!("/Users/cambox/apps/{name}/base.apk").into()],
     });
     app.apps.load_kit(kit.to_vec());
     app.apps.ticked = ["Chrome", "Zalo"].map(String::from).into();
     app.apps.queue = ["reader.apk", "game.xapk", "notes.apks"]
-        .map(|file| format!("/Users/ltbox/Downloads/{file}").into())
+        .map(|file| format!("/Users/cambox/Downloads/{file}").into())
         .to_vec();
     app.apps.install_results = vec![
         ("Chrome".to_string(), InstallOutcome::Done),
@@ -899,7 +899,7 @@ fn apply_abl_analysis_scene(app: &mut App) {
     };
     let rows = vec![
         row(
-            "/Users/ltbox/Firmware/TB323FU_ROW_OPEN_USER_Q00011.0_W_ZUI_17.0.10.187_ST_250718/abl.elf",
+            "/Users/cambox/Firmware/TB323FU_ROW_OPEN_USER_Q00011.0_W_ZUI_17.0.10.187_ST_250718/abl.elf",
             Ok(analysis(
                 Some("TB323FU"),
                 Some("baldur"),
@@ -909,7 +909,7 @@ fn apply_abl_analysis_scene(app: &mut App) {
             )),
         ),
         row(
-            "/Users/ltbox/Firmware/abl_tb320.elf",
+            "/Users/cambox/Firmware/abl_tb320.elf",
             Ok(analysis(
                 Some("TB320FC"),
                 Some("asphalt"),
@@ -919,7 +919,7 @@ fn apply_abl_analysis_scene(app: &mut App) {
             )),
         ),
         row(
-            "/Users/ltbox/Firmware/abl_tb710.elf",
+            "/Users/cambox/Firmware/abl_tb710.elf",
             Ok(analysis(
                 Some("TB710FU"),
                 Some("topaz"),
@@ -929,11 +929,11 @@ fn apply_abl_analysis_scene(app: &mut App) {
             )),
         ),
         row(
-            "/Users/ltbox/Firmware/abl_unknown.img",
+            "/Users/cambox/Firmware/abl_unknown.img",
             Ok(analysis(None, None, EfispLoad::Undetermined, false, None)),
         ),
         row(
-            "/Users/ltbox/Firmware/vendor_boot.img",
+            "/Users/cambox/Firmware/vendor_boot.img",
             Err("ABL LinuxLoader EFI not found".to_string()),
         ),
     ];

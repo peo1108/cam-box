@@ -373,7 +373,6 @@ impl App {
 
         let licenses = column![
             license_entry("Cam Box", "GPL-3.0-or-later"),
-            license_entry("LTBox", "GPL-3.0-or-later — miner7222"),
             license_entry(
                 "Noto Sans CJK",
                 "SIL Open Font License 1.1 — © 2014-2021 Adobe",

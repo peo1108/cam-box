@@ -179,7 +179,7 @@ pub(super) fn install_desktop_file() -> ! {
 
     eprintln!();
     eprintln!(
-        "[ltbox] Done. The entry should appear in your app menu within a few seconds. \
+        "[Cam Box] Done. The entry should appear in your app menu within a few seconds. \
          Re-run with `--install-desktop` after moving the binary."
     );
     std::process::exit(0);

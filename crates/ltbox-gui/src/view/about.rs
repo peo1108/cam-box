@@ -7,7 +7,7 @@ use iced::{Element, Length, Theme};
 use theme::mix_color;
 
 const GITHUB_URL: &str = "https://github.com/peo1108/cam-box";
-const WIKI_URL: &str = "https://miner7222.github.io/ltbox";
+const WIKI_URL: &str = "https://github.com/peo1108/cam-box#readme";
 const ISSUES_URL: &str = "https://github.com/peo1108/cam-box/issues";
 
 impl App {

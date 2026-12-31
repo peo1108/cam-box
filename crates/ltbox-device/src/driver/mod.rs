@@ -287,7 +287,21 @@ pub fn probe_connectivity() -> bool {
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use self::windows::{check_driver_update, check_required_drivers, download_and_install};
+pub use self::windows::{
+    check_driver_update, check_required_drivers, download_and_install, install_vc_runtime,
+    vc_runtime_installed,
+};
+
+/// Only Windows driver installers need the Visual C++ runtime.
+#[cfg(not(windows))]
+pub fn vc_runtime_installed() -> bool {
+    true
+}
+
+#[cfg(not(windows))]
+pub fn install_vc_runtime() -> std::result::Result<(), String> {
+    Err(DriverError::NotWindows.to_string())
+}
 
 #[cfg(target_os = "linux")]
 mod linux;

@@ -667,6 +667,10 @@ pub(crate) enum SettingsMsg {
     CancelQcomDriverMode,
     /// The switch itself. Sent only by the confirm dialog's action.
     SetQcomDriverMode(ltbox_device::driver::QcomDriverMode),
+    /// Download and run Microsoft's Visual C++ redistributable, which the
+    /// Qualcomm driver installer needs.
+    InstallVcRuntime,
+    VcRuntimeDone(Result<(), String>),
     /// Toggle whether a model's successfully-uploaded EDL loader is
     /// remembered and reused on its next loader step.
     SetRememberEdlLoader(bool),

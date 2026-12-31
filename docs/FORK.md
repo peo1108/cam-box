@@ -15,6 +15,7 @@
 | Tên, icon, ID ứng dụng, thư mục dữ liệu, repo tự cập nhật | bảng dưới |
 | Sao lưu firmware đang chạy thành thư mục flash lại được | mục [Sao lưu firmware](#sao-lưu-firmware) |
 | Tự điền loader EDL: loader từng model nằm trong `loaders/<MODEL>/`, được nhúng vào file chạy và bung ra thư mục dữ liệu khi mở app | `crates/ltbox-gui/{loaders,build.rs}`, `crates/ltbox-gui/src/loader.rs`, `src/app/loader.rs` |
+| Nút cài trọn bộ Visual C++ Runtime (2005 đến v14) trong Cài đặt, chỉ có trên Windows | `crates/ltbox-device/src/driver/windows/vc_runtime.rs`, `crates/ltbox-gui/src/{view,update}/settings.rs` |
 | Trang Thiết lập máy mới, Ứng dụng, Màn hình | bảng [Công cụ thiết bị](#công-cụ-thiết-bị) |
 | Menu bên trái chia nhóm, khai báo trong `NAV_SECTIONS` (thay `NAV_MAIN` và `NAV_TOOLS`) | `crates/ltbox-gui/src/{navigation.rs,view/chrome.rs}` |
 | Bỏ README tiếng Hàn/Trung | `READMEs/` |

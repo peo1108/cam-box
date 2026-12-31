@@ -507,6 +507,8 @@ impl Message {
                 | SettingsMsg::SetMotion(..)
                 | SettingsMsg::RequestQcomDriverMode(..)
                 | SettingsMsg::CancelQcomDriverMode
+                | SettingsMsg::InstallVcRuntime
+                | SettingsMsg::VcRuntimeDone(..)
                 | SettingsMsg::SetRememberEdlLoader(..)
                 | SettingsMsg::SetSkipModelCheck(..)
                 | SettingsMsg::SetGithubRelay(..)
@@ -792,6 +794,8 @@ mod tests {
                 true,
                 true,
             ),
+            (Settings(SettingsMsg::InstallVcRuntime), false, true),
+            (Settings(SettingsMsg::VcRuntimeDone(Ok(()))), false, false),
             (Settings(SettingsMsg::CleanupTempFiles), false, true),
             (Settings(SettingsMsg::CleanupDone), false, false),
         ] {

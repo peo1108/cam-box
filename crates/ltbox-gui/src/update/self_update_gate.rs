@@ -451,6 +451,7 @@ impl Message {
                 | SettingsMsg::SetMotion(..)
                 | SettingsMsg::RequestQcomDriverMode(..)
                 | SettingsMsg::CancelQcomDriverMode
+                | SettingsMsg::VcRuntimeDone(..)
                 | SettingsMsg::SetRememberEdlLoader(..)
                 | SettingsMsg::SetSkipModelCheck(..)
                 | SettingsMsg::SetGithubRelay(..)
@@ -458,9 +459,11 @@ impl Message {
                 | SettingsMsg::CleanupDone
                 | SettingsMsg::TempScanDone(..),
             ) => UpdatePolicy::Allow,
-            Self::Settings(SettingsMsg::SetQcomDriverMode(..) | SettingsMsg::CleanupTempFiles) => {
-                UpdatePolicy::Block
-            }
+            Self::Settings(
+                SettingsMsg::SetQcomDriverMode(..)
+                | SettingsMsg::InstallVcRuntime
+                | SettingsMsg::CleanupTempFiles,
+            ) => UpdatePolicy::Block,
         }
     }
 }
@@ -582,6 +585,7 @@ mod tests {
                 Some("loader.elf".into()),
             )),
             Message::Settings(SettingsMsg::CleanupTempFiles),
+            Message::Settings(SettingsMsg::InstallVcRuntime),
             Message::InstallDrivers,
             Message::KillAdbServer,
             Message::PollDevice,

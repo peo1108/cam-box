@@ -102,6 +102,9 @@ impl App {
         }
         // Settings entry: rescan removable temp files so the cleanup button
         // reflects the disk.
+        if v == View::Settings {
+            self.vc_runtime_installed = ltbox_device::driver::vc_runtime_installed();
+        }
         if v == View::Settings && !self.cleaning_temp {
             return self.scan_temp_files_task();
         }

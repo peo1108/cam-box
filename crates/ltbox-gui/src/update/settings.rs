@@ -89,6 +89,40 @@ impl App {
                     ),
                 ])
             }
+            SettingsMsg::InstallVcRuntime => {
+                if self.installing_drivers || self.operation.is_running() {
+                    return Task::none();
+                }
+                self.installing_drivers = true;
+                self.log_push(format!("[Driver] {}", self.t("live_vc_runtime_starting")));
+                Task::perform(
+                    async {
+                        tokio::task::spawn_blocking(ltbox_device::driver::install_vc_runtime)
+                            .await
+                            .unwrap_or_else(|_| Err(ltbox_core::i18n::tr("err_task_panicked")))
+                    },
+                    |result| Message::Settings(SettingsMsg::VcRuntimeDone(result)),
+                )
+            }
+            SettingsMsg::VcRuntimeDone(result) => {
+                self.installing_drivers = false;
+                // Worker lines land before the outcome.
+                let _ = self.drain_pending_log_streams();
+                match result {
+                    Ok(()) => {
+                        self.vc_runtime_installed = true;
+                        let done = self.t("vc_runtime_done").to_string();
+                        self.log_push(format!("[Driver] {done}"));
+                        Task::done(Message::ToastShow(done))
+                    }
+                    Err(e) => {
+                        let failed = tr_args!("vc_runtime_failed", e = e);
+                        self.log_push(format!("[Driver] {failed}"));
+                        self.error_msg = Some(failed);
+                        Task::none()
+                    }
+                }
+            }
             SettingsMsg::SetRememberEdlLoader(remember) => {
                 if self.remember_edl_loader == remember {
                     return Task::none();
@@ -268,6 +302,27 @@ mod tests {
             QcomDriverMode::Userspace,
         ));
         assert_eq!(app.pending_qcom_driver_mode, None);
+    }
+
+    #[test]
+    fn vc_runtime_install_reports_its_outcome() {
+        let mut app = App::default();
+        let _ = app.update_settings(SettingsMsg::InstallVcRuntime);
+        assert!(app.installing_drivers);
+        let _ = app.update_settings(SettingsMsg::VcRuntimeDone(Err("no network".into())));
+        assert!(!app.installing_drivers);
+        assert!(!app.vc_runtime_installed);
+        assert!(app.error_msg.as_ref().unwrap().contains("no network"));
+        let _ = app.update_settings(SettingsMsg::VcRuntimeDone(Ok(())));
+        assert!(app.vc_runtime_installed);
+    }
+
+    #[test]
+    fn vc_runtime_install_is_refused_while_an_operation_runs() {
+        let mut app = App::default();
+        app.operation.start(None, OperationKind::Cleanup, None);
+        let _ = app.update_settings(SettingsMsg::InstallVcRuntime);
+        assert!(!app.installing_drivers);
     }
 
     #[test]

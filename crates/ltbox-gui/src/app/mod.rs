@@ -254,7 +254,10 @@ pub(crate) struct App {
     pub(crate) operation_error: Option<String>,
     pub(crate) picker_target: PickerTarget,
     pub(crate) driver_status: Option<ltbox_device::driver::DriverStatus>,
+    /// `true` while a Qualcomm driver or Visual C++ runtime install runs.
     pub(crate) installing_drivers: bool,
+    /// Whether the Visual C++ runtime is present; read on Settings entry.
+    pub(crate) vc_runtime_installed: bool,
     /// Session-only post-install reminder. Set after a successful Qualcomm
     /// driver install/update and cleared when the user closes its banner.
     pub(crate) driver_restart_recommended: bool,
@@ -469,6 +472,7 @@ impl Default for App {
             picker_target: PickerTarget::None,
             driver_status: None,
             installing_drivers: false,
+            vc_runtime_installed: false,
             driver_restart_recommended: false,
             driver_update: None,
             online: None,

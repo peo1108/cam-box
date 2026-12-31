@@ -22,6 +22,9 @@ use super::{
     qcom_driver_mode, version_from_tag, version_lt,
 };
 
+mod vc_runtime;
+pub use vc_runtime::{install_vc_runtime, vc_runtime_installed};
+
 /// `Command::new` with no console window.
 fn silent_command(program: impl AsRef<OsStr>) -> Command {
     use std::os::windows::process::CommandExt;
@@ -608,8 +611,15 @@ pub fn download_and_install() -> Result<()> {
 }
 
 /// Require a Valid Authenticode signature from a Qualcomm signer before
-/// launching the elevated installer. Failures are `DriverError::Parse`.
+/// launching the elevated installer.
 fn verify_qualcomm_authenticode(exe: &Path) -> Result<()> {
+    verify_authenticode(exe, "Qualcomm", signer_subject_is_qualcomm)
+}
+
+/// Require a Valid Authenticode signature whose signer subject `trusted`
+/// accepts; `expected` names that signer in errors. Failures are
+/// `DriverError::Parse`.
+fn verify_authenticode(exe: &Path, expected: &str, trusted: fn(&str) -> bool) -> Result<()> {
     // Escape for a PowerShell single-quoted literal (`'` -> `''`).
     let exe_str = escape_powershell_single_quoted(&exe.to_string_lossy());
     // Emit a single parseable line: STATUS|SUBJECT. STATUS is the
@@ -672,11 +682,11 @@ fn verify_qualcomm_authenticode(exe: &Path) -> Result<()> {
         return Err(DriverError::Parse(msg));
     }
 
-    if !signer_subject_is_qualcomm(subject) {
+    if !trusted(subject) {
         let msg = if subject.is_empty() {
-            "installer Authenticode signer is missing; expected Qualcomm".to_string()
+            format!("installer Authenticode signer is missing; expected {expected}")
         } else {
-            format!("installer Authenticode signer is not Qualcomm (subject: {subject})")
+            format!("installer Authenticode signer is not {expected} (subject: {subject})")
         };
         live!("[Driver] {msg}");
         return Err(DriverError::Parse(msg));

@@ -1177,6 +1177,7 @@ pub(crate) fn blocks_device_action(app: &App, message: &Message) -> bool {
                 | Message::ConfirmCloseSoftwareFix
                 | Message::KillAdbServer
                 | Message::InstallDrivers
+                | Message::Settings(SettingsMsg::InstallVcRuntime)
         )
 }
 

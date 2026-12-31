@@ -449,6 +449,29 @@ impl App {
             driver_control,
         );
 
+        // Only the Windows driver installers need the runtime.
+        let vc_runtime_row = cfg!(windows).then(|| {
+            let label_key = if self.vc_runtime_installed {
+                "settings_vc_runtime_installed"
+            } else if self.installing_drivers {
+                "driver_installing_btn"
+            } else {
+                "driver_install_btn"
+            };
+            let enabled = !self.vc_runtime_installed
+                && !self.installing_drivers
+                && !self.operation.is_running();
+            settings_row_with_help(
+                self.t("settings_vc_runtime").to_string(),
+                self.t("settings_vc_runtime_desc").to_string(),
+                Some(self.t("settings_vc_runtime_help").to_string()),
+                settings_text_action(
+                    self.t(label_key).to_string(),
+                    enabled.then_some(Message::Settings(SettingsMsg::InstallVcRuntime)),
+                ),
+            )
+        });
+
         let remember_loader_control = settings_switch(self.remember_edl_loader, |v| {
             Message::Settings(SettingsMsg::SetRememberEdlLoader(v))
         });
@@ -469,7 +492,10 @@ impl App {
         );
         let device_card = settings_card(
             self.t("settings_device_connection_title").to_string(),
-            vec![driver_row, remember_loader_row, skip_model_check_row],
+            std::iter::once(driver_row)
+                .chain(vc_runtime_row)
+                .chain([remember_loader_row, skip_model_check_row])
+                .collect(),
         );
 
         let backup_path = ltbox_core::app_paths::backup_root().display().to_string();

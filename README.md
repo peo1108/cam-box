@@ -62,6 +62,8 @@ Ba trang cuối cần máy đang chạy Android, đã bật gỡ lỗi USB và c
 - Bước CH Play cần ROM có sẵn các gói Google. Nếu máy chỉ có bản CH Play rút gọn, Cam Box tải bản đầy đủ từ APKPure. Xong bước này, bật "Google Basic Services" trên máy.
 - Bước Ngôn ngữ khởi động lại máy.
 
+**Windows mới cài báo lỗi `-1073741515` khi cài driver Qualcomm:** máy thiếu Visual C++ Runtime. Vào **Cài đặt → Kết nối thiết bị → Visual C++ Runtime**, bấm **Cài đặt** rồi cài lại driver. Cam Box tải các bản còn thiếu từ Microsoft.
+
 ## Build từ mã nguồn
 
 Cần [Rust](https://rustup.rs/) và bộ công cụ C++: Visual Studio C++ Build Tools cùng Windows SDK trên Windows, hoặc các thư viện liệt kê trong [workflow CI](.github/workflows/rust-ci.yml) trên Linux. Trên Windows phải dùng toolchain MSVC.

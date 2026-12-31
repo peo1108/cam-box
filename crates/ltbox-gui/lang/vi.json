@@ -1353,7 +1353,7 @@
   "root_confirm_release": "Bản phát hành",
   "root_confirm_title": "Xác nhận",
   "root_gki_fixed": "Vá lỗi (thử nghiệm)",
-  "root_gki_fixed_desc": "Kernel của ROM, thêm các bản vá bảo mật, chống treo và chống khựng. Còn thử nghiệm.",
+  "root_gki_fixed_desc": "Kernel của ROM, thêm các bản vá bảo mật và chống treo. Còn thử nghiệm.",
   "root_gki_standard": "Thường",
   "root_gki_standard_desc": "Kernel gốc của ROM, chỉ thêm Cam.",
   "root_kernel_subtitle": "Chọn file boot.img hoặc file ZIP chứa kernel (như AnyKernel3).",

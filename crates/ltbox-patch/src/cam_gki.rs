@@ -19,10 +19,10 @@ use ltbox_core::github_relay::download_to_file;
 use ltbox_core::{LtboxError, Result, live_tr, tr_args};
 
 /// Models Cam publishes a GKI kernel for that this app can root.
-const MODELS: &[&str] = &["TB323FU", "TB324ZC"];
+const MODELS: &[&str] = &["TB322FC", "TB323FU", "TB324ZC"];
 
 /// Models that also get the kernel with Google's later fixes (`gkifix-`).
-const FIXED_MODELS: &[&str] = &["TB323FU"];
+const FIXED_MODELS: &[&str] = &["TB322FC", "TB323FU"];
 
 /// Staged kernels under the work directory.
 const STAGE_DIR: &str = "cam_gki";
@@ -487,7 +487,11 @@ mod tests {
     #[test]
     fn a_kernel_is_never_matched_for_the_other_model() {
         let stock = boot(b"stock", b"rom A");
-        for (model, other) in [("TB323FU", "TB324ZC"), ("TB324ZC", "TB323FU")] {
+        for (model, other) in [
+            ("TB323FU", "TB324ZC"),
+            ("TB324ZC", "TB323FU"),
+            ("TB322FC", "TB323FU"),
+        ] {
             // Even a kernel claiming this very boot and stock kernel.
             let mut theirs = info("theirs", &stock, b"1");
             theirs.model = other.into();
@@ -527,7 +531,8 @@ mod tests {
     fn the_fixed_kernel_is_offered_only_where_cam_builds_it() {
         assert_eq!(kernel_for("tb323fu", Variant::Fixed), Some(FIXED));
         assert!(kernel_for("TB324ZC", Variant::Standard).is_some());
-        for model in ["TB324ZC", "TB322FC", "TB522FU", ""] {
+        assert!(kernel_for("tb322fc", Variant::Fixed).is_some());
+        for model in ["TB324ZC", "TB321FU", "TB522FU", ""] {
             assert_eq!(kernel_for(model, Variant::Fixed), None, "{model}");
         }
     }
@@ -602,7 +607,8 @@ mod tests {
     fn only_known_models_with_a_cam_kernel_are_supported() {
         assert_eq!(supported_model("tb323fu"), Some("TB323FU"));
         assert_eq!(supported_model("tb324zc"), Some("TB324ZC"));
-        assert_eq!(supported_model("TB322FC"), None);
+        assert_eq!(supported_model("tb322fc"), Some("TB322FC"));
+        assert_eq!(supported_model("TB321FU"), None);
         assert_eq!(supported_model("TB522FU"), None);
         assert_eq!(supported_model(""), None);
     }
@@ -651,6 +657,12 @@ mod tests {
             (STANDARD, Some("cam-v1.2.8-beta.8"), 2),
             (FIXED, Some("cam-v1.2.8-beta.8"), 2),
             (standard("TB324ZC"), Some("cam-v1.2.8-beta.8"), 1),
+            (standard("TB322FC"), Some("cam-v1.2.8-beta.12"), 1),
+            (
+                kernel_for("TB322FC", Variant::Fixed).unwrap(),
+                Some("cam-v1.2.8-beta.12"),
+                1,
+            ),
         ] {
             let work = tempfile::tempdir().unwrap();
             stage(repo, tag, wanted, work.path()).unwrap();
@@ -662,9 +674,10 @@ mod tests {
                 check_kernel(&fs::read(kernel_file(&dir, info)).unwrap(), info).unwrap();
             }
         }
-        // 1.2.7 predates the Wuji kernel and the fixed variant.
+        // 1.2.7 predates the Wuji and Gen4 kernels and the fixed variant.
         for (wanted, key) in [
             (standard("TB324ZC"), "err_cam_gki_no_kernel"),
+            (standard("TB322FC"), "err_cam_gki_no_kernel"),
             (FIXED, "err_cam_gki_no_fixed"),
         ] {
             let work = tempfile::tempdir().unwrap();

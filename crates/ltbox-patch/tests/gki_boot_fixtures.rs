@@ -72,6 +72,65 @@ fn gbl_gki_pipeline_matches_reference_image() {
     );
 }
 
+/// The TB322FC has no GBL, so its boot is signed again with the key vbmeta
+/// chains to. Set LTBOX_CAM_GKI_GEN4_BOOT to the stock boot of ROM 1.5.10.063;
+/// the patched images are left beside it for an independent check.
+#[test]
+#[ignore = "needs a stock boot and downloads Cam's kernels from GitHub"]
+fn cam_gki_on_the_tb322fc_is_signed_with_the_stock_key() {
+    use ltbox_patch::avb::extract_image_avb_info;
+    use ltbox_patch::cam_gki::{Variant, kernel_for};
+    use ltbox_patch::root_pipeline::{root_run_rebuilds_vbmeta, stage_root_payload};
+
+    let model = "TB322FC";
+    let stock = fixture("LTBOX_CAM_GKI_GEN4_BOOT");
+    for (variant, name) in [(Variant::Standard, "standard"), (Variant::Fixed, "fixed")] {
+        let temp = tempfile::tempdir().unwrap();
+        let work = temp.path().join("work");
+        std::fs::create_dir(&work).unwrap();
+        std::fs::copy(&stock, work.join("boot.img")).unwrap();
+        let config = RootPipelineConfig {
+            local_ksu: None,
+            family: RootFamily::KernelSU,
+            provider: RootProvider::CamKernelSU,
+            version: RootVersion::Stable,
+            root_image_target: RootImageTarget::Boot,
+            rebuild_vbmeta: root_run_rebuilds_vbmeta(RootImageTarget::Boot, model),
+            vbmeta_owner: None,
+            work_dir: work,
+            output_dir: temp.path().join("out"),
+            loader: PathBuf::new(),
+            slot_suffix: "_b".into(),
+            preinit_device: String::new(),
+            gki_kernel_zip: None,
+            kernel_version: None,
+            kernel_gki_branch: None,
+            gki_mode: true,
+            cam_gki: kernel_for(model, variant),
+            kpm_paths: Vec::new(),
+            superkey: String::new(),
+            magisk_forks_apk: None,
+            nightly_run_id: None,
+            release_tag: Some("cam-v1.2.8-beta.12".into()),
+        };
+        stage_root_payload(&config).unwrap();
+        let artifacts = build_patched_artifacts(&config, false).unwrap();
+        assert_eq!(artifacts.root_partition, "boot_b");
+        assert!(artifacts.patched_vbmeta.is_none());
+
+        let before = extract_image_avb_info(&stock).unwrap();
+        let after = extract_image_avb_info(&artifacts.patched_root_image).unwrap();
+        assert!(before.public_key_sha1.is_some());
+        assert_eq!(after.public_key_sha1, before.public_key_sha1);
+        assert_eq!(after.algorithm, before.algorithm);
+        assert_eq!(after.partition_name, before.partition_name);
+        assert_eq!(after.rollback_index, before.rollback_index);
+        let patched = std::fs::read(&artifacts.patched_root_image).unwrap();
+        assert_eq!(patched.len() as u64, stock.metadata().unwrap().len());
+        std::fs::write(stock.with_file_name(format!("patched-{name}.img")), patched).unwrap();
+    }
+}
+
 #[test]
 fn skip_avb_rejects_missing_empty_and_unrecognized_abl_before_patching() {
     for contents in [None, Some(Vec::new()), Some(b"unrecognized ABL".to_vec())] {

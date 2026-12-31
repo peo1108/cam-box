@@ -1353,7 +1353,7 @@
   "root_confirm_release": "Version",
   "root_confirm_title": "Confirmer",
   "root_gki_fixed": "Corrigé (bêta)",
-  "root_gki_fixed_desc": "Le noyau de la ROM avec des correctifs ultérieurs de sécurité, de blocage et de saccades. Encore en bêta.",
+  "root_gki_fixed_desc": "Le noyau de la ROM avec des correctifs ultérieurs de sécurité et de blocage. Encore en bêta.",
   "root_gki_standard": "Standard",
   "root_gki_standard_desc": "Le noyau d’origine de la ROM, avec seulement Cam en plus.",
   "root_kernel_subtitle": "Sélectionnez un fichier boot.img ou un ZIP contenant un noyau (comme AnyKernel3).",

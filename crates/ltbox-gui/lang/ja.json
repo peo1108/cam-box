@@ -1353,7 +1353,7 @@
   "root_confirm_release": "リリース",
   "root_confirm_title": "確認",
   "root_gki_fixed": "修正版（ベータ）",
-  "root_gki_fixed_desc": "ROM のカーネルに、その後のセキュリティ、フリーズ、カクつきの修正を加えたものです。ベータ版です。",
+  "root_gki_fixed_desc": "ROM のカーネルに、その後のセキュリティとフリーズの修正を加えたものです。ベータ版です。",
   "root_gki_standard": "標準版",
   "root_gki_standard_desc": "ROM の純正カーネルに Cam だけを加えたものです。",
   "root_kernel_subtitle": "boot.img ファイル、またはカーネルを含む ZIP（AnyKernel3 など）を選択してください。",

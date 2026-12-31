@@ -1353,7 +1353,7 @@
   "root_confirm_release": "Release",
   "root_confirm_title": "Confirm",
   "root_gki_fixed": "Patched (beta)",
-  "root_gki_fixed_desc": "The ROM's kernel with later security, hang and stutter fixes. Still a beta.",
+  "root_gki_fixed_desc": "The ROM's kernel with later security and hang fixes. Still a beta.",
   "root_gki_standard": "Standard",
   "root_gki_standard_desc": "The ROM's own kernel, with only Cam added.",
   "root_kernel_subtitle": "Select a boot.img file or a ZIP containing a kernel (such as AnyKernel3).",

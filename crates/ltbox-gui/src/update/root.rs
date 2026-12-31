@@ -636,7 +636,7 @@ mod tests {
 
     #[test]
     fn cam_gki_asks_for_a_release_and_needs_no_file() {
-        for model in ["TB323FU", "TB324ZC"] {
+        for model in ["TB322FC", "TB323FU", "TB324ZC"] {
             cam_gki_release_pick(model);
         }
     }
@@ -667,7 +667,11 @@ mod tests {
     #[test]
     fn the_fixed_kernel_is_chosen_only_where_cam_builds_it() {
         use ltbox_patch::cam_gki::Variant;
-        for (model, expected) in [("TB323FU", Variant::Fixed), ("TB324ZC", Variant::Standard)] {
+        for (model, expected) in [
+            ("TB322FC", Variant::Fixed),
+            ("TB323FU", Variant::Fixed),
+            ("TB324ZC", Variant::Standard),
+        ] {
             let mut app = gki_app(model);
             let _ = app.update_root(RootMsg::RootProvider(Provider::CamKernelSU));
             assert_eq!(app.root.gki_variant, Variant::Standard);
@@ -723,7 +727,7 @@ mod tests {
         let mut app = gki_app("TB323FU");
         let _ = app.update_root(RootMsg::RootProvider(Provider::CamKernelSU));
         app.root.step = RootStep::Confirm;
-        app.device.model = "TB322FC".into();
+        app.device.model = "TB321FU".into();
         let _ = app.update_root(RootMsg::RootExecStart);
         assert_eq!(app.root.step, RootStep::Provider);
         assert!(app.root.provider.is_none() && app.error_msg.is_some());

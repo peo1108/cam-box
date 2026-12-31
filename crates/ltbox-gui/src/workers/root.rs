@@ -1023,7 +1023,8 @@ mod tests {
         for (model, expected) in [
             ("TB323FU", tr("err_root_loader_not_selected")),
             ("TB324ZC", tr("err_root_loader_not_selected")),
-            ("TB322FC", tr_args!("model_unsupported", model = "TB322FC")),
+            ("TB322FC", tr("err_root_loader_not_selected")),
+            ("TB321FU", tr_args!("model_unsupported", model = "TB321FU")),
         ] {
             let result = root_worker(
                 RootRequest {

@@ -1455,7 +1455,7 @@
   "setup_laban_default": "无法将 Laban Key 设为默认键盘。当前键盘：",
   "setup_laban_install": "无法安装 Laban Key：",
   "setup_laban_no_ime": "Laban Key 没有键盘服务。",
-  "setup_laban_no_play": "尚未安装 Google Play。请先运行 Google Play 步骤。",
+  "setup_laban_no_play": "无法下载 Laban Key，且尚未安装可用来获取它的 Google Play。请检查网络，或先运行 Google Play 步骤：",
   "setup_laban_press_install": "请在平板上点按“安装”以安装 Laban Key。最多等待 5 分钟。",
   "setup_laban_timeout": "5 分钟内未完成 Laban Key 安装。请完成安装后重新运行此步骤。",
   "setup_locale_custom": "自定义",

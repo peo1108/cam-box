@@ -1455,7 +1455,7 @@
   "setup_laban_default": "Не удалось сделать Laban Key клавиатурой по умолчанию. Текущая клавиатура:",
   "setup_laban_install": "Не удалось установить Laban Key:",
   "setup_laban_no_ime": "У Laban Key нет службы клавиатуры.",
-  "setup_laban_no_play": "Google Play ещё не установлен. Сначала выполните шаг Google Play.",
+  "setup_laban_no_play": "Не удалось скачать Laban Key, а Google Play для его установки отсутствует. Проверьте сеть или сначала выполните шаг Google Play:",
   "setup_laban_press_install": "Нажмите «Установить» на планшете, чтобы установить Laban Key. Ожидание до 5 минут.",
   "setup_laban_timeout": "Laban Key не установлен за 5 минут. Завершите установку и запустите этот шаг снова.",
   "setup_locale_custom": "Другой",

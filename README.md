@@ -56,7 +56,8 @@ Ba trang cuối cần máy đang chạy Android, đã bật gỡ lỗi USB và c
 
 - **Chiếu màn hình:** lần đầu dùng, Cam Box tải scrcpy 4.0 từ GitHub nên cần có mạng. Trong lúc chiếu, các chức năng khác cần đến máy (flash, root, cài/gỡ app, thiết lập, khởi động lại) tạm khóa cho đến khi bạn đóng phiên chiếu.
 - **Bộ app hay dùng:** tạo trong thư mục `apps` mỗi app một thư mục con rồi chép các file `.apk` của app vào (bộ này không nhận `.xapk`, `.apks`, `.apkm`). Nút **Mở thư mục** ở tab Cài mở đúng chỗ; trên Windows là `%LOCALAPPDATA%\cambox\apps` và Linux là `~/.local/share/cambox/apps`.
-- Bộ app hay dùng luôn cài đè và được cấp mọi quyền. Thư mục có chữ `chrome` trong tên: cài xong Chrome thành trình duyệt mặc định. Thư mục tên `labankey` được bước Laban Key dùng; không có thì bạn bấm cài trên máy qua CH Play.
+- Bộ app hay dùng luôn cài đè và được cấp mọi quyền. Thư mục có chữ `chrome` trong tên: cài xong Chrome thành trình duyệt mặc định. Thư mục tên `labankey` được bước Laban Key dùng.
+- Bước Laban Key tự cài rồi đặt Laban Key làm bàn phím mặc định. Không có thư mục `labankey` thì Cam Box tải Laban Key từ APKPure; tải không được mới mở CH Play để bạn bấm cài trên máy.
 - Bước CH Play cần ROM có sẵn các gói Google. Nếu máy chỉ có bản CH Play rút gọn, Cam Box tải bản đầy đủ từ APKPure. Xong bước này, bật "Google Basic Services" trên máy.
 - Bước Ngôn ngữ khởi động lại máy.
 

@@ -1455,7 +1455,7 @@
   "setup_laban_default": "Laban Key を既定のキーボードにできませんでした。現在のキーボード:",
   "setup_laban_install": "Laban Key をインストールできませんでした:",
   "setup_laban_no_ime": "Laban Key にキーボードサービスがありません。",
-  "setup_laban_no_play": "Google Play がまだインストールされていません。先に Google Play の手順を実行してください。",
+  "setup_laban_no_play": "Laban Key をダウンロードできず、代わりに使う Google Play もインストールされていません。ネットワークを確認するか、先に Google Play の手順を実行してください:",
   "setup_laban_press_install": "タブレットで「インストール」をタップして Laban Key をインストールしてください。最大 5 分間待ちます。",
   "setup_laban_timeout": "5 分以内に Laban Key がインストールされませんでした。インストールを完了してから、この手順をもう一度実行してください。",
   "setup_locale_custom": "その他",

@@ -1455,7 +1455,7 @@
   "setup_laban_default": "Không đặt được Laban Key làm bàn phím mặc định. Bàn phím hiện tại:",
   "setup_laban_install": "Không cài được Laban Key:",
   "setup_laban_no_ime": "Laban Key không có dịch vụ bàn phím.",
-  "setup_laban_no_play": "Chưa có CH Play. Hãy chạy bước CH Play trước.",
+  "setup_laban_no_play": "Không tải được Laban Key, mà máy cũng chưa có CH Play để cài thay. Hãy kiểm tra mạng, hoặc chạy bước CH Play trước:",
   "setup_laban_press_install": "Bấm Cài đặt trên máy để cài Laban Key. Đang chờ tối đa 5 phút.",
   "setup_laban_timeout": "Sau 5 phút vẫn chưa cài xong Laban Key. Hãy cài xong rồi chạy lại bước này.",
   "setup_locale_custom": "Mã khác",

@@ -159,18 +159,38 @@ fn version(sh: &mut dyn DeviceShell, package: &str) -> Result<String, AdbError> 
     Ok(version.unwrap_or("?").to_string())
 }
 
-/// The inner error is why `file` was not installed.
-fn install_file(sh: &mut dyn DeviceShell, file: &Path) -> Result<Result<(), String>, Broken> {
+/// Install the download `file`, which must be `package`. The inner error is why
+/// it was not installed; the file is then deleted, so the next try downloads
+/// again.
+pub(crate) fn install_download(
+    sh: &mut dyn DeviceShell,
+    file: &Path,
+    package: &str,
+) -> Result<Result<(), String>, Broken> {
+    let installed = install_file(sh, file, package)?;
+    if installed.is_err() {
+        let _ = fs::remove_file(file);
+    }
+    Ok(installed)
+}
+
+fn install_file(
+    sh: &mut dyn DeviceShell,
+    file: &Path,
+    package: &str,
+) -> Result<Result<(), String>, Broken> {
     let scratch = match tempfile::tempdir() {
         Ok(scratch) => scratch,
         Err(e) => return Ok(Err(e.to_string())),
     };
     match open_package(file, scratch.path()) {
         Ok(mut set) => {
-            // Play needs no OBB, and a download must not choose what else is
-            // written to the tablet.
+            // Neither Play nor Laban Key needs an OBB, and a download must not
+            // choose what else is written to the tablet.
             set.obbs.clear();
-            install_replacing(sh, &set, Some(PLAY))
+            // The tablet refuses another package (`--pkg`); the signature is
+            // only checked against the same app already installed.
+            install_replacing(sh, &set, Some(package))
         }
         Err(e) => Ok(Err(e.to_string())),
     }
@@ -199,12 +219,7 @@ pub(crate) fn play(
             Ok(file) => file,
             Err(e) => return Ok(failed("setup_play_download", &e)),
         };
-        let installed = install_file(sh, &file)?;
-        if let Err(why) = installed {
-            // The tablet refuses another package (`--pkg`); the signature is
-            // only checked against a Play already installed. Drop the file so
-            // the next try downloads again.
-            let _ = fs::remove_file(&file);
+        if let Err(why) = install_download(sh, &file, PLAY)? {
             return Ok(failed("setup_play_install", &why));
         }
         if !has_real_play(sh)? {

@@ -2,7 +2,7 @@
 //! back from the device.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ltbox_core::i18n::tr;
@@ -14,7 +14,7 @@ use crate::tools::packages::{
     PackageAction, PackageEntry, PackageOutcome, PackageState, apply_checked, scan,
 };
 pub use crate::tools::play::{ApkFetcher, HttpApkFetcher};
-use crate::tools::play::{has_package, has_real_play, play};
+use crate::tools::play::{has_package, has_real_play, install_download, play};
 use crate::tools::{DeviceShell, SameTablet};
 
 /// Declaration order is run order; `Language` reboots, so it stays last.
@@ -153,7 +153,7 @@ fn run_step(
         SetupStep::Time => time(sh),
         SetupStep::Refresh => refresh(sh, plan.refresh_hz, plan.lock_refresh),
         SetupStep::Play => play(sh, &plan.downloads, fetch),
-        SetupStep::Laban => laban(sh, plan.laban_kit.as_ref()),
+        SetupStep::Laban => laban(sh, plan.laban_kit.as_ref(), &plan.downloads, fetch),
         SetupStep::Language => language(sh, &plan.locale, plan.persist_locale),
     }
 }
@@ -325,17 +325,37 @@ fn refresh(sh: &mut dyn DeviceShell, hz: u16, lock: bool) -> StepResult {
 
 const LABAN: &str = "com.vng.inputmethod.labankey";
 
-fn laban(sh: &mut dyn DeviceShell, kit: Option<&ApkSet>) -> StepResult {
+/// Laban Key comes from the kit, else from a download. Only when it cannot be
+/// downloaded does the user install it from Play.
+fn laban(
+    sh: &mut dyn DeviceShell,
+    kit: Option<&ApkSet>,
+    downloads: &Path,
+    fetch: &dyn ApkFetcher,
+) -> StepResult {
     let mut installed = has_package(sh, LABAN)?;
-    if !installed && let Some(kit) = kit {
-        if let Err(why) = install_replacing(sh, kit, None)? {
+    let mut download_error = String::new();
+    if !installed {
+        let result = match kit {
+            Some(kit) => install_replacing(sh, kit, None)?,
+            None => match fetch.fetch(LABAN, downloads) {
+                Ok(file) => install_download(sh, &file, LABAN)?,
+                Err(why) => {
+                    download_error = why;
+                    Ok(())
+                }
+            },
+        };
+        if let Err(why) = result {
             return Ok(failed("setup_laban_install", &why));
         }
-        installed = has_package(sh, LABAN)?;
+        if download_error.is_empty() {
+            installed = has_package(sh, LABAN)?;
+        }
     }
     if !installed {
         if !has_real_play(sh)? {
-            return Ok(failed("setup_laban_no_play", ""));
+            return Ok(failed("setup_laban_no_play", &download_error));
         }
         sh.shell(&format!(
             "am start -a android.intent.action.VIEW -p com.android.vending \

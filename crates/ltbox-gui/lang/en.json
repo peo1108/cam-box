@@ -1455,7 +1455,7 @@
   "setup_laban_default": "Laban Key could not be made the default keyboard. Current keyboard:",
   "setup_laban_install": "Could not install Laban Key:",
   "setup_laban_no_ime": "Laban Key has no keyboard service.",
-  "setup_laban_no_play": "Google Play is not installed yet. Run the Google Play step first.",
+  "setup_laban_no_play": "Could not download Laban Key, and Google Play is not installed to get it from. Check the network, or run the Google Play step first:",
   "setup_laban_press_install": "Press Install on the tablet to get Laban Key. Waiting up to 5 minutes.",
   "setup_laban_timeout": "Laban Key was not installed within 5 minutes. Finish installing it, then run this step again.",
   "setup_locale_custom": "Custom",

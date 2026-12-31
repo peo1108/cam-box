@@ -1455,7 +1455,7 @@
   "setup_laban_default": "Impossible de définir Laban Key comme clavier par défaut. Clavier actuel :",
   "setup_laban_install": "Impossible d’installer Laban Key :",
   "setup_laban_no_ime": "Laban Key n’a aucun service de clavier.",
-  "setup_laban_no_play": "Google Play n’est pas encore installé. Exécutez d’abord l’étape Google Play.",
+  "setup_laban_no_play": "Impossible de télécharger Laban Key, et Google Play n’est pas installé pour l’obtenir. Vérifiez le réseau ou exécutez d’abord l’étape Google Play :",
   "setup_laban_press_install": "Appuyez sur « Installer » sur la tablette pour obtenir Laban Key. Attente de 5 minutes maximum.",
   "setup_laban_timeout": "Laban Key n’a pas été installé en 5 minutes. Terminez l’installation, puis relancez cette étape.",
   "setup_locale_custom": "Autre",

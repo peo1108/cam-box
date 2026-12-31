@@ -698,6 +698,11 @@ fn play_replies(sh: &mut FakeShell, commit: &str) {
     session_replies(sh, "-r --pkg com.android.vending ", commit);
 }
 
+/// The same for a downloaded Laban Key.
+fn laban_replies(sh: &mut FakeShell, commit: &str) {
+    session_replies(sh, "-r --pkg com.vng.inputmethod.labankey ", commit);
+}
+
 fn session_replies(sh: &mut FakeShell, options: &str, commit: &str) {
     let remote = format!("/data/local/tmp/cambox-{}-0.apk", std::process::id());
     sh.reply(
@@ -735,6 +740,13 @@ fn a_stub_play_is_replaced_by_a_download() {
     sh.reply(PLAY_PATH, REAL);
     opened_replies(&mut sh);
     assert_eq!(one(&mut sh, &play_plan(dir.path())), done("48.1"));
+}
+
+fn offline() -> FakeFetcher {
+    FakeFetcher {
+        error: Some("GET x: offline"),
+        ..FakeFetcher::default()
+    }
 }
 
 /// A bundle with an OBB beside its APK.
@@ -804,11 +816,7 @@ fn a_failed_download_is_reported() {
     let mut sh = FakeShell::default();
     enabled_replies(&mut sh);
     sh.reply(PLAY_PATH, STUB);
-    let fetcher = FakeFetcher {
-        error: Some("GET x: offline"),
-        ..FakeFetcher::default()
-    };
-    let results = report_with(&mut sh, &plan(&[SetupStep::Play]), &fetcher).steps;
+    let results = report_with(&mut sh, &plan(&[SetupStep::Play]), &offline()).steps;
     assert_failed_with(&results[0].1, "offline");
 }
 
@@ -906,8 +914,69 @@ fn laban_without_a_usable_keyboard_id_sets_nothing() {
     }
 }
 
+/// The Laban step with no kit and no download.
+fn laban_offline(sh: &mut FakeShell) -> StepOutcome {
+    let plan = plan(&[SetupStep::Laban]);
+    report_with(sh, &plan, &offline()).steps.remove(0).1
+}
+
+fn laban_plan(downloads: &Path) -> SetupPlan {
+    let mut plan = plan(&[SetupStep::Laban]);
+    plan.downloads = downloads.into();
+    plan
+}
+
 #[test]
-fn laban_without_a_kit_waits_for_the_play_install() {
+fn laban_without_a_kit_is_downloaded_and_made_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut sh = FakeShell::default();
+    sh.reply(LABAN_PATH, "");
+    laban_replies(&mut sh, "Success");
+    sh.reply(LABAN_PATH, "package:/data/app/x/base.apk");
+    keyboard_replies(&mut sh, IME);
+    let fetcher = FakeFetcher::default();
+    let got = report_with(&mut sh, &laban_plan(dir.path()), &fetcher);
+    assert_eq!(got.steps[0].1, done(IME));
+    assert_eq!(fetcher.calls.get(), 1);
+    assert!(!commands(&sh).contains(&LABAN_PAGE));
+}
+
+#[test]
+fn an_installed_laban_or_a_kit_downloads_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let fetcher = FakeFetcher::default();
+
+    let mut sh = FakeShell::default();
+    sh.reply(LABAN_PATH, "package:/data/app/x/base.apk");
+    keyboard_replies(&mut sh, IME);
+    let got = report_with(&mut sh, &laban_plan(dir.path()), &fetcher);
+    assert_eq!(got.steps[0].1, done(IME));
+
+    let mut sh = FakeShell::default();
+    sh.reply(LABAN_PATH, "");
+    install_replies(&mut sh, "Success");
+    sh.reply(LABAN_PATH, "package:/data/app/x/base.apk");
+    keyboard_replies(&mut sh, IME);
+    let plan = laban_kit_plan(dir.path(), &[SetupStep::Laban]);
+    let got = report_with(&mut sh, &plan, &fetcher);
+    assert_eq!(got.steps[0].1, done(IME));
+
+    assert_eq!(fetcher.calls.get(), 0);
+}
+
+#[test]
+fn a_rejected_laban_download_is_deleted_and_the_device_text_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut sh = FakeShell::default();
+    sh.reply(LABAN_PATH, "");
+    laban_replies(&mut sh, "Failure [INSTALL_FAILED_NO_MATCHING_ABIS]");
+    let outcome = one(&mut sh, &laban_plan(dir.path()));
+    assert_failed_with(&outcome, "INSTALL_FAILED_NO_MATCHING_ABIS");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn laban_that_cannot_be_downloaded_waits_for_the_play_install() {
     let mut sh = FakeShell::default();
     sh.reply(LABAN_PATH, "");
     sh.reply(PLAY_PATH, REAL);
@@ -915,7 +984,7 @@ fn laban_without_a_kit_waits_for_the_play_install() {
     sh.reply(LABAN_PATH, "");
     sh.reply(LABAN_PATH, "package:/data/app/x/base.apk");
     keyboard_replies(&mut sh, "com.zui.ime/.Ime");
-    let outcome = one(&mut sh, &plan(&[SetupStep::Laban]));
+    let outcome = laban_offline(&mut sh);
     assert_failed_with(&outcome, "com.zui.ime/.Ime");
     let pauses = sh
         .log
@@ -933,7 +1002,7 @@ fn laban_gives_up_after_five_minutes() {
     for _ in 0..101 {
         sh.reply(LABAN_PATH, "");
     }
-    let outcome = one(&mut sh, &plan(&[SetupStep::Laban]));
+    let outcome = laban_offline(&mut sh);
     assert!(matches!(outcome, StepOutcome::Failed(_)), "{outcome:?}");
     let waited: Duration = sh
         .log
@@ -954,18 +1023,19 @@ fn a_lost_connection_ends_the_laban_wait() {
     sh.reply(LABAN_PAGE, "");
     sh.fail(LABAN_PATH);
     sh.fail(SERIALNO);
-    let results = run_plan(&mut sh, &plan(&[SetupStep::Laban, SetupStep::Language]));
+    let plan = plan(&[SetupStep::Laban, SetupStep::Language]);
+    let results = report_with(&mut sh, &plan, &offline()).steps;
     assert_failed_with(&results[0].1, "device gone");
     assert_eq!(results[1].1, StepOutcome::NotRun);
 }
 
 #[test]
-fn laban_needs_the_real_play_when_there_is_no_kit() {
+fn laban_needs_the_real_play_when_it_cannot_be_downloaded() {
     let mut sh = FakeShell::default();
     sh.reply(LABAN_PATH, "");
     sh.reply(PLAY_PATH, STUB);
-    let outcome = one(&mut sh, &plan(&[SetupStep::Laban]));
-    assert!(matches!(outcome, StepOutcome::Failed(_)), "{outcome:?}");
+    let outcome = laban_offline(&mut sh);
+    assert_failed_with(&outcome, "offline");
     assert_eq!(commands(&sh), [LABAN_PATH, PLAY_PATH]);
 }
 

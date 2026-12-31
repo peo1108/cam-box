@@ -18,9 +18,11 @@ pub trait ApkFetcher {
     fn fetch(&self, package: &str, dir: &Path) -> Result<PathBuf, String>;
 }
 
+/// `/b/APK/` serves only the base APK of a split app, which the tablet refuses.
+/// `/b/XAPK/` serves the whole bundle, or the plain APK when there are no splits.
 const HOSTS: [&str; 2] = [
-    "https://d.apkpure.net/b/APK/",
-    "https://d.cdnpure.com/b/APK/",
+    "https://d.apkpure.net/b/XAPK/",
+    "https://d.cdnpure.com/b/XAPK/",
 ];
 const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36";
 const CACHE_AGE: Duration = Duration::from_secs(3 * 24 * 60 * 60);
@@ -254,6 +256,19 @@ mod tests {
         zip.finish().unwrap().into_inner()
     }
 
+    /// Weekly network test (CI runs it via `weekly_fetch`): Laban Key needs its
+    /// split APKs, so the download must be the whole bundle.
+    #[test]
+    #[ignore = "weekly_fetch: downloads Laban Key"]
+    fn weekly_fetch_laban_key_has_its_splits() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = HttpApkFetcher
+            .fetch("com.vng.inputmethod.labankey", dir.path())
+            .unwrap();
+        let set = open_package(&file, &dir.path().join("scratch")).unwrap();
+        assert!(set.apks.len() > 1, "only the base APK: {set:?}");
+    }
+
     /// Serve `replies` in turn (`None` is a failed download) and record the URLs.
     fn fetch(dir: &Path, replies: &[Option<&[u8]>]) -> (Result<PathBuf, String>, Vec<String>) {
         let urls = RefCell::new(Vec::new());
@@ -288,7 +303,7 @@ mod tests {
             assert_eq!(got.unwrap(), dir.path().join(name));
             assert_eq!(
                 urls,
-                ["https://d.apkpure.net/b/APK/com.android.vending?version=latest"]
+                ["https://d.apkpure.net/b/XAPK/com.android.vending?version=latest"]
             );
             assert_eq!(files(dir.path()), [name]);
         }
@@ -303,7 +318,7 @@ mod tests {
             assert!(got.is_ok(), "{got:?}");
             assert_eq!(
                 urls[1],
-                "https://d.cdnpure.com/b/APK/com.android.vending?version=latest"
+                "https://d.cdnpure.com/b/XAPK/com.android.vending?version=latest"
             );
             assert_eq!(files(dir.path()), ["com.android.vending.apk"]);
         }
